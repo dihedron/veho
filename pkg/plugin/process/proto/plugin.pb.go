@@ -1625,6 +1625,7 @@ type ExpandItem struct {
 	Phase         int64                  `protobuf:"varint,5,opt,name=phase,proto3" json:"phase,omitempty"`
 	ContentType   string                 `protobuf:"bytes,6,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Sha256        string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Data          []byte                 `protobuf:"bytes,8,opt,name=data,proto3" json:"data,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1706,6 +1707,13 @@ func (x *ExpandItem) GetSha256() string {
 		return x.Sha256
 	}
 	return ""
+}
+
+func (x *ExpandItem) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
 }
 
 type WritePartRequest_Header struct {
@@ -1899,7 +1907,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\x03max\x18\x03 \x01(\x03R\x03max\x12\x1c\n" +
 	"\tplatforms\x18\x04 \x03(\tR\tplatforms\x12\x1c\n" +
 	"\treferrers\x18\x05 \x01(\tR\treferrers\x12\x19\n" +
-	"\bref_name\x18\x06 \x01(\tR\arefName\"\xb5\x01\n" +
+	"\bref_name\x18\x06 \x01(\tR\arefName\"\xc9\x01\n" +
 	"\n" +
 	"ExpandItem\x12\x16\n" +
 	"\x06pinned\x18\x01 \x01(\tR\x06pinned\x12\x10\n" +
@@ -1908,7 +1916,8 @@ const file_plugin_proto_rawDesc = "" +
 	"\aversion\x18\x04 \x01(\tR\aversion\x12\x14\n" +
 	"\x05phase\x18\x05 \x01(\x03R\x05phase\x12!\n" +
 	"\fcontent_type\x18\x06 \x01(\tR\vcontentType\x12\x16\n" +
-	"\x06sha256\x18\a \x01(\tR\x06sha2562\xe8\t\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04data\x18\b \x01(\fR\x04data2\xe8\t\n" +
 	"\x06Driver\x12>\n" +
 	"\bDescribe\x12\x15.veho.plugin.v1.Empty\x1a\x1b.veho.plugin.v1.Description\x12@\n" +
 	"\bParseRef\x12\x1f.veho.plugin.v1.ParseRefRequest\x1a\x13.veho.plugin.v1.Ref\x12;\n" +

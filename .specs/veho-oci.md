@@ -156,3 +156,8 @@ New residual risk:
 ## 11. Decisions taken (2026-11-29)
 
 The draft's three open questions: cosign's classic signatures are copied (decision 6); R-22 is accepted (decision 7); the options are fields of the job's source, with the contract changed (decision 8).
+
+## 12. Changes during implementation (2026-11-29)
+
+1. **Synthetic objects are inline items.** The rebuilt index of a platform subset, `index.json` and `oci-layout` are made once, at expansion, and carried in the item itself: `Item.Data` (at most 1 MiB an item, within gRPC's message size, and 16 MiB a job), recorded in `job_objects.data` and read by the engine from there instead of from the source (the plugin protocol's `ExpandItem` carries `data`). Rebuilding them at each read, as §3.2 and §3.3 said, would re-walk the registry: a signature added between the expansion and the read would change `index.json`, so its digest. Frozen with the job, they cannot change (MO-4); `Pinned` is then only `<repository>@sha256:<root>`, and the layout format of §4.3 uses the same mechanism.
+2. **`index.json` also lists the referrers** (without `ref.name`), so that a layout holds them and a layout source finds them: a layout has no Referrers API, and a manifest whose `subject` is a copied manifest is a referrer wherever it is listed. The destination tags only the entries with a `ref.name`.

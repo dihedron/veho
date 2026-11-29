@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +27,11 @@ type object struct {
 	PartSize    int64
 	ContentType string
 	SHA256      string
+	Data        []byte // made by the expansion (veho-oci.md §12)
 }
+
+// maxInlineTotal is the most bytes of inline objects in one job.
+const maxInlineTotal = 16 << 20
 
 // resolve is ReplicateJob's first step (§4.5, veho-multi-object.md §4.1): the
 // source resolved into its objects, checked against the tenant's quotas and
@@ -177,14 +183,18 @@ func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path 
 			return "", nil, quotaExceeded("max_objects_per_job", "the source %q has more than %d objects", path, limit)
 		default:
 			objects := make([]object, len(ex.Items))
+			inline := 0
 			for i, it := range ex.Items {
+				if err := checkInline(it, &inline); err != nil {
+					return "", nil, err
+				}
 				if err := plugin.ValidKey(it.Key); err != nil {
 					return "", nil, plugin.Wrapf(plugin.Permanent, "engine: the source gives %v", err)
 				}
 				if it.SHA256 != "" && !isHex64(it.SHA256) {
 					return "", nil, plugin.Wrapf(plugin.Permanent, "engine: the source gives the key %q a bad sha256", it.Key)
 				}
-				objects[i] = object{Key: it.Key, Phase: it.Phase, Size: it.Size, Version: it.Version, ContentType: it.ContentType, SHA256: it.SHA256}
+				objects[i] = object{Key: it.Key, Phase: it.Phase, Size: it.Size, Version: it.Version, ContentType: it.ContentType, SHA256: it.SHA256, Data: it.Data}
 			}
 			return ex.Pinned, objects, nil
 		}
@@ -197,6 +207,23 @@ func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path 
 		return "", nil, drv(fmt.Errorf("stat the source: %w", err))
 	}
 	return path, []object{{Size: info.Size, Version: info.Version}}, nil
+}
+
+// checkInline refuses an inline item that is too large, or whose size or
+// digest is not its data's (veho-oci.md §12); total counts the job's bytes.
+func checkInline(it plugin.Item, total *int) error {
+	if it.Data == nil {
+		return nil
+	}
+	*total += len(it.Data)
+	sum := sha256.Sum256(it.Data)
+	switch {
+	case len(it.Data) > plugin.MaxInline || *total > maxInlineTotal:
+		return plugin.Wrapf(plugin.Permanent, "engine: the source's object %q made by its expansion is too large", it.Key)
+	case int64(len(it.Data)) != it.Size || (it.SHA256 != "" && it.SHA256 != hex.EncodeToString(sum[:])):
+		return plugin.Wrapf(plugin.Permanent, "engine: the source's object %q made by its expansion is not its size or digest", it.Key)
+	}
+	return nil
 }
 
 // isHex64 is a lowercase hex SHA-256.
@@ -221,9 +248,9 @@ func (e *Engine) record(ctx context.Context, tx pgx.Tx, in JobInput, pinned stri
 		return err
 	}
 	for i, o := range objects {
-		if _, err := tx.Exec(ctx, `insert into veho.job_objects (tenant_id, job_id, object_no, key, phase, size, version, part_size, content_type, sha256)
-			values (veho.current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			in.Job, i, o.Key, o.Phase, o.Size, o.Version, o.PartSize, o.ContentType, o.SHA256); err != nil {
+		if _, err := tx.Exec(ctx, `insert into veho.job_objects (tenant_id, job_id, object_no, key, phase, size, version, part_size, content_type, sha256, data)
+			values (veho.current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			in.Job, i, o.Key, o.Phase, o.Size, o.Version, o.PartSize, o.ContentType, o.SHA256, o.Data); err != nil {
 			return err
 		}
 	}

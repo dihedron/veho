@@ -225,4 +225,5 @@ message ExpandItem {
   int64 phase = 5;
   string content_type = 6;
   string sha256 = 7;
+  bytes data = 8;
 }

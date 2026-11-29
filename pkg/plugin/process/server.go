@@ -284,7 +284,7 @@ func (s *server) Expand(r *pb.ExpandRequest, stream pb.Driver_ExpandServer) erro
 	}
 	for _, it := range e.Items {
 		if err := stream.Send(&pb.ExpandItem{Pinned: e.Pinned, Key: it.Key, Size: it.Size, Version: it.Version, Phase: int64(it.Phase),
-			ContentType: it.ContentType, Sha256: it.SHA256}); err != nil {
+			ContentType: it.ContentType, Sha256: it.SHA256, Data: it.Data}); err != nil {
 			return err
 		}
 	}

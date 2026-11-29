@@ -187,7 +187,14 @@ type Item struct {
 	Phase       int    `json:"phase,omitempty"`
 	ContentType string `json:"content_type,omitempty"`
 	SHA256      string `json:"sha256,omitempty"` // hex, when the source knows the content's digest
+	// Data is an object the expansion made itself (an OCI index.json, a
+	// rebuilt index), at most MaxInline bytes: recorded with the job and
+	// read from there, never from the source (veho-oci.md §12).
+	Data []byte `json:"data,omitempty"`
 }
+
+// MaxInline is the most bytes of an Item's Data.
+const MaxInline = 1 << 20
 
 // Join names key under base: base with one '/' then key; an empty key is
 // base itself (a single object).

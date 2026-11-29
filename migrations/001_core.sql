@@ -117,6 +117,8 @@ CREATE TABLE veho.job_objects (
 	sha256       text NOT NULL DEFAULT '' CHECK (sha256 ~ '^([0-9a-f]{64})?$'),
 	-- the veho digest of the parts, set by the first verified copy (§4.4)
 	digest       text,
+	-- an object the expansion made (veho-oci.md §12), read from here
+	data         bytea CHECK (data IS NULL OR length(data) = size),
 	PRIMARY KEY (job_id, object_no),
 	UNIQUE (job_id, key),
 	FOREIGN KEY (tenant_id, job_id) REFERENCES veho.jobs (tenant_id, id) ON DELETE CASCADE

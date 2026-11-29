@@ -207,7 +207,7 @@ func (c *remoteClient) Expand(ctx context.Context, ref plugin.Ref, opts plugin.E
 		}
 		e.Pinned = it.GetPinned()
 		e.Items = append(e.Items, plugin.Item{Key: it.GetKey(), Size: it.GetSize(), Version: it.GetVersion(), Phase: int(it.GetPhase()),
-			ContentType: it.GetContentType(), SHA256: it.GetSha256()})
+			ContentType: it.GetContentType(), SHA256: it.GetSha256(), Data: it.GetData()})
 	}
 }
 
