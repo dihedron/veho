@@ -312,7 +312,8 @@ func (s *server) Begin(ctx context.Context, r *pb.BeginRequest) (*pb.UploadHandl
 	if err != nil {
 		return nil, err
 	}
-	up, err := c.Begin(ctx, fromRef(r.GetRef()), fromInfo(r.GetInfo()), plugin.PutOptions{ContentType: r.GetContentType(), Metadata: r.GetMetadata()})
+	up, err := c.Begin(ctx, fromRef(r.GetRef()), fromInfo(r.GetInfo()), plugin.PutOptions{ContentType: r.GetContentType(), Metadata: r.GetMetadata(),
+		PartSize: r.GetPartSize(), Overwrite: r.GetOverwrite()})
 	if err != nil {
 		return nil, unary(ctx, err)
 	}

@@ -382,7 +382,7 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 			return nil, drv(err)
 		}
 	}
-	up, err := dest.Begin(ctx, ref, plugin.ObjectInfo{Size: a.Size}, plugin.PutOptions{ContentType: a.ContentType})
+	up, err := dest.Begin(ctx, ref, plugin.ObjectInfo{Size: a.Size}, plugin.PutOptions{ContentType: a.ContentType, PartSize: a.PartSize, Overwrite: a.Overwrite})
 	if err != nil {
 		_ = dest.Close()
 		return nil, drv(err)

@@ -785,6 +785,8 @@ type BeginRequest struct {
 	Info          *ObjectInfo            `protobuf:"bytes,3,opt,name=info,proto3" json:"info,omitempty"`
 	ContentType   string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Metadata      map[string]string      `protobuf:"bytes,5,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	PartSize      int64                  `protobuf:"varint,6,opt,name=part_size,json=partSize,proto3" json:"part_size,omitempty"`
+	Overwrite     string                 `protobuf:"bytes,7,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -852,6 +854,20 @@ func (x *BeginRequest) GetMetadata() map[string]string {
 		return x.Metadata
 	}
 	return nil
+}
+
+func (x *BeginRequest) GetPartSize() int64 {
+	if x != nil {
+		return x.PartSize
+	}
+	return 0
+}
+
+func (x *BeginRequest) GetOverwrite() string {
+	if x != nil {
+		return x.Overwrite
+	}
+	return ""
 }
 
 type ResumeRequest struct {
@@ -1841,13 +1857,15 @@ const file_plugin_proto_rawDesc = "" +
 	"\n" +
 	"if_version\x18\x05 \x01(\tR\tifVersion\"\x1b\n" +
 	"\x05Chunk\x12\x12\n" +
-	"\x04data\x18\x01 \x01(\fR\x04data\"\xa5\x02\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\"\xe0\x02\n" +
 	"\fBeginRequest\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\x12%\n" +
 	"\x03ref\x18\x02 \x01(\v2\x13.veho.plugin.v1.RefR\x03ref\x12.\n" +
 	"\x04info\x18\x03 \x01(\v2\x1a.veho.plugin.v1.ObjectInfoR\x04info\x12!\n" +
 	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12F\n" +
-	"\bmetadata\x18\x05 \x03(\v2*.veho.plugin.v1.BeginRequest.MetadataEntryR\bmetadata\x1a;\n" +
+	"\bmetadata\x18\x05 \x03(\v2*.veho.plugin.v1.BeginRequest.MetadataEntryR\bmetadata\x12\x1b\n" +
+	"\tpart_size\x18\x06 \x01(\x03R\bpartSize\x12\x1c\n" +
+	"\toverwrite\x18\a \x01(\tR\toverwrite\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"d\n" +

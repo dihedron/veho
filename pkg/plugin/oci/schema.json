@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "pattern": "^https?://",
+      "description": "the registry's base URL, without a path (veho-oci.md §2)"
+    },
+    "ca_cert": {
+      "type": "string",
+      "description": "PEM certificates trusted besides the system's"
+    },
+    "token_realms": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^https?://"},
+      "description": "the token services the registry may send the client to, by URL prefix; empty: the registry's own host only"
+    }
+  },
+  "required": [
+    "url"
+  ],
+  "additionalProperties": false
+}

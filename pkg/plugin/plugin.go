@@ -304,6 +304,12 @@ type ObjectInfo struct {
 type PutOptions struct {
 	ContentType string            `json:"content_type,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
+	// PartSize is the size of every part but the last, for a driver that
+	// writes parts at offsets it computes (an OCI upload session).
+	PartSize int64 `json:"part_size,omitempty"`
+	// Overwrite is the job's policy (fail, skip, replace), for a driver
+	// that meets an existing name only at Commit (an OCI tag).
+	Overwrite string `json:"overwrite,omitempty"`
 }
 
 // PartResult is a written part.

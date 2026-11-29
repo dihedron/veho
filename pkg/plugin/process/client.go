@@ -158,7 +158,8 @@ func (c *remoteClient) Delete(ctx context.Context, ref plugin.Ref) error {
 
 func (c *remoteClient) Begin(ctx context.Context, ref plugin.Ref, info plugin.ObjectInfo, opts plugin.PutOptions) (plugin.Upload, error) {
 	var md metadata.MD
-	h, err := c.rpc.Begin(ctx, &pb.BeginRequest{Client: c.id, Ref: toRef(ref), Info: toInfo(info), ContentType: opts.ContentType, Metadata: opts.Metadata}, trailerOf(&md))
+	h, err := c.rpc.Begin(ctx, &pb.BeginRequest{Client: c.id, Ref: toRef(ref), Info: toInfo(info), ContentType: opts.ContentType, Metadata: opts.Metadata,
+		PartSize: opts.PartSize, Overwrite: opts.Overwrite}, trailerOf(&md))
 	if err != nil {
 		return nil, fromStatus(ctx, err, md)
 	}
