@@ -46,3 +46,32 @@ func TestCheckConfigRemote(t *testing.T) {
 		t.Fatalf("an older plugin: %v", err)
 	}
 }
+
+// keyer is file whose keys follow its configuration, as Nexus's format.
+type keyer struct{ plainDriver }
+
+func (keyer) KeysOf(_ context.Context, cfg plugin.Config) (string, error) {
+	if strings.Contains(string(cfg), "single") {
+		return plugin.KeysSingle, nil
+	}
+	if strings.Contains(string(cfg), "bad") {
+		return "", plugin.Wrapf(plugin.Permanent, "bad configuration")
+	}
+	return plugin.KeysPaths, nil
+}
+
+// MO-T10: KeysOf crosses the process boundary: the driver's answer, its
+// error's class, or the capabilities' keys for a driver without it.
+func TestKeysOfRemote(t *testing.T) {
+	ctx := context.Background()
+	k := inProcess(t, keyer{plainDriver{file.New()}}).(plugin.Keyer)
+	if keys, err := k.KeysOf(ctx, plugin.Config(`{"format": "single"}`)); err != nil || keys != plugin.KeysSingle {
+		t.Errorf("single: %q, %v", keys, err)
+	}
+	if _, err := k.KeysOf(ctx, plugin.Config(`{"format": "bad"}`)); plugin.ClassOf(err) != plugin.Permanent {
+		t.Errorf("bad: %v", err)
+	}
+	if keys, err := inProcess(t, plainDriver{file.New()}).(plugin.Keyer).KeysOf(ctx, plugin.Config(`{}`)); err != nil || keys != plugin.KeysPaths {
+		t.Errorf("a driver without KeysOf: %q, %v", keys, err)
+	}
+}

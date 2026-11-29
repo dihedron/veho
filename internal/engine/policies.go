@@ -70,7 +70,7 @@ func loadPolicy(ctx context.Context, tx pgx.Tx, name string, version int) (Polic
 // validate checks a policy against the tenant's endpoints and topology, as
 // a submission would, with no source.
 func validate(ctx context.Context, tx pgx.Tx, p policy.Policy) error {
-	var q quotas
+	var q Quotas
 	if err := tx.QueryRow(ctx, "select quotas from veho.tenants where id = veho.current_tenant()").Scan(&q); err != nil {
 		return err
 	}

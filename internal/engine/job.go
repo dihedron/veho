@@ -28,29 +28,32 @@ type object struct {
 }
 
 // resolve is ReplicateJob's first step (§4.5, veho-multi-object.md §4.1): the
-// source resolved into its objects, their part sizes, and the transfers of
-// every object to every destination, recorded with the objects; the job is
-// RUNNING. A job already resolved (a retry, a step run again) keeps its
-// objects. A missing source is Permanent.
+// source resolved into its objects, checked against the tenant's quotas and
+// the destinations' keys, their part sizes, and the transfers of every object
+// to every destination, recorded with the objects; the job is RUNNING. A job
+// already resolved (a retry, a step run again) keeps its objects. A missing
+// source is Permanent.
 func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 	var (
-		srcEP   uuid.UUID
-		path    string
-		state   string
-		total   int
-		drivers []string
+		srcEP uuid.UUID
+		path  string
+		state string
+		total int
+		q     Quotas
+		dests []destination
 	)
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "select source_endpoint_id, source_path, state, objects_total from veho.jobs where id = $1", in.Job).
-			Scan(&srcEP, &path, &state, &total); err != nil {
+		if err := tx.QueryRow(ctx, `select j.source_endpoint_id, j.source_path, j.state, j.objects_total, t.quotas
+			from veho.jobs j join veho.tenants t on t.id = j.tenant_id where j.id = $1`, in.Job).
+			Scan(&srcEP, &path, &state, &total, &q); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `select distinct e.driver from veho.job_destinations d join veho.endpoints e on e.id = d.endpoint_id
-			where d.job_id = $1`, in.Job)
+		rows, err := tx.Query(ctx, `select e.name, e.driver, e.config from veho.job_destinations d
+			join veho.endpoints e on e.id = d.endpoint_id where d.job_id = $1 order by d.dest_no`, in.Job)
 		if err != nil {
 			return err
 		}
-		drivers, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		dests, err = pgx.CollectRows(rows, pgx.RowToStructByPos[destination])
 		return err
 	}); err != nil {
 		return fail(err)
@@ -64,17 +67,20 @@ func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 			return err
 		}))
 	}
-	pinned, objects, err := e.expand(ctx, in, srcEP, path)
+	pinned, objects, err := e.expand(ctx, in, srcEP, path, q.objects())
 	if err != nil {
 		return fail(err)
 	}
-	caps := make([]plugin.Capabilities, 0, len(drivers))
-	for _, name := range drivers {
-		d, err := e.driver(name)
+	if err := e.fits(ctx, q, dests, objects); err != nil {
+		return fail(err)
+	}
+	caps := make([]plugin.Capabilities, 0, len(dests))
+	for _, d := range dests {
+		drv, err := e.driver(d.Driver)
 		if err != nil {
 			return fail(err)
 		}
-		caps = append(caps, d.Capabilities())
+		caps = append(caps, drv.Capabilities())
 	}
 	var bytes int64
 	for i := range objects {
@@ -88,18 +94,65 @@ func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 	}))
 }
 
-// maxObjects is the most objects of a job.
-// shortcut: a constant until the quota catalog's max_objects_per_job (step 4
-// of veho-multi-object.md).
-const maxObjects = 10000
+// destination is a job's destination as resolve checks it.
+type destination struct {
+	Name, Driver string
+	Config       []byte
+}
 
-// expandTimeout bounds a source's expansion (MO-2).
-const expandTimeout = 5 * time.Minute
+// quotaExceeded is a job beyond one of its tenant's quotas (§4.5).
+func quotaExceeded(quota, format string, args ...any) error {
+	return plugin.Wrapf(plugin.Permanent, "engine: quota_exceeded: %s: "+format, append([]any{quota}, args...)...)
+}
 
-// expand resolves the source path into its objects: the source's Expander's
-// set, every key checked (MO-1), or the one object Stat names.
-func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path string) (string, []object, error) {
-	ctx, cancel := context.WithTimeout(ctx, expandTimeout)
+// fits checks the objects against the tenant's quotas and every
+// destination's keys (veho-multi-object.md §2.2, §4.5).
+func (e *Engine) fits(ctx context.Context, q Quotas, dests []destination, objects []object) error {
+	if n := len(objects) * len(dests); n > q.transfers() {
+		return quotaExceeded("max_transfers_per_job", "%d objects to %d destinations, the limit is %d transfers", len(objects), len(dests), q.transfers())
+	}
+	for _, o := range objects {
+		if o.Size > q.size() {
+			return quotaExceeded("max_object_size", "%q is %d bytes, the limit is %d", o.Key, o.Size, q.size())
+		}
+	}
+	for _, d := range dests {
+		keys, err := e.keysOf(ctx, d.Driver, d.Config)
+		if err != nil {
+			return err
+		}
+		for _, o := range objects {
+			switch {
+			case keys == plugin.KeysOCI && o.ContentType == "":
+				return plugin.Wrapf(plugin.Permanent, "engine: the destination %q takes only OCI items: %q has no media type", d.Name, o.Key)
+			case keys != plugin.KeysOCI && keys != plugin.KeysPaths && o.Key != "":
+				return plugin.Wrapf(plugin.Permanent, "engine: the destination %q holds one object per path, not a set (%q)", d.Name, o.Key)
+			}
+		}
+	}
+	return nil
+}
+
+// keysOf is what the keys of an endpoint of driver, configured with cfg, are.
+func (e *Engine) keysOf(ctx context.Context, driver string, cfg []byte) (string, error) {
+	d, err := e.driver(driver)
+	if err != nil {
+		return "", err
+	}
+	if k, ok := d.(plugin.Keyer); ok {
+		keys, err := k.KeysOf(ctx, cfg)
+		if err != nil {
+			return "", drv(fmt.Errorf("engine: the keys of a %s endpoint: %w", driver, err))
+		}
+		return keys, nil
+	}
+	return d.Capabilities().Keys, nil
+}
+
+// expand resolves the source path into at most limit objects: the source's
+// Expander's set, every key checked (MO-1), or the one object Stat names.
+func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path string, limit int) (string, []object, error) {
+	ctx, cancel := context.WithTimeout(ctx, e.cfg.Engine.ResolveTimeout)
 	defer cancel()
 	_, src, err := e.open(ctx, in.Tenant, srcEP)
 	if err != nil {
@@ -107,13 +160,17 @@ func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path 
 	}
 	defer func() { _ = src.Close() }()
 	if x, ok := src.(plugin.Expander); ok {
-		ex, err := x.Expand(ctx, plugin.Ref{Key: path}, maxObjects)
+		ex, err := x.Expand(ctx, plugin.Ref{Key: path}, limit)
 		switch {
 		case errors.Is(err, plugin.ErrSingle):
+		case errors.Is(err, plugin.ErrTooMany):
+			return "", nil, quotaExceeded("max_objects_per_job", "the source %q has more than %d objects", path, limit)
 		case err != nil:
 			return "", nil, drv(fmt.Errorf("expand the source: %w", err))
 		case len(ex.Items) == 0:
 			return "", nil, plugin.Wrapf(plugin.Permanent, "engine: the source %q has no objects", path)
+		case len(ex.Items) > limit: // a driver that does not count
+			return "", nil, quotaExceeded("max_objects_per_job", "the source %q has more than %d objects", path, limit)
 		default:
 			objects := make([]object, len(ex.Items))
 			for i, it := range ex.Items {
@@ -258,6 +315,9 @@ func (e *Engine) jobWorkflow(ctx dbos.Context, in JobInput) (string, error) {
 		// nothing to start until a transfer ends: wait for the oldest; a
 		// transfer that ends in error or cancelled has its row set, and the
 		// job's state does not depend on the workflow's outcome
+		// shortcut: waiting on the oldest blocks the window behind one slow
+		// object while later ones end; wake on any end (dbos.Recv from the
+		// transfers) if sets of mixed sizes need the throughput
 		h := running[0]
 		running = running[1:]
 		if _, err := h.GetResult(); err != nil && ctx.Err() != nil {

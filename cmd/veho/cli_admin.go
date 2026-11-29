@@ -659,13 +659,18 @@ type TenantUpdateCommand struct {
 	MaxActiveJobs    int32         `long:"max-active-jobs" description:"The most jobs in progress"`
 	MinRetryInitial  time.Duration `long:"min-retry-initial" description:"The shortest retry.initial a policy may set (at most 2s; default 1s)"`
 	MaxRetryInterval time.Duration `long:"max-retry-interval" description:"The longest retry.max_interval a policy may set (at least 15m; default 1h)"`
+	MaxObjects       int32         `long:"max-objects-per-job" description:"The most objects of a job (default 10000, at most 100000)"`
+	MaxTransfers     int32         `long:"max-transfers-per-job" description:"The most transfers of a job, objects times destinations (default 50000, at most 500000)"`
+	MaxObjectSize    int64         `long:"max-object-size" description:"The largest object a job copies, in bytes (default 10 GiB, at most 5 TiB)"`
 }
 
 // Execute changes the tenant.
 func (cmd *TenantUpdateCommand) Execute([]string) error {
 	req := &vehov1.UpdateTenantRequest{Id: cmd.Args.ID, State: cmd.State}
-	if cmd.MaxDestinations != 0 || cmd.MaxActiveJobs != 0 || cmd.MinRetryInitial != 0 || cmd.MaxRetryInterval != 0 {
-		req.Quotas = &vehov1.Quotas{MaxDestinations: cmd.MaxDestinations, MaxActiveJobs: cmd.MaxActiveJobs}
+	if cmd.MaxDestinations != 0 || cmd.MaxActiveJobs != 0 || cmd.MinRetryInitial != 0 || cmd.MaxRetryInterval != 0 ||
+		cmd.MaxObjects != 0 || cmd.MaxTransfers != 0 || cmd.MaxObjectSize != 0 {
+		req.Quotas = &vehov1.Quotas{MaxDestinations: cmd.MaxDestinations, MaxActiveJobs: cmd.MaxActiveJobs,
+			MaxObjectsPerJob: cmd.MaxObjects, MaxTransfersPerJob: cmd.MaxTransfers, MaxObjectSize: cmd.MaxObjectSize}
 		if cmd.MinRetryInitial != 0 {
 			req.Quotas.MinRetryInitial = durationpb.New(cmd.MinRetryInitial)
 		}

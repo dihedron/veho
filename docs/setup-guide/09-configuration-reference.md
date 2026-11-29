@@ -18,6 +18,7 @@ Every key of `veho.yaml`. Durations are Go durations (`30s`, `168h`). A node ref
 | `engine.part_size_mib` | `64` | The size of a part, 5 to 512 MiB; larger for objects that would otherwise have too many parts |
 | `engine.parts_in_flight` | `4` | Parts of one transfer copied at once, 1 to 64 |
 | `engine.job_window` | `64` | Transfers of one job running at once (a job of many objects starts them as the window frees), 1 to 1024 |
+| `engine.resolve_timeout` | `5m` | The longest a source may take to list the objects of a job (a prefix), 1s to 1h; beyond it the job's resolve is retried |
 | `engine.part_memory_mib` | `1024` | The node's budget of parts in memory, across all its transfers; at least `part_size_mib` |
 | `engine.worker_concurrency` | `16` | Workflows this node runs at once, per queue |
 | `engine.tenant_concurrency` | `4` | Workflows one tenant runs at once on this node, per queue; at most `worker_concurrency` |

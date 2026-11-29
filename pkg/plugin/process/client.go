@@ -48,6 +48,16 @@ func (d *remote) CheckConfig(ctx context.Context, cfg plugin.Config) error {
 	return fromStatus(ctx, err, md)
 }
 
+// KeysOf asks the plugin.
+func (d *remote) KeysOf(ctx context.Context, cfg plugin.Config) (string, error) {
+	var md metadata.MD
+	r, err := d.rpc.KeysOf(ctx, &pb.ConfigRequest{Config: cfg}, trailerOf(&md))
+	if err != nil {
+		return "", fromStatus(ctx, err, md)
+	}
+	return r.GetKeys(), nil
+}
+
 // checkConfigAnswer is nil for success and for a plugin without the
 // method; else err.
 func checkConfigAnswer(_ context.Context, err error) error {

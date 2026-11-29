@@ -198,6 +198,19 @@ func (d Driver) CheckConfig(_ context.Context, raw plugin.Config) error {
 	return err
 }
 
+// KeysOf is paths for raw or no format; the other formats' keys are
+// coordinates, one object each (veho-multi-object.md §2.2).
+func (d Driver) KeysOf(_ context.Context, raw plugin.Config) (string, error) {
+	cfg, _, _, _, err := d.parse(raw)
+	if err != nil {
+		return "", err
+	}
+	if cfg.Format != "" && cfg.Format != "raw" {
+		return plugin.KeysSingle, nil
+	}
+	return plugin.KeysPaths, nil
+}
+
 func (d Driver) Open(ctx context.Context, raw plugin.Config, creds plugin.Credentials) (plugin.Client, error) {
 	cfg, fm, base, roots, err := d.parse(raw)
 	if err != nil {

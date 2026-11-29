@@ -10,7 +10,8 @@ veho tenant list
 veho tenant update <id> --state suspended            # submissions refused; running jobs go on
 veho tenant update <id> --state active
 veho tenant update <id> --max-destinations 16 --max-active-jobs 200 \
-                        --min-retry-initial 1s --max-retry-interval 1h
+                        --min-retry-initial 1s --max-retry-interval 1h \
+                        --max-objects-per-job 10000 --max-object-size 10737418240
 ```
 
 Quotas, with their defaults:
@@ -21,6 +22,9 @@ Quotas, with their defaults:
 | `max_active_jobs` | 1000 | Jobs not yet settled; beyond it a submission is refused with `quota_exceeded` |
 | `min_retry_initial` | 1 s | The shortest first retry delay a policy may set; at most 2 s |
 | `max_retry_interval` | 1 h | The longest retry delay a policy may set; at least 15 min |
+| `max_objects_per_job` | 10 000 | Objects of one job (a prefix); at most 100 000. Beyond it the job fails with `quota_exceeded` |
+| `max_transfers_per_job` | 50 000 | Objects times destinations of one job; at most 500 000 |
+| `max_object_size` | 10 GiB | The largest object a job copies, in bytes (`--max-object-size`); at most 5 TiB |
 
 The two retry bounds keep a tenant's policies from hammering a shared storage system; the policy defaults (2 s, then up to 15 min) are always within them. `tenant update` replaces all the quotas at once: give every one you want to keep.
 

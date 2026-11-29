@@ -43,6 +43,14 @@ type ConfigChecker interface {
 	CheckConfig(ctx context.Context, cfg Config) error
 }
 
+// Keyer is a driver whose keys depend on the endpoint's configuration (a
+// Nexus repository's format, veho-multi-object.md §2.2): KeysOf gives the
+// Capabilities.Keys of an endpoint configured with cfg. A driver without it
+// has Capabilities().Keys for every endpoint.
+type Keyer interface {
+	KeysOf(ctx context.Context, cfg Config) (string, error)
+}
+
 // Presigner is a source that can give a URL to read an object without
 // credentials, for a time: an S3 presigned GET, an HTTP URL that needs none.
 // It is for a destination that pulls (Puller); the URL is a credential for

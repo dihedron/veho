@@ -314,7 +314,9 @@ func (ss secretsService) DeleteSecret(ctx context.Context, r *vehov1.SecretName)
 func toTenant(t engine.Tenant) *vehov1.Tenant {
 	return &vehov1.Tenant{Id: t.ID.String(), Name: t.Name, State: t.State, CreatedAt: timestamppb.New(t.CreatedAt),
 		Quotas: &vehov1.Quotas{MaxDestinations: int32(t.Quotas.MaxDestinations), MaxActiveJobs: int32(t.Quotas.MaxActiveJobs), //nolint:gosec // small
-			MinRetryInitial: duration(t.Quotas.MinRetryInitial), MaxRetryInterval: duration(t.Quotas.MaxRetryInterval)},
+			MinRetryInitial: duration(t.Quotas.MinRetryInitial), MaxRetryInterval: duration(t.Quotas.MaxRetryInterval),
+			MaxObjectsPerJob: int32(t.Quotas.MaxObjectsPerJob), MaxTransfersPerJob: int32(t.Quotas.MaxTransfersPerJob), //nolint:gosec // capped
+			MaxObjectSize: t.Quotas.MaxObjectSize},
 		Settings: &vehov1.TenantSettings{InlinePolicies: t.Settings.InlinePolicies}}
 }
 
@@ -376,7 +378,8 @@ func (ts tenants) UpdateTenant(ctx context.Context, r *vehov1.UpdateTenantReques
 	if r.GetQuotas() != nil {
 		rq := r.GetQuotas()
 		q = &engine.Quotas{MaxDestinations: int(rq.GetMaxDestinations()), MaxActiveJobs: int(rq.GetMaxActiveJobs()),
-			MinRetryInitial: policy.Duration(rq.GetMinRetryInitial().AsDuration()), MaxRetryInterval: policy.Duration(rq.GetMaxRetryInterval().AsDuration())}
+			MinRetryInitial: policy.Duration(rq.GetMinRetryInitial().AsDuration()), MaxRetryInterval: policy.Duration(rq.GetMaxRetryInterval().AsDuration()),
+			MaxObjectsPerJob: int(rq.GetMaxObjectsPerJob()), MaxTransfersPerJob: int(rq.GetMaxTransfersPerJob()), MaxObjectSize: rq.GetMaxObjectSize()}
 	}
 	t, err := ts.s.engine.UpdateTenant(ctx, id, state, q)
 	if err != nil {

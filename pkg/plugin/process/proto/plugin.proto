@@ -18,6 +18,10 @@ service Driver {
   // CheckConfig checks an endpoint's configuration without credentials or
   // network (PLG-10); Empty when the driver has no checks of its own.
   rpc CheckConfig(ConfigRequest) returns (Empty);
+  // KeysOf is Capabilities.keys for an endpoint so configured
+  // (veho-multi-object.md §2.2); Unimplemented when the driver's keys do not
+  // depend on the configuration.
+  rpc KeysOf(ConfigRequest) returns (Keys);
   rpc Close(Handle) returns (Empty);
 
   rpc Stat(StatRequest) returns (ObjectInfo);
@@ -51,6 +55,10 @@ message Empty {}
 
 message ConfigRequest {
   bytes config = 1;
+}
+
+message Keys {
+  string keys = 1;
 }
 
 message Capabilities {

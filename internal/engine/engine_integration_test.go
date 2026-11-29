@@ -44,6 +44,7 @@ type fixture struct {
 	secrets     *secrets.Store
 	flaky       *flaky
 	puller      *puller
+	sets        *sets
 }
 
 func testConfig(t *testing.T) *config.Config {
@@ -75,7 +76,8 @@ func setup(t *testing.T) fixture {
 	if _, err := migrate.Apply(ctx, conn, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
-	f := fixture{migrator: conn, audit: &audit.Recorder{}, flaky: &flaky{Driver: file.New()}, puller: &puller{Driver: file.New(), pulled: map[string][]byte{}}}
+	f := fixture{migrator: conn, audit: &audit.Recorder{}, flaky: &flaky{Driver: file.New()}, puller: &puller{Driver: file.New(), pulled: map[string][]byte{}},
+		sets: newSets("sets", plugin.KeysPaths)}
 	for env, p := range map[string]**pgxpool.Pool{"VEHO_TEST_API_DATABASE_URL": &f.api, "VEHO_TEST_WORKER_DATABASE_URL": &f.worker} {
 		if *p, err = store.Open(ctx, dsn(t, env), store.Options{Name: "test/engine"}); err != nil {
 			t.Fatal(err)
@@ -108,7 +110,8 @@ func setup(t *testing.T) fixture {
 	drivers := map[string]plugin.Driver{"file": file.New(), "s3": labS3(t), "flaky": f.flaky, "presign": presigner{file.New()}, "puller": f.puller,
 		"sinkonly": capsDriver{file.New(), "sinkonly", plugin.Capabilities{Sink: true}},
 		"srconly":  capsDriver{file.New(), "srconly", plugin.Capabilities{Source: true, RangeRead: true}},
-		"norange":  capsDriver{file.New(), "norange", plugin.Capabilities{Source: true, Sink: true}}}
+		"norange":  capsDriver{file.New(), "norange", plugin.Capabilities{Source: true, Sink: true}},
+		"sets":     f.sets, "ocisink": newSets("ocisink", plugin.KeysOCI)}
 	labDrivers(t, drivers)
 	if f.e, err = New(ctx, Deps{Config: testConfig(t), API: f.api, Worker: f.worker, DBOSURL: dsn(t, "VEHO_TEST_DBOS_DATABASE_URL"),
 		Version: "test", Audit: f.audit, Secrets: f.secrets, Drivers: drivers}); err != nil {

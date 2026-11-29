@@ -116,6 +116,19 @@ func (s *server) CheckConfig(ctx context.Context, r *pb.ConfigRequest) (*pb.Empt
 	return &pb.Empty{}, nil
 }
 
+// KeysOf is the driver's, or its capabilities' keys.
+func (s *server) KeysOf(ctx context.Context, r *pb.ConfigRequest) (*pb.Keys, error) {
+	k, ok := s.d.(plugin.Keyer)
+	if !ok {
+		return &pb.Keys{Keys: s.d.Capabilities().Keys}, nil
+	}
+	keys, err := k.KeysOf(ctx, r.GetConfig())
+	if err != nil {
+		return nil, unary(ctx, err)
+	}
+	return &pb.Keys{Keys: keys}, nil
+}
+
 func (s *server) ParseRef(ctx context.Context, r *pb.ParseRefRequest) (*pb.Ref, error) {
 	ref, err := s.d.ParseRef(r.GetUrl())
 	if err != nil {

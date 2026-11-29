@@ -59,6 +59,8 @@ type Item struct {
 | `single` | `glance`; `nexus` with `maven2`, `npm` or `pypi` (keys are coordinates); `http` (a source only, no listing) | Refused as a destination at submission (`invalid_argument`, naming the destination). `http` cannot expand a prefix; it can still serve a set whose keys come from elsewhere (an OCI layout, `veho-oci.md`) |
 | `oci` | the `oci` driver (`veho-oci.md`) | Accepts only OCI items (those with a media type); any other item is refused at `resolve` (`Permanent`, naming the destination and the first such key) |
 
+`Keys` is the driver's, except for a driver whose keys follow the endpoint's configuration: it implements the optional `Keyer` (`KeysOf(ctx, config)`, carried by the plugin protocol), as `nexus` does for its formats.
+
 The incompatible pairs are therefore: a set to Glance or to a Maven, npm or PyPI repository; files without a media type to a registry; a prefix from `http`. Submission checks what it can (a set needs a source path ending in `/`, or a source driver whose expansion is always a set, as `oci`); `resolve` checks the rest against the actual items.
 
 ### 2.3 The content-addressed skip

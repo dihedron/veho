@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"path"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -55,6 +57,7 @@ type attempt struct {
 	Key                  string
 	ObjectNo             int
 	ContentType          string
+	SHA256               string // the content's, when the source knows it
 	Overwrite            string
 	Resumable, Parallel  bool
 }
@@ -265,11 +268,11 @@ func (e *Engine) plan(ctx context.Context, in TransferInput) planResult {
 		)
 		err := e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, `select j.policy, j.source_endpoint_id, coalesce(j.source_pinned, j.source_path),
-					t.destination_endpoint_id, t.dest_path, d.driver, t.object_no, o.key, o.size, o.version, o.part_size, o.content_type
+					t.destination_endpoint_id, t.dest_path, d.driver, t.object_no, o.key, o.size, o.version, o.part_size, o.content_type, o.sha256
 				from veho.transfers t join veho.jobs j on j.id = t.job_id join veho.endpoints d on d.id = t.destination_endpoint_id
 				join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no
 				where t.id = $1`, in.Transfer).Scan(&spec, &a.Source, &a.SourcePath, &a.Dest, &a.DestPath, &destDriver,
-				&a.ObjectNo, &a.Key, &a.Size, &a.Version, &a.PartSize, &a.ContentType); err != nil {
+				&a.ObjectNo, &a.Key, &a.Size, &a.Version, &a.PartSize, &a.ContentType, &a.SHA256); err != nil {
 				return err
 			}
 			var p policy.Policy
@@ -295,8 +298,8 @@ func (e *Engine) plan(ctx context.Context, in TransferInput) planResult {
 func (e *Engine) begin(ctx context.Context, in TransferInput, a attempt) result {
 	return e.held(ctx, in, func(ctx context.Context, fence int64) result {
 		up, err := e.upload(ctx, in, a, fence)
-		if errors.Is(err, errSkip) {
-			return e.skip(ctx, in, fence, "overwrite")
+		if r, ok := e.skipped(ctx, in, fence, err); ok {
+			return r
 		}
 		if err != nil {
 			return check(err)
@@ -339,14 +342,20 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 		slog.WarnContext(ctx, "the upload is gone: beginning again", "tenant_id", in.Tenant.String(), "transfer_id", in.Transfer.String())
 		parts = 0
 	}
-	if token == nil && parts == 0 && a.Overwrite != "replace" {
-		if info, err := dest.Stat(ctx, ref); err == nil {
+	if token == nil && parts == 0 && (a.Overwrite != "replace" || a.SHA256 != "") {
+		info, err := dest.Stat(ctx, ref)
+		switch {
+		case err == nil && a.present(ref, info):
+			_ = dest.Close()
+			return nil, errSkipContent
+		case err == nil && a.Overwrite == "replace":
+		case err == nil:
 			_ = dest.Close()
 			if a.Overwrite == "skip" && info.Size == a.Size {
 				return nil, errSkip
 			}
 			return nil, plugin.Wrapf(plugin.Permanent, "engine: the destination object exists (overwrite: %s)", a.Overwrite)
-		} else if !errors.Is(err, plugin.ErrNotFound) {
+		case !errors.Is(err, plugin.ErrNotFound):
 			_ = dest.Close()
 			return nil, drv(err)
 		}
@@ -370,8 +379,25 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 	return &openUpload{Upload: up, client: dest}, nil
 }
 
-// errSkip: overwrite skip found the object in place.
-var errSkip = errors.New("engine: the destination object is in place (overwrite: skip)")
+// errSkip: overwrite skip found the object in place; errSkipContent: the
+// destination holds the object's content (veho-multi-object.md §2.3).
+var (
+	errSkip        = errors.New("engine: the destination object is in place (overwrite: skip)")
+	errSkipContent = errors.New("engine: the destination holds the content")
+)
+
+// present is the destination object at ref, described by info, holding
+// the attempt's content: its sha256 checksum, or a content-addressed name
+// and the size (MO-6, R-21).
+func (a attempt) present(ref plugin.Ref, info plugin.ObjectInfo) bool {
+	if a.SHA256 == "" {
+		return false
+	}
+	if sum, ok := info.Checksums["sha256"]; ok {
+		return strings.EqualFold(sum, a.SHA256)
+	}
+	return path.Base(ref.Key) == a.SHA256 && info.Size == a.Size
+}
 
 type openUpload struct {
 	plugin.Upload
@@ -529,8 +555,8 @@ func (e *Engine) copyAll(ctx context.Context, in TransferInput, a attempt) resul
 			return check(err)
 		}
 		up, err := e.upload(ctx, in, a, fence)
-		if errors.Is(err, errSkip) {
-			return e.skip(ctx, in, fence, "overwrite")
+		if r, ok := e.skipped(ctx, in, fence, err); ok {
+			return r
 		}
 		if err != nil {
 			return check(err)
@@ -766,6 +792,17 @@ func (e *Engine) verify(ctx context.Context, in TransferInput, a attempt) result
 func recordDigest(ctx context.Context, tx pgx.Tx, job uuid.UUID, object int, d string, recorded *string) error {
 	return tx.QueryRow(ctx, `update veho.job_objects set digest = coalesce(digest, $3)
 		where job_id = $1 and object_no = $2 returning digest`, job, object, d).Scan(recorded)
+}
+
+// skipped ends the transfer when err is a skip.
+func (e *Engine) skipped(ctx context.Context, in TransferInput, fence int64, err error) (result, bool) {
+	switch {
+	case errors.Is(err, errSkipContent):
+		return e.skip(ctx, in, fence, "content"), true
+	case errors.Is(err, errSkip):
+		return e.skip(ctx, in, fence, "overwrite"), true
+	}
+	return result{}, false
 }
 
 // skip ends the transfer SUCCEEDED without a write, recording why

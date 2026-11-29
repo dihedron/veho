@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,22 @@ type Quotas struct {
 	// at most 2s and at least 15m, so that the policy defaults stay valid.
 	MinRetryInitial  policy.Duration `json:"min_retry_initial,omitempty"`
 	MaxRetryInterval policy.Duration `json:"max_retry_interval,omitempty"`
+	// the sets of objects (veho-multi-object.md §4.5), checked at resolve
+	MaxObjectsPerJob   int   `json:"max_objects_per_job,omitempty"`
+	MaxTransfersPerJob int   `json:"max_transfers_per_job,omitempty"`
+	MaxObjectSize      int64 `json:"max_object_size,omitempty"`
+}
+
+// objects, transfers and size are the limits of a job's set, with the
+// defaults and within the platform's caps.
+func (q Quotas) objects() int {
+	return min(cmpOr(q.MaxObjectsPerJob, defaultMaxObjects), platformMaxObjects)
+}
+func (q Quotas) transfers() int {
+	return min(cmpOr(q.MaxTransfersPerJob, defaultMaxTransfers), platformMaxTransfers)
+}
+func (q Quotas) size() int64 {
+	return min(cmp.Or(max(q.MaxObjectSize, 0), defaultMaxObjectSize), platformMaxObjectSize)
 }
 
 // Settings are a tenant's own choices.
@@ -108,6 +125,8 @@ func (e *Engine) UpdateTenant(ctx context.Context, id uuid.UUID, state *string, 
 		return Tenant{}, fmt.Errorf("engine: update tenant: %w: state %q: want active or suspended", ErrInvalid, *state)
 	}
 	if q != nil && (q.MaxDestinations < 0 || q.MaxActiveJobs < 0 || q.MaxDestinations > platformMaxDestinations ||
+		q.MaxObjectsPerJob < 0 || q.MaxObjectsPerJob > platformMaxObjects || q.MaxTransfersPerJob < 0 || q.MaxTransfersPerJob > platformMaxTransfers ||
+		q.MaxObjectSize < 0 || q.MaxObjectSize > platformMaxObjectSize ||
 		q.MinRetryInitial < 0 || time.Duration(q.MinRetryInitial) > policyRetryInitial ||
 		q.MaxRetryInterval < 0 || (q.MaxRetryInterval > 0 && time.Duration(q.MaxRetryInterval) < policyRetryMaxInterval)) {
 		return Tenant{}, fmt.Errorf("engine: update tenant: %w: quotas %+v", ErrInvalid, *q)

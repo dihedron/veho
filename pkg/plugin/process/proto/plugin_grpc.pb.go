@@ -31,6 +31,7 @@ const (
 	Driver_ParseRef_FullMethodName    = "/veho.plugin.v1.Driver/ParseRef"
 	Driver_Open_FullMethodName        = "/veho.plugin.v1.Driver/Open"
 	Driver_CheckConfig_FullMethodName = "/veho.plugin.v1.Driver/CheckConfig"
+	Driver_KeysOf_FullMethodName      = "/veho.plugin.v1.Driver/KeysOf"
 	Driver_Close_FullMethodName       = "/veho.plugin.v1.Driver/Close"
 	Driver_Stat_FullMethodName        = "/veho.plugin.v1.Driver/Stat"
 	Driver_ReadRange_FullMethodName   = "/veho.plugin.v1.Driver/ReadRange"
@@ -57,6 +58,10 @@ type DriverClient interface {
 	// CheckConfig checks an endpoint's configuration without credentials or
 	// network (PLG-10); Empty when the driver has no checks of its own.
 	CheckConfig(ctx context.Context, in *ConfigRequest, opts ...grpc.CallOption) (*Empty, error)
+	// KeysOf is Capabilities.keys for an endpoint so configured
+	// (veho-multi-object.md §2.2); Unimplemented when the driver's keys do not
+	// depend on the configuration.
+	KeysOf(ctx context.Context, in *ConfigRequest, opts ...grpc.CallOption) (*Keys, error)
 	Close(ctx context.Context, in *Handle, opts ...grpc.CallOption) (*Empty, error)
 	Stat(ctx context.Context, in *StatRequest, opts ...grpc.CallOption) (*ObjectInfo, error)
 	ReadRange(ctx context.Context, in *ReadRangeRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
@@ -123,6 +128,16 @@ func (c *driverClient) CheckConfig(ctx context.Context, in *ConfigRequest, opts 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Empty)
 	err := c.cc.Invoke(ctx, Driver_CheckConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *driverClient) KeysOf(ctx context.Context, in *ConfigRequest, opts ...grpc.CallOption) (*Keys, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Keys)
+	err := c.cc.Invoke(ctx, Driver_KeysOf_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -300,6 +315,10 @@ type DriverServer interface {
 	// CheckConfig checks an endpoint's configuration without credentials or
 	// network (PLG-10); Empty when the driver has no checks of its own.
 	CheckConfig(context.Context, *ConfigRequest) (*Empty, error)
+	// KeysOf is Capabilities.keys for an endpoint so configured
+	// (veho-multi-object.md §2.2); Unimplemented when the driver's keys do not
+	// depend on the configuration.
+	KeysOf(context.Context, *ConfigRequest) (*Keys, error)
 	Close(context.Context, *Handle) (*Empty, error)
 	Stat(context.Context, *StatRequest) (*ObjectInfo, error)
 	ReadRange(*ReadRangeRequest, grpc.ServerStreamingServer[Chunk]) error
@@ -343,6 +362,9 @@ func (UnimplementedDriverServer) Open(context.Context, *OpenRequest) (*Handle, e
 }
 func (UnimplementedDriverServer) CheckConfig(context.Context, *ConfigRequest) (*Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CheckConfig not implemented")
+}
+func (UnimplementedDriverServer) KeysOf(context.Context, *ConfigRequest) (*Keys, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method KeysOf not implemented")
 }
 func (UnimplementedDriverServer) Close(context.Context, *Handle) (*Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Close not implemented")
@@ -475,6 +497,24 @@ func _Driver_CheckConfig_Handler(srv interface{}, ctx context.Context, dec func(
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DriverServer).CheckConfig(ctx, req.(*ConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Driver_KeysOf_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DriverServer).KeysOf(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Driver_KeysOf_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DriverServer).KeysOf(ctx, req.(*ConfigRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -728,6 +768,10 @@ var Driver_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckConfig",
 			Handler:    _Driver_CheckConfig_Handler,
+		},
+		{
+			MethodName: "KeysOf",
+			Handler:    _Driver_KeysOf_Handler,
 		},
 		{
 			MethodName: "Close",
