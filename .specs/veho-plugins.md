@@ -116,7 +116,9 @@ source's client lists the objects under a prefix (`Expand(ctx, ref, opts)`, `opt
 `ErrSingle` for one object, `ErrTooMany` past `max`); `Capabilities.Keys` is
 `paths`, `single` or `oci`; an optional `Keyer` on the driver gives the keys
 of one endpoint's configuration (`KeysOf`). Both cross the plugin protocol
-(`Expand` as a stream, `KeysOf` as a call).
+(`Expand` as a stream, `KeysOf` as a call). The `oci` driver (`veho-oci.md`)
+adds `Item.Data` (objects the expansion makes), `PutOptions.PartSize` and
+`Overwrite`, `Capabilities.ResumableFrom` and `ErrNoStat`.
 
 ## 3. Requirements
 

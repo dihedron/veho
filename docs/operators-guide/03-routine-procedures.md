@@ -183,6 +183,32 @@ The lists are paged: `--limit`, then `--cursor` with the `next_cursor` printed. 
 - **Objects already there:** an object whose content the destination already holds (by its sha256, or by a content-addressed name and size) is skipped unread, whatever `overwrite` says; with `overwrite: skip`, an object of the same size is skipped too. Both show in `job transfers` as `skipped`.
 - **Limits:** the tenant's `max_objects_per_job`, `max_transfers_per_job` and `max_object_size` (above); `engine.resolve_timeout` for the listing; at most `engine.job_window` transfers of one job at once.
 
+## Copying an OCI image
+
+A source on an `oci` endpoint is an image by tag or digest; the copy keeps its digest, its referrers (signatures, SBOMs, attestations) and cosign's signature tags, and sets the tag last:
+
+```bash
+veho endpoint create hub --driver oci --location eu1 --config-file hub.json --credential-ref db://hub-creds
+# hub.json: {"url": "https://registry.example", "token_realms": ["https://auth.registry.example/token"]}
+veho job submit --source hub:team/app:1.27 --policy-file to-eu2.json                       # the whole image
+veho job submit --source hub:team/app:1.27 --platform linux/amd64 --policy-file to-eu2.json  # one platform: a new index, a new digest
+veho job submit --source eu1-files:layouts/app --source-format oci-layout --policy-file to-hub.json  # a layout back into a registry
+```
+
+The credentials are `username` and `password`, or a `token`. A destination path is `<repository>[:<tag>]`; without a tag, the source's. A tag already pointing at another image is refused unless the policy's `overwrite` is `replace` (`skip` leaves it). A second copy of the same image skips every blob already there, unread.
+
+Where an image can go:
+
+| Destination | Driver | Form |
+| :--- | :--- | :--- |
+| A registry (distribution, zot, Harbor, GitLab, GHCR, ECR, ACR, Artifactory) | `oci` | native |
+| Nexus, `docker` hosted repository | `oci`, at the repository's registry address (its connector port, or the path-based route of Nexus 3.71 and later) | native; referrers go under fallback tags, Nexus having no Referrers API |
+| Nexus, `raw` hosted repository | `nexus` | an OCI image layout (files) |
+| `file`, `s3`, `swift`, `sftp` | the driver | an OCI image layout |
+| Nexus `maven2`, `npm`, `pypi`; Glance; `ftp`, `http` | — | refused at submission |
+
+A layout is read back with `--source-format oci-layout` from any of the drivers that hold one; a layout holds one image (name it with `--ref-name` when its `index.json` has several).
+
 ## Rotating the key-encryption key
 
 Rotate the KEK periodically, or when a node may have been compromised. *As `veho_migrator`*, from a host with the unwrap key:
