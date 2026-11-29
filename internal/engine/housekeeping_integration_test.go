@@ -212,7 +212,8 @@ func TestZombies(t *testing.T) {
 	if s := f.wait(t, lost, isSettled); s.State != "SUCCEEDED" || f.jobEvents("SYSTEM_ZOMBIE_RESTARTED", lost) != 1 {
 		t.Errorf("lost workflow: %+v", s)
 	}
-	if s := f.wait(t, ended, isSettled); s.State != "FAILED" || s.Transfers[0].State != "FAILED" || f.jobEvents("SYSTEM_ZOMBIE_REPAIRED", ended) != 1 {
+	// ended before or after resolving: the job, and any transfer, FAILED
+	if s := f.wait(t, ended, isSettled); s.State != "FAILED" || (len(s.Transfers) > 0 && s.Transfers[0].State != "FAILED") || f.jobEvents("SYSTEM_ZOMBIE_REPAIRED", ended) != 1 {
 		t.Errorf("ended workflow: %+v", s)
 	}
 

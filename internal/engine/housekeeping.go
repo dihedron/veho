@@ -171,9 +171,7 @@ func (e *Engine) deadlines(ctx context.Context) error {
 				return err
 			}
 			expired = true
-			_, err = tx.Exec(ctx, `update veho.transfers set state = 'CANCELLED', finished_at = now(), fence = fence + 1,
-				lease_owner = null, lease_expires_at = null where job_id = $1 and state <> all($2)`, job, terminal)
-			return err
+			return stopJob(ctx, tx, job)
 		}); err != nil || !expired {
 			return err
 		}
@@ -218,6 +216,16 @@ func ended(s dbos.WorkflowStatusType) bool {
 func (e *Engine) repairEnded(ctx context.Context, tenant, job uuid.UUID) error {
 	msg, _ := json.Marshal(map[string]string{"class": classInternal, "message": "the workflow ended without marking the transfer"})
 	if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
+		// a job that ended before resolving has no transfer to mark: it fails
+		// as a job whose source cannot be read
+		tag, err := tx.Exec(ctx, `update veho.jobs set state = 'FAILED', last_error = $2, updated_at = now(), finished_at = now(), settled_at = now()
+			where id = $1 and objects_total = 0 and state in ('ACCEPTED', 'RUNNING')`, job, msg)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() > 0 {
+			return stopJob(ctx, tx, job)
+		}
 		if _, err := tx.Exec(ctx, `update veho.transfers set state = 'FAILED', last_error = $2, finished_at = now(), fence = fence + 1,
 			lease_owner = null, lease_expires_at = null where job_id = $1 and state <> all($3)`, job, msg, terminal); err != nil {
 			return err

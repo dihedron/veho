@@ -221,14 +221,15 @@ func (e *Engine) Submit(ctx context.Context, tenant uuid.UUID, r Request) (uuid.
 			_, err := sameRequest(ctx, tx, r, sum, &job)
 			return err
 		}
-		for _, d := range p.Destinations {
+		// the destinations; their transfers come with the objects, at resolve
+		for i, d := range p.Destinations {
 			ep, _ := eps.get(d.Endpoint)
 			pos, err := json.Marshal(ep.position)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `insert into veho.transfers (id, tenant_id, job_id, destination_endpoint_id, position, dest_path)
-				values ($1, veho.current_tenant(), $2, $3, $4, $5)`, uuid.NewV7(), job, ep.id, pos, d.Path); err != nil {
+			if _, err := tx.Exec(ctx, `insert into veho.job_destinations (tenant_id, job_id, dest_no, endpoint_id, path, position)
+				values (veho.current_tenant(), $1, $2, $3, $4, $5)`, job, i, ep.id, d.Path, pos); err != nil {
 				return err
 			}
 		}

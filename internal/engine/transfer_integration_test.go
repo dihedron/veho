@@ -159,6 +159,9 @@ func (f fixture) submitFrom(t *testing.T, endpoint, path, pol string) job {
 	if err := dbos.CancelWorkflow(f.e.dbos, JobWorkflowID(id)); err != nil {
 		t.Fatal(err)
 	}
+	if r := f.e.resolve(ctx, JobInput{Tenant: f.tenant, Job: id}); r.failed() {
+		t.Fatalf("resolve: %+v", r)
+	}
 	j := job{f: f, id: id, transfers: map[string]uuid.UUID{}}
 	if err := store.InTenant(ctx, f.api, f.tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, "select e.name, t.id from veho.transfers t join veho.endpoints e on e.id = t.destination_endpoint_id where t.job_id = $1", id)
@@ -176,9 +179,6 @@ func (f fixture) submitFrom(t *testing.T, endpoint, path, pol string) job {
 		return rows.Err()
 	}); err != nil {
 		t.Fatal(err)
-	}
-	if r := f.e.resolve(ctx, JobInput{Tenant: f.tenant, Job: id}); r.failed() {
-		t.Fatalf("resolve: %+v", r)
 	}
 	return j
 }
@@ -227,7 +227,7 @@ func (j job) state(t *testing.T) jobState {
 	s := jobState{Transfers: map[string]string{}, Attempts: map[string]int{}, LastError: map[string]string{}}
 	if err := store.InTenant(ctx, j.f.api, j.f.tenant, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `select state, copies_done, satisfied_at is not null, completed_at is not null, settled_at is not null,
-			coalesce(source_info->>'digest', '') from veho.jobs where id = $1`, j.id).Scan(&s.State, &s.Copies, &s.Satisfied, &s.Complete, &s.Settled, &s.Digest); err != nil {
+			coalesce((select digest from veho.job_objects o where o.job_id = j.id and o.object_no = 0), '') from veho.jobs j where id = $1`, j.id).Scan(&s.State, &s.Copies, &s.Satisfied, &s.Complete, &s.Settled, &s.Digest); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `select e.name, t.state, t.attempt, coalesce(t.last_error->>'class', '') from veho.transfers t
@@ -556,7 +556,7 @@ func TestVerifyFailureUnpublishes(t *testing.T) {
 	j := f.submit(t, srcDir, 2*mib, destPolicy(1, "", "f1"))
 	// another copy's digest: every verify of this one fails as Integrity
 	if err := store.InTenant(ctx, f.api, f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `update veho.jobs set source_info = jsonb_set(source_info, '{digest}', to_jsonb(repeat('0', 64))) where id = $1`, j.id)
+		_, err := tx.Exec(ctx, `update veho.job_objects set digest = repeat('0', 64) where job_id = $1`, j.id)
 		return err
 	}); err != nil {
 		t.Fatal(err)

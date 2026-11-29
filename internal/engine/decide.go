@@ -48,15 +48,21 @@ func (e *Engine) decide(ctx context.Context, tx pgx.Tx, job uuid.UUID) error {
 			next = "RUNNING"
 		}
 	}
+	// a destination that failed stops: its later objects are not copied
+	// (veho-multi-object.md §4.3)
+	if _, err := tx.Exec(ctx, `update veho.transfers t set state = 'CANCELLED', finished_at = now(), fence = fence + 1,
+		lease_owner = null, lease_expires_at = null
+		from veho.job_destinations d where d.job_id = $1 and d.state = 'FAILED' and t.job_id = $1 and t.dest_no = d.dest_no
+		and t.state <> all($2)`, job, terminal); err != nil {
+		return fmt.Errorf("engine: decide: %w", err)
+	}
 	if stopOthers && !v.Settled {
-		// the fence moves too, so that their in-flight steps write nothing
-		if _, err := tx.Exec(ctx, `update veho.transfers set state = 'CANCELLED', finished_at = now(), fence = fence + 1,
-			lease_owner = null, lease_expires_at = null where job_id = $1 and state <> all($2)`, job, terminal); err != nil {
+		if err := stopJob(ctx, tx, job); err != nil {
 			return fmt.Errorf("engine: decide: %w", err)
 		}
-		if v, err = evaluate(ctx, tx, p, job); err != nil {
-			return err
-		}
+	}
+	if v, err = evaluate(ctx, tx, p, job); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `update veho.jobs set state = $2, copies_done = $3, updated_at = now(),
 		satisfied_at = case when $4 then coalesce(satisfied_at, now()) else satisfied_at end,
@@ -70,14 +76,28 @@ func (e *Engine) decide(ctx context.Context, tx pgx.Tx, job uuid.UUID) error {
 	return nil
 }
 
+// stopJob cancels the job's transfers that are not terminal and stops its
+// destinations, so that a destination with nothing left settles even before
+// it has objects. The fence moves too, so that in-flight steps write nothing.
+func stopJob(ctx context.Context, tx pgx.Tx, job uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "update veho.job_destinations set stopped = true where job_id = $1 and state not in ('SUCCEEDED', 'FAILED')", job); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `update veho.transfers set state = 'CANCELLED', finished_at = now(), fence = fence + 1,
+		lease_owner = null, lease_expires_at = null where job_id = $1 and state <> all($2)`, job, terminal)
+	return err
+}
+
 type transferRow struct {
 	State    string
 	Position []byte
 }
 
-// evaluate reads the job's transfers and evaluates the policy on them.
+// evaluate reads the job's destinations and evaluates the policy on them: a
+// destination is a copy when every object is there (veho-multi-object.md
+// §4.3).
 func evaluate(ctx context.Context, tx pgx.Tx, p policy.Policy, job uuid.UUID) (policy.Verdict, error) {
-	rows, err := tx.Query(ctx, "select state, position from veho.transfers where job_id = $1", job)
+	rows, err := tx.Query(ctx, "select state, position from veho.job_destinations where job_id = $1 order by dest_no", job)
 	if err != nil {
 		return policy.Verdict{}, fmt.Errorf("engine: decide: %w", err)
 	}
@@ -91,7 +111,11 @@ func evaluate(ctx context.Context, tx pgx.Tx, p policy.Policy, job uuid.UUID) (p
 		if err := json.Unmarshal(t.Position, &pos); err != nil {
 			return policy.Verdict{}, fmt.Errorf("engine: decide: a position: %w", err)
 		}
-		ts[i] = policy.Transfer{State: policy.State(t.State), Position: pos}
+		st := policy.State(t.State)
+		if t.State == "RUNNING" { // a destination's state: open, as a transfer copying
+			st = policy.Copying
+		}
+		ts[i] = policy.Transfer{State: st, Position: pos}
 	}
 	v, err := policy.Evaluate(p, ts)
 	if err != nil {

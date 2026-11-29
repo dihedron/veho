@@ -185,6 +185,7 @@ type Engine struct {
 	LeaseTTL      time.Duration `yaml:"lease_ttl"`
 	PartSizeMiB   int           `yaml:"part_size_mib"`
 	PartsInFlight int           `yaml:"parts_in_flight"`
+	JobWindow     int           `yaml:"job_window"`
 	// PartMemoryMiB bounds the parts this node holds at once, across all its
 	// transfers (NFR-5): a part waits for room before it is read.
 	PartMemoryMiB     int `yaml:"part_memory_mib"`
@@ -302,6 +303,7 @@ func (c *Config) complete() error {
 	setD(&c.Engine.LeaseTTL, 60*time.Second)
 	setI(&c.Engine.PartSizeMiB, 64)
 	setI(&c.Engine.PartsInFlight, 4)
+	setI(&c.Engine.JobWindow, 64)
 	setI(&c.Engine.PartMemoryMiB, 1024)
 	setD(&c.Checks.MaxClockOffset, time.Second)
 	setI(&c.Engine.WorkerConcurrency, 16)
@@ -342,6 +344,7 @@ func (c *Config) validate() error {
 	check(e.LeaseTTL >= 3*e.Heartbeat, "engine.lease_ttl (%v) must be at least three heartbeats (%v)", e.LeaseTTL, 3*e.Heartbeat)
 	check(e.PartSizeMiB >= 5 && e.PartSizeMiB <= 512, "engine.part_size_mib %d: want 5 to 512", e.PartSizeMiB)
 	check(e.PartsInFlight >= 1 && e.PartsInFlight <= 64, "engine.parts_in_flight %d: want 1 to 64", e.PartsInFlight)
+	check(e.JobWindow >= 1 && e.JobWindow <= 1024, "engine.job_window %d: want 1 to 1024", e.JobWindow)
 	check(e.PartMemoryMiB >= e.PartSizeMiB, "engine.part_memory_mib %d: want at least engine.part_size_mib (%d)", e.PartMemoryMiB, e.PartSizeMiB)
 	check(e.WorkerConcurrency >= 1, "engine.worker_concurrency must be positive")
 	check(e.TenantConcurrency >= 1 && e.TenantConcurrency <= e.WorkerConcurrency, "engine.tenant_concurrency %d: want 1 to worker_concurrency", e.TenantConcurrency)

@@ -42,6 +42,10 @@ func (e *Engine) Cancel(ctx context.Context, tenant, job uuid.UUID) error {
 			where job_id = $1 and state in ('PENDING', 'RETRY_WAIT')`, job); err != nil {
 			return err
 		}
+		// a destination with nothing running settles now, even unresolved
+		if _, err := tx.Exec(ctx, "update veho.job_destinations set stopped = true where job_id = $1 and state not in ('SUCCEEDED', 'FAILED')", job); err != nil {
+			return err
+		}
 		return e.decide(ctx, tx, job)
 	})
 	e.emitJob(ctx, "JOB_CANCEL", tenant, job, err, nil)
@@ -73,7 +77,11 @@ func (e *Engine) Retry(ctx context.Context, tenant, job uuid.UUID) error {
 			where job_id = $1 and state in ('FAILED', 'CANCELLED')`, job); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `update veho.jobs set state = 'RUNNING', cancel_requested = false, last_error = null, source_info = source_info - 'digest',
+		// the objects stay as resolved, their digests too (veho-multi-object.md §4.4)
+		if _, err := tx.Exec(ctx, "update veho.job_destinations set stopped = false where job_id = $1", job); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `update veho.jobs set state = 'RUNNING', cancel_requested = false, last_error = null,
 			satisfied_at = null, completed_at = null, settled_at = null, finished_at = null, updated_at = now(),
 			deadline_at = now() + (deadline_at - created_at) where id = $1`, job); err != nil {
 			return err
@@ -137,8 +145,9 @@ type TransferStatus struct {
 	FinishedAt *time.Time
 }
 
-const jobColumns = `j.id, j.state, e.name, j.source_path, (j.source_info->>'size')::bigint, coalesce(j.source_info->>'version', ''),
-	j.labels, j.copies_done, (select count(*)::int from veho.transfers t where t.job_id = j.id), j.created_at, j.updated_at, j.deadline_at, j.satisfied_at, j.completed_at, j.settled_at, j.last_error,
+const jobColumns = `j.id, j.state, e.name, j.source_path, case when j.objects_total > 0 then j.bytes_total end,
+	coalesce((select o.version from veho.job_objects o where o.job_id = j.id and j.objects_total = 1), ''),
+	j.labels, j.copies_done, (select count(*)::int from veho.job_destinations d where d.job_id = j.id), j.created_at, j.updated_at, j.deadline_at, j.satisfied_at, j.completed_at, j.settled_at, j.last_error,
 	(select p.name from veho.policies p where p.id = j.policy_ref), (select p.version from veho.policies p where p.id = j.policy_ref)`
 
 func scanJob(row pgx.Row, s *JobStatus) error {

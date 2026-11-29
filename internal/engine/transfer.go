@@ -37,22 +37,38 @@ const (
 	maxIntegrity = 3
 )
 
-// sourceInfo is jobs.source_info (§4.4).
+// sourceInfo is the transfer's object, as resolve recorded it
+// (veho-multi-object.md §3).
 type sourceInfo struct {
 	Size     int64  `json:"size"`
 	Version  string `json:"version,omitempty"`
 	PartSize int64  `json:"part_size"`
-	Digest   string `json:"digest,omitempty"`
 }
 
 // attempt is what plan fixes for one attempt.
 type attempt struct {
 	sourceInfo
-	Source, Dest         uuid.UUID
+	Source, Dest uuid.UUID
+	// SourcePath and DestPath are the bases, Key the object's key under
+	// both; an empty key is a single object, named by the base itself
 	SourcePath, DestPath string
+	Key                  string
+	ObjectNo             int
+	ContentType          string
 	Overwrite            string
 	Resumable, Parallel  bool
 }
+
+// objectRef names the object key under base (veho-multi-object.md §2.1).
+func objectRef(base, key string) plugin.Ref {
+	if key == "" {
+		return plugin.Ref{Key: base}
+	}
+	return plugin.Ref{Container: base, Key: key}
+}
+
+func (a attempt) srcRef() plugin.Ref { return objectRef(a.SourcePath, a.Key) }
+func (a attempt) dstRef() plugin.Ref { return objectRef(a.DestPath, a.Key) }
 
 type planResult struct {
 	result
@@ -249,19 +265,17 @@ func (e *Engine) plan(ctx context.Context, in TransferInput) planResult {
 	var a attempt
 	r := e.held(ctx, in, func(ctx context.Context, fence int64) result {
 		var (
-			info       []byte
 			spec       []byte
 			destDriver string
 		)
 		err := e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
-			if err := tx.QueryRow(ctx, `select j.source_info, j.policy, j.source_endpoint_id, j.source_path,
-					t.destination_endpoint_id, t.dest_path, d.driver
+			if err := tx.QueryRow(ctx, `select j.policy, j.source_endpoint_id, coalesce(j.source_pinned, j.source_path),
+					t.destination_endpoint_id, t.dest_path, d.driver, t.object_no, o.key, o.size, o.version, o.part_size, o.content_type
 				from veho.transfers t join veho.jobs j on j.id = t.job_id join veho.endpoints d on d.id = t.destination_endpoint_id
-				where t.id = $1`, in.Transfer).Scan(&info, &spec, &a.Source, &a.SourcePath, &a.Dest, &a.DestPath, &destDriver); err != nil {
+				join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no
+				where t.id = $1`, in.Transfer).Scan(&spec, &a.Source, &a.SourcePath, &a.Dest, &a.DestPath, &destDriver,
+				&a.ObjectNo, &a.Key, &a.Size, &a.Version, &a.PartSize, &a.ContentType); err != nil {
 				return err
-			}
-			if err := json.Unmarshal(info, &a.sourceInfo); err != nil || a.PartSize <= 0 {
-				return plugin.Wrapf(plugin.Permanent, "engine: the job's source is not resolved")
 			}
 			var p policy.Policy
 			if err := json.Unmarshal(spec, &p); err != nil {
@@ -287,7 +301,7 @@ func (e *Engine) begin(ctx context.Context, in TransferInput, a attempt) result 
 	return e.held(ctx, in, func(ctx context.Context, fence int64) result {
 		up, err := e.upload(ctx, in, a, fence)
 		if errors.Is(err, errSkip) {
-			return e.end(ctx, in, fence, policy.Succeeded, nil)
+			return e.skip(ctx, in, fence, "overwrite")
 		}
 		if err != nil {
 			return check(err)
@@ -306,7 +320,7 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 	if err != nil {
 		return nil, err
 	}
-	ref := plugin.Ref{Key: a.DestPath}
+	ref := a.dstRef()
 	var token []byte
 	var parts int
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
@@ -342,7 +356,7 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 			return nil, drv(err)
 		}
 	}
-	up, err := dest.Begin(ctx, ref, plugin.ObjectInfo{Size: a.Size}, plugin.PutOptions{})
+	up, err := dest.Begin(ctx, ref, plugin.ObjectInfo{Size: a.Size}, plugin.PutOptions{ContentType: a.ContentType})
 	if err != nil {
 		_ = dest.Close()
 		return nil, drv(err)
@@ -489,7 +503,7 @@ func (e *Engine) copyPart(ctx context.Context, src plugin.Client, up plugin.Uplo
 		return copiedPart{}, fmt.Errorf("wait for part memory: %w", err)
 	}
 	defer e.partMemory.Release(n)
-	rc, err := src.ReadRange(ctx, plugin.Ref{Key: a.SourcePath}, p.Offset, p.Length, a.Version)
+	rc, err := src.ReadRange(ctx, a.srcRef(), p.Offset, p.Length, a.Version)
 	if err != nil {
 		return copiedPart{}, drv(fmt.Errorf("read part %d: %w", p.No, err))
 	}
@@ -521,7 +535,7 @@ func (e *Engine) copyAll(ctx context.Context, in TransferInput, a attempt) resul
 		}
 		up, err := e.upload(ctx, in, a, fence)
 		if errors.Is(err, errSkip) {
-			return e.end(ctx, in, fence, policy.Succeeded, nil)
+			return e.skip(ctx, in, fence, "overwrite")
 		}
 		if err != nil {
 			return check(err)
@@ -562,15 +576,14 @@ func (e *Engine) pull(ctx context.Context, in TransferInput, a attempt, fence in
 	defer func() { _ = src.Close() }()
 	var known string
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "select coalesce(source_info->>'digest', '') from veho.jobs where id = $1", in.Job).Scan(&known)
+		return tx.QueryRow(ctx, "select coalesce(digest, '') from veho.job_objects where job_id = $1 and object_no = $2", in.Job, a.ObjectNo).Scan(&known)
 	}); err != nil {
 		return err
 	}
 	// the digest is recorded unless another destination recorded one meanwhile
 	sums, err := pullChecked(ctx, src, up.client, p, a, known, func(d string) (recorded string, err error) {
 		return recorded, e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `update veho.jobs set source_info = case when source_info ? 'digest' then source_info
-				else jsonb_set(source_info, '{digest}', to_jsonb($2::text)) end where id = $1 returning source_info->>'digest'`, in.Job, d).Scan(&recorded)
+			return recordDigest(ctx, tx, in.Job, a.ObjectNo, d, &recorded)
 		})
 	})
 	if err != nil {
@@ -598,7 +611,7 @@ func pullChecked(ctx context.Context, src, dst plugin.Client, p plugin.Puller, a
 	if !ok {
 		return nil, plugin.Wrapf(plugin.Permanent, "engine: the source cannot give the URL a pulling destination needs")
 	}
-	srcRef := plugin.Ref{Key: a.SourcePath}
+	srcRef := a.srcRef()
 	if recorded == "" {
 		sums, err := readSums(ctx, src, srcRef, a, a.Version)
 		if err != nil {
@@ -719,7 +732,7 @@ func (e *Engine) verify(ctx context.Context, in TransferInput, a attempt) result
 		if err != nil {
 			return fail(err)
 		}
-		info, err := dest.Stat(ctx, plugin.Ref{Key: a.DestPath})
+		info, err := dest.Stat(ctx, a.dstRef())
 		_ = dest.Close()
 		if err != nil {
 			return fail(drv(fmt.Errorf("stat the destination: %w", err)))
@@ -741,18 +754,35 @@ func (e *Engine) verify(ctx context.Context, in TransferInput, a attempt) result
 		}
 		var recorded string
 		err = e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `update veho.jobs set source_info = case when source_info ? 'digest' then source_info
-					else jsonb_set(source_info, '{digest}', to_jsonb($2::text)) end
-				where id = $1 returning source_info->>'digest'`, in.Job, d).Scan(&recorded)
+			return recordDigest(ctx, tx, in.Job, a.ObjectNo, d, &recorded)
 		})
 		if err != nil {
 			return check(err)
 		}
 		if recorded != d {
-			return fail(plugin.Wrapf(plugin.Integrity, "engine: the copy's digest differs from the one recorded for the job"))
+			return fail(plugin.Wrapf(plugin.Integrity, "engine: the copy's digest differs from the one recorded for the object"))
 		}
 		return result{}
 	})
+}
+
+// recordDigest sets the object's digest to d unless one is recorded, and
+// returns the one recorded (§4.4: the first verified copy sets it).
+func recordDigest(ctx context.Context, tx pgx.Tx, job uuid.UUID, object int, d string, recorded *string) error {
+	return tx.QueryRow(ctx, `update veho.job_objects set digest = coalesce(digest, $3)
+		where job_id = $1 and object_no = $2 returning digest`, job, object, d).Scan(recorded)
+}
+
+// skip ends the transfer SUCCEEDED without a write, recording why
+// (veho-multi-object.md §2.3).
+func (e *Engine) skip(ctx context.Context, in TransferInput, fence int64, why string) result {
+	if err := e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "update veho.transfers set skipped = $2, bytes_done = 0 where id = $1", in.Transfer, why)
+		return err
+	}); err != nil {
+		return check(err)
+	}
+	return e.end(ctx, in, fence, policy.Succeeded, nil)
 }
 
 // finish marks the transfer SUCCEEDED and decides the job (§4.3).
@@ -804,11 +834,12 @@ func (e *Engine) failTransfer(ctx context.Context, in TransferInput, r result) r
 // a committed-and-unverified flag on the transfer if it matters.
 func (e *Engine) unpublish(ctx context.Context, in TransferInput) error {
 	var (
-		state, path string
-		dest        uuid.UUID
+		state, path, key string
+		dest             uuid.UUID
 	)
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "select state, dest_path, destination_endpoint_id from veho.transfers where id = $1", in.Transfer).Scan(&state, &path, &dest)
+		return tx.QueryRow(ctx, `select t.state, t.dest_path, o.key, t.destination_endpoint_id from veho.transfers t
+			join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no where t.id = $1`, in.Transfer).Scan(&state, &path, &key, &dest)
 	}); err != nil {
 		return err
 	}
@@ -820,7 +851,7 @@ func (e *Engine) unpublish(ctx context.Context, in TransferInput) error {
 	if err != nil {
 		return err
 	}
-	err = c.Delete(ctx, plugin.Ref{Key: path})
+	err = c.Delete(ctx, objectRef(path, key))
 	_ = c.Close()
 	if err != nil && !errors.Is(err, plugin.ErrNotFound) {
 		return drv(err)
@@ -849,13 +880,14 @@ func (e *Engine) mustStop(ctx context.Context, in TransferInput) (bool, error) {
 // left behind only costs the destination's staging space.
 func (e *Engine) abort(ctx context.Context, in TransferInput) {
 	var (
-		dest  uuid.UUID
-		path  string
-		token []byte
+		dest      uuid.UUID
+		path, key string
+		token     []byte
 	)
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `select destination_endpoint_id, dest_path, decode(resume_token #>> '{}', 'base64')
-			from veho.transfers where id = $1`, in.Transfer).Scan(&dest, &path, &token)
+		return tx.QueryRow(ctx, `select t.destination_endpoint_id, t.dest_path, o.key, decode(t.resume_token #>> '{}', 'base64')
+			from veho.transfers t join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no
+			where t.id = $1`, in.Transfer).Scan(&dest, &path, &key, &token)
 	}); err != nil || token == nil {
 		return
 	}
@@ -864,7 +896,7 @@ func (e *Engine) abort(ctx context.Context, in TransferInput) {
 		return
 	}
 	defer func() { _ = c.Close() }()
-	if up, err := c.Resume(ctx, plugin.Ref{Key: path}, token); err == nil {
+	if up, err := c.Resume(ctx, objectRef(path, key), token); err == nil {
 		if err := up.Abort(ctx); err != nil {
 			slog.WarnContext(ctx, "cannot abort the upload", "tenant_id", in.Tenant.String(), "transfer_id", in.Transfer.String(), "error", sanitize(err.Error()))
 		}

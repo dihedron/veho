@@ -172,9 +172,10 @@ func TestSubmit(t *testing.T) {
 		if err := tx.QueryRow(ctx, "select state from veho.jobs where id = $1", job).Scan(&state); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, "select count(*) from veho.transfers where job_id = $1", job).Scan(&transfers)
+		// the destinations at submission, their transfers at resolve
+		return tx.QueryRow(ctx, "select count(*) from veho.job_destinations where job_id = $1", job).Scan(&transfers)
 	}); err != nil || state != "ACCEPTED" || transfers != 2 {
-		t.Errorf("job %s, %d transfers, %v", state, transfers, err)
+		t.Errorf("job %s, %d destinations, %v", state, transfers, err)
 	}
 	var name, queue, status string
 	if err := f.api.QueryRow(ctx, "select name, queue_name, status from dbos.workflow_status where workflow_uuid = $1", JobWorkflowID(job)).Scan(&name, &queue, &status); err != nil ||

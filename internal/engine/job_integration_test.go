@@ -92,7 +92,7 @@ func TestJob(t *testing.T) {
 	}
 }
 
-// A missing source fails the job and cancels its transfers.
+// A missing source fails the job before any transfer is made.
 func TestJobNoSource(t *testing.T) {
 	f := setup(t)
 	srcDir := f.fileEndpoint(t, "source", "file", "lab-a")
@@ -102,7 +102,8 @@ func TestJobNoSource(t *testing.T) {
 	job, name := f.submitRun(t, srcDir, 1, destPolicy(2, "", "a", "b"))
 	_ = os.Remove(filepath.Join(srcDir, name))
 	s := f.wait(t, job, isSettled)
-	if s.State != "FAILED" || s.Transfers[0].State != "CANCELLED" || !strings.Contains(string(s.LastError), "Permanent") {
+	// unresolved: no transfer was made
+	if s.State != "FAILED" || len(s.Transfers) != 0 || !strings.Contains(string(s.LastError), "Permanent") {
 		t.Errorf("job: %+v, %s", s, s.LastError)
 	}
 }
