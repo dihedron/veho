@@ -64,19 +64,10 @@ func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 			return err
 		}))
 	}
-	_, src, err := e.open(ctx, in.Tenant, srcEP)
+	pinned, objects, err := e.expand(ctx, in, srcEP, path)
 	if err != nil {
 		return fail(err)
 	}
-	info, err := src.Stat(ctx, plugin.Ref{Key: path})
-	_ = src.Close()
-	if err != nil {
-		if errors.Is(err, plugin.ErrNotFound) {
-			return fail(plugin.Wrapf(plugin.Permanent, "engine: the source object %q does not exist", path))
-		}
-		return fail(drv(fmt.Errorf("stat the source: %w", err)))
-	}
-	objects := []object{{Size: info.Size, Version: info.Version}}
 	caps := make([]plugin.Capabilities, 0, len(drivers))
 	for _, name := range drivers {
 		d, err := e.driver(name)
@@ -93,8 +84,71 @@ func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 		bytes += objects[i].Size
 	}
 	return check(store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		return e.record(ctx, tx, in, path, objects, bytes)
+		return e.record(ctx, tx, in, pinned, objects, bytes)
 	}))
+}
+
+// maxObjects is the most objects of a job.
+// shortcut: a constant until the quota catalog's max_objects_per_job (step 4
+// of veho-multi-object.md).
+const maxObjects = 10000
+
+// expandTimeout bounds a source's expansion (MO-2).
+const expandTimeout = 5 * time.Minute
+
+// expand resolves the source path into its objects: the source's Expander's
+// set, every key checked (MO-1), or the one object Stat names.
+func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path string) (string, []object, error) {
+	ctx, cancel := context.WithTimeout(ctx, expandTimeout)
+	defer cancel()
+	_, src, err := e.open(ctx, in.Tenant, srcEP)
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = src.Close() }()
+	if x, ok := src.(plugin.Expander); ok {
+		ex, err := x.Expand(ctx, plugin.Ref{Key: path}, maxObjects)
+		switch {
+		case errors.Is(err, plugin.ErrSingle):
+		case err != nil:
+			return "", nil, drv(fmt.Errorf("expand the source: %w", err))
+		case len(ex.Items) == 0:
+			return "", nil, plugin.Wrapf(plugin.Permanent, "engine: the source %q has no objects", path)
+		default:
+			objects := make([]object, len(ex.Items))
+			for i, it := range ex.Items {
+				if err := plugin.ValidKey(it.Key); err != nil {
+					return "", nil, plugin.Wrapf(plugin.Permanent, "engine: the source gives %v", err)
+				}
+				if it.SHA256 != "" && !isHex64(it.SHA256) {
+					return "", nil, plugin.Wrapf(plugin.Permanent, "engine: the source gives the key %q a bad sha256", it.Key)
+				}
+				objects[i] = object{Key: it.Key, Phase: it.Phase, Size: it.Size, Version: it.Version, ContentType: it.ContentType, SHA256: it.SHA256}
+			}
+			return ex.Pinned, objects, nil
+		}
+	}
+	info, err := src.Stat(ctx, plugin.Ref{Key: path})
+	if err != nil {
+		if errors.Is(err, plugin.ErrNotFound) {
+			return "", nil, plugin.Wrapf(plugin.Permanent, "engine: the source object %q does not exist", path)
+		}
+		return "", nil, drv(fmt.Errorf("stat the source: %w", err))
+	}
+	return path, []object{{Size: info.Size, Version: info.Version}}, nil
+}
+
+// isHex64 is a lowercase hex SHA-256.
+func isHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // record inserts the job's objects and their transfers, and sets the job

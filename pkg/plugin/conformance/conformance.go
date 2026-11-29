@@ -523,13 +523,10 @@ func (s *suite) expand(t *testing.T) {
 	}
 	x, ok := c.(plugin.Expander)
 	if !ok {
-		t.Skip("conformance: the driver has no Expander")
+		t.Fatal("a path-keyed driver must be an Expander")
 	}
 	ctx := context.Background()
 	e, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, 10)
-	if errors.Is(err, plugin.ErrSingle) {
-		t.Skip("conformance: the driver does not expand yet")
-	}
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
 	}

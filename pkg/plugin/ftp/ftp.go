@@ -327,6 +327,56 @@ func (c *client) stat(ctx context.Context, conn *ftp.ServerConn, p, key string) 
 	return plugin.ObjectInfo{Size: size, Version: strconv.FormatInt(size, 10) + "-" + strconv.FormatInt(mod.Unix(), 10)}, nil
 }
 
+// Expand lists the files under a key ending in '/' (the whole root for
+// "/"); each is Stat on the same connection, so that its version is Stat's
+// (SIZE and MDTM, not the listing's coarser time). Any other key is
+// ErrSingle (veho-multi-object.md §2.1).
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+	if !strings.HasSuffix(ref.Key, "/") {
+		return plugin.Expansion{}, plugin.ErrSingle
+	}
+	prefix := strings.TrimSuffix(ref.Key, "/")
+	dir := c.root
+	if prefix != "" {
+		p, err := c.path(plugin.Ref{Container: ref.Container, Key: prefix})
+		if err != nil {
+			return plugin.Expansion{}, err
+		}
+		dir = p
+	}
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return plugin.Expansion{}, err
+	}
+	defer func() { _ = conn.Quit() }()
+	e := plugin.Expansion{Pinned: prefix}
+	w := conn.Walk(dir)
+	for w.Next() {
+		if err := ctx.Err(); err != nil {
+			return plugin.Expansion{}, err
+		}
+		if err := w.Err(); err != nil {
+			if w.Path() == dir { // an empty prefix
+				return e, nil
+			}
+			return plugin.Expansion{}, c.classify(ctx, "LIST", err, ref.Key)
+		}
+		if w.Stat().Type != ftp.EntryTypeFile {
+			continue
+		}
+		if len(e.Items) == maxItems {
+			return plugin.Expansion{}, fmt.Errorf("ftp: %w: more than %d under %s", plugin.ErrTooMany, maxItems, ref.Key)
+		}
+		key := strings.TrimPrefix(w.Path(), dir+"/")
+		info, err := c.stat(ctx, conn, w.Path(), key)
+		if err != nil {
+			return plugin.Expansion{}, err
+		}
+		e.Items = append(e.Items, plugin.Item{Key: key, Size: info.Size, Version: info.Version})
+	}
+	return e, nil
+}
+
 // Stat runs on one control connection, kept for the client's later Stats.
 func (c *client) Stat(ctx context.Context, ref plugin.Ref) (plugin.ObjectInfo, error) {
 	p, err := c.path(ref)

@@ -22,7 +22,7 @@ import (
 )
 
 // server is a small FTP server on the loopback, plain, serving a directory:
-// USER, PASS, TYPE, FEAT, OPTS, SIZE, MDTM, EPSV, PASV, REST, RETR, QUIT.
+// USER, PASS, TYPE, FEAT, OPTS, SIZE, MDTM, EPSV, PASV, REST, RETR, MLSD, QUIT.
 type server struct {
 	addr string
 	dir  string
@@ -84,7 +84,7 @@ func (s *server) serve(c net.Conn) {
 		case "TYPE", "OPTS":
 			reply("200 ok")
 		case "FEAT":
-			reply("211-features\r\n SIZE\r\n MDTM\r\n REST STREAM\r\n211 end")
+			reply("211-features\r\n SIZE\r\n MDTM\r\n MLST type*;size*;modify*;\r\n REST STREAM\r\n211 end")
 		case "SIZE":
 			if fi, err := os.Stat(file); err == nil {
 				reply("213 %d", fi.Size())
@@ -146,6 +146,32 @@ func (s *server) serve(c net.Conn) {
 			} else {
 				reply("226 done")
 			}
+		case "MLSD":
+			entries, err := os.ReadDir(file)
+			if err != nil || data == nil {
+				reply("550 no")
+				continue
+			}
+			reply("150 listing")
+			dc, err := data.Accept()
+			_ = data.Close()
+			data = nil
+			if err != nil {
+				continue
+			}
+			for _, en := range entries {
+				fi, err := en.Info()
+				if err != nil {
+					continue
+				}
+				kind := "file"
+				if en.IsDir() {
+					kind = "dir"
+				}
+				_, _ = fmt.Fprintf(dc, "type=%s;size=%d;modify=%s; %s\r\n", kind, fi.Size(), fi.ModTime().UTC().Format("20060102150405"), en.Name())
+			}
+			_ = dc.Close()
+			reply("226 done")
 		case "ABOR":
 			reply("226 aborted")
 		case "QUIT":

@@ -556,6 +556,71 @@ func (c *client) head(ctx context.Context, u, key string) (plugin.ObjectInfo, er
 	return plugin.ObjectInfo{Size: resp.ContentLength, Version: etag}, nil
 }
 
+// Expand lists the assets of the repository under a key ending in '/' (the
+// whole repository for "/"), through the REST API's asset listing, and Stats
+// each, for its ETag; only without a format or with raw, whose keys are
+// paths. Any other key is ErrSingle (veho-multi-object.md §2.1).
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+	if !strings.HasSuffix(ref.Key, "/") {
+		return plugin.Expansion{}, plugin.ErrSingle
+	}
+	if c.format != "" && c.format != "raw" {
+		return plugin.Expansion{}, plugin.Wrapf(plugin.Permanent, "nexus: a %s repository has no prefixes to copy", c.format)
+	}
+	if ref.Container != "" && ref.Container != c.repo {
+		return plugin.Expansion{}, plugin.Wrapf(plugin.Permanent, "nexus: the endpoint's repository is %s, not %s", c.repo, ref.Container)
+	}
+	prefix := strings.TrimPrefix(ref.Key, "/")
+	e := plugin.Expansion{Pinned: strings.TrimSuffix(prefix, "/")}
+	token := ""
+	for {
+		u := c.base.JoinPath("service/rest/v1/assets")
+		q := url.Values{"repository": {c.repo}}
+		if token != "" {
+			q.Set("continuationToken", token)
+		}
+		u.RawQuery = q.Encode()
+		resp, err := c.do(ctx, http.MethodGet, u.String(), nil, nil, 0)
+		if err != nil {
+			return plugin.Expansion{}, err
+		}
+		if resp.StatusCode != http.StatusOK {
+			err := status(resp, prefix)
+			discard(resp)
+			return plugin.Expansion{}, err
+		}
+		var page struct {
+			Items []struct {
+				Path string `json:"path"`
+			} `json:"items"`
+			ContinuationToken string `json:"continuationToken"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&page)
+		discard(resp)
+		if err != nil {
+			return plugin.Expansion{}, plugin.Wrap(fmt.Errorf("nexus: the asset listing: %w", err), plugin.Transient)
+		}
+		for _, a := range page.Items {
+			key := strings.TrimPrefix(a.Path, "/")
+			if !strings.HasPrefix(key, prefix) || strings.HasSuffix(key, "/") {
+				continue
+			}
+			if len(e.Items) == maxItems {
+				return plugin.Expansion{}, fmt.Errorf("nexus: %w: more than %d under %s", plugin.ErrTooMany, maxItems, ref.Key)
+			}
+			info, err := c.Stat(ctx, plugin.Ref{Key: key})
+			if err != nil {
+				return plugin.Expansion{}, err
+			}
+			e.Items = append(e.Items, plugin.Item{Key: strings.TrimPrefix(key, prefix), Size: info.Size, Version: info.Version})
+		}
+		if page.ContinuationToken == "" {
+			return e, nil
+		}
+		token = page.ContinuationToken
+	}
+}
+
 // Stat is the asset, resolved afresh; its ranges are probed, so a Nexus
 // that ignores them is refused before any transfer; and its content is
 // compared once with the index's digest, where there is one.

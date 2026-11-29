@@ -12,6 +12,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -73,6 +75,10 @@ func (f *fakeNexus) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(repo)
+		return
+	}
+	if r.URL.Path == "/service/rest/v1/assets" {
+		f.listAssets(w, r)
 		return
 	}
 	if f.serveNPM(w, r, authed) || f.servePyPI(w, r, authed) {
@@ -148,6 +154,30 @@ func (f *fakeNexus) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+// listAssets is the REST API's asset listing, two per page, in path order.
+func (f *fakeNexus) listAssets(w http.ResponseWriter, r *http.Request) {
+	repo := r.URL.Query().Get("repository")
+	var paths []string
+	for p := range f.assets {
+		if rest, ok := strings.CutPrefix(p, repo+"/"); ok {
+			paths = append(paths, rest)
+		}
+	}
+	slices.Sort(paths)
+	from, _ := strconv.Atoi(r.URL.Query().Get("continuationToken"))
+	to := min(from+2, len(paths))
+	out := map[string]any{"items": []map[string]string{}}
+	items := []map[string]string{}
+	for _, p := range paths[min(from, to):to] {
+		items = append(items, map[string]string{"path": "/" + p})
+	}
+	out["items"] = items
+	if to < len(paths) {
+		out["continuationToken"] = strconv.Itoa(to)
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func (f *fakeNexus) config(repo, extra string) plugin.Config {

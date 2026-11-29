@@ -209,6 +209,63 @@ func (c *client) Stat(ctx context.Context, ref plugin.Ref) (plugin.ObjectInfo, e
 	return plugin.ObjectInfo{Size: fi.Size(), Version: version(fi)}, nil
 }
 
+// Expand lists the regular files under a key ending in '/' (the whole
+// root for "/"), recursively, in lexical order, without the staging
+// directory; any other key is ErrSingle (veho-multi-object.md §2.1).
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+	if !strings.HasSuffix(ref.Key, "/") {
+		return plugin.Expansion{}, plugin.ErrSingle
+	}
+	prefix := strings.TrimSuffix(ref.Key, "/")
+	dir := prefix
+	if prefix == "" {
+		dir = "."
+	} else if err := checkRef(plugin.Ref{Container: ref.Container, Key: prefix}); err != nil {
+		return plugin.Expansion{}, err
+	}
+	e := plugin.Expansion{Pinned: prefix}
+	err := fs.WalkDir(c.root.FS(), dir, func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if name == dir && errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll // an empty prefix
+			}
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if name == staging {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() { // links and devices are not objects
+			return nil
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if len(e.Items) == maxItems {
+			return fmt.Errorf("file: %w: more than %d under %s", plugin.ErrTooMany, maxItems, ref.Key)
+		}
+		key := name
+		if prefix != "" {
+			key = strings.TrimPrefix(name, prefix+"/")
+		}
+		e.Items = append(e.Items, plugin.Item{Key: key, Size: fi.Size(), Version: version(fi)})
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, plugin.ErrTooMany) || ctx.Err() != nil {
+			return plugin.Expansion{}, err
+		}
+		return plugin.Expansion{}, classify(err, ref)
+	}
+	return e, nil
+}
+
 func (c *client) ReadRange(ctx context.Context, ref plugin.Ref, off, length int64, ifVersion string) (io.ReadCloser, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

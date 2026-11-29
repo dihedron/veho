@@ -301,6 +301,39 @@ func (c *client) head(ctx context.Context, ref plugin.Ref, ifVersion string) (pl
 	return plugin.ObjectInfo{Size: aws.ToInt64(out.ContentLength), Version: aws.ToString(out.ETag), Metadata: out.Metadata}, string(out.StorageClass), nil
 }
 
+// Expand lists the objects under a key ending in '/' (the whole bucket for
+// "/"), with the ETags HeadObject gives, skipping folder markers (keys that
+// end in '/'); any other key is ErrSingle (veho-multi-object.md §2.1).
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+	if !strings.HasSuffix(ref.Key, "/") {
+		return plugin.Expansion{}, plugin.ErrSingle
+	}
+	bucket := c.bucket
+	if ref.Container != "" {
+		bucket = ref.Container
+	}
+	prefix := strings.TrimPrefix(ref.Key, "/")
+	e := plugin.Expansion{Pinned: strings.TrimSuffix(prefix, "/")}
+	p := s3.NewListObjectsV2Paginator(c.s3, &s3.ListObjectsV2Input{Bucket: &bucket, Prefix: &prefix})
+	for p.HasMorePages() {
+		page, err := p.NextPage(ctx)
+		if err != nil {
+			return plugin.Expansion{}, classify(ctx, "list "+prefix, err)
+		}
+		for _, o := range page.Contents {
+			key := aws.ToString(o.Key)
+			if strings.HasSuffix(key, "/") {
+				continue
+			}
+			if len(e.Items) == maxItems {
+				return plugin.Expansion{}, fmt.Errorf("s3: %w: more than %d under %s", plugin.ErrTooMany, maxItems, ref.Key)
+			}
+			e.Items = append(e.Items, plugin.Item{Key: strings.TrimPrefix(key, prefix), Size: aws.ToInt64(o.Size), Version: aws.ToString(o.ETag)})
+		}
+	}
+	return e, nil
+}
+
 func (c *client) ReadRange(ctx context.Context, ref plugin.Ref, off, length int64, ifVersion string) (io.ReadCloser, error) {
 	if off < 0 || length < 0 {
 		return nil, plugin.Wrapf(plugin.Permanent, "s3: range [%d, +%d)", off, length)

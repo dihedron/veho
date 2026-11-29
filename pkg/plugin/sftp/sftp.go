@@ -377,6 +377,65 @@ func (c *client) Stat(ctx context.Context, ref plugin.Ref) (plugin.ObjectInfo, e
 	return info, classify(err, ref.Key)
 }
 
+// Expand lists the regular files under a key ending in '/' (the whole root
+// for "/"), without following links and without the staging directory; any
+// other key is ErrSingle (veho-multi-object.md §2.1).
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+	if !strings.HasSuffix(ref.Key, "/") {
+		return plugin.Expansion{}, plugin.ErrSingle
+	}
+	prefix := strings.TrimSuffix(ref.Key, "/")
+	dir := c.root
+	if prefix != "" {
+		p, err := c.path(plugin.Ref{Container: ref.Container, Key: prefix})
+		if err != nil {
+			return plugin.Expansion{}, err
+		}
+		dir = p
+	}
+	e := plugin.Expansion{Pinned: prefix}
+	err := c.call(ctx, func(sc *pkgsftp.Client) error {
+		e.Items = nil
+		if err := c.noLinks(sc, dir); err != nil {
+			return err
+		}
+		w := sc.Walk(dir)
+		for w.Step() {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := w.Err(); err != nil {
+				if w.Path() == dir && errors.Is(err, fs.ErrNotExist) {
+					return nil // an empty prefix
+				}
+				return err
+			}
+			fi := w.Stat()
+			if fi.IsDir() {
+				if w.Path() == path.Join(c.root, staging) {
+					w.SkipDir()
+				}
+				continue
+			}
+			if !fi.Mode().IsRegular() {
+				continue
+			}
+			if len(e.Items) == maxItems {
+				return fmt.Errorf("sftp: %w: more than %d under %s", plugin.ErrTooMany, maxItems, ref.Key)
+			}
+			e.Items = append(e.Items, plugin.Item{Key: strings.TrimPrefix(w.Path(), dir+"/"), Size: fi.Size(), Version: version(fi)})
+		}
+		return nil
+	})
+	if errors.Is(err, plugin.ErrTooMany) {
+		return plugin.Expansion{}, err
+	}
+	if err != nil {
+		return plugin.Expansion{}, classify(err, ref.Key)
+	}
+	return e, nil
+}
+
 func (c *client) path(ref plugin.Ref) (string, error) {
 	if ref.Container != "" {
 		return "", plugin.Wrapf(plugin.Permanent, "sftp: no containers (got %q)", ref.Container)
