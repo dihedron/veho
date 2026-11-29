@@ -272,15 +272,18 @@ func (e *Engine) jobWorkflow(ctx dbos.Context, in JobInput) (string, error) {
 	// the transfers, phase by phase at each destination, at most job_window
 	// at once (veho-multi-object.md §4.2); the set started is rebuilt the
 	// same way when DBOS replays the workflow, from the recorded steps
+	self, err := dbos.GetWorkflowID(ctx)
+	if err != nil {
+		return "", err
+	}
 	started := map[uuid.UUID]bool{}
-	var running []dbos.WorkflowHandle[string]
 	for n := 0; ; {
 		ids := make([]uuid.UUID, 0, len(started))
 		for t := range started {
 			ids = append(ids, t)
 		}
 		next, err := runStep(ctx, "next", func(c context.Context) nextResult {
-			return e.next(c, in, ids, e.cfg.Engine.JobWindow-len(running))
+			return e.next(c, in, ids, e.cfg.Engine.JobWindow)
 		})
 		if err != nil {
 			return "", err
@@ -294,14 +297,13 @@ func (e *Engine) jobWorkflow(ctx dbos.Context, in JobInput) (string, error) {
 		}
 		n = 0
 		for _, t := range next.Start {
-			h, err := dbos.RunWorkflow(ctx, e.transferWorkflow, TransferInput{Tenant: in.Tenant, Job: in.Job, Transfer: t},
+			_, err := dbos.RunWorkflow(ctx, e.transferWorkflow, TransferInput{Tenant: in.Tenant, Job: in.Job, Transfer: t, Parent: self},
 				dbos.WithWorkflowID(TransferWorkflowID(t)+runSuffix(in.Run)),
 				dbos.WithQueue(e.queues[QueueTransfer]), dbos.WithQueuePartitionKey(in.Tenant.String()))
 			if err != nil {
 				return "", fmt.Errorf("engine: start transfer %s: %w", t, err)
 			}
 			started[t] = true
-			running = append(running, h)
 		}
 		if next.Open == 0 {
 			break
@@ -309,29 +311,23 @@ func (e *Engine) jobWorkflow(ctx dbos.Context, in JobInput) (string, error) {
 		if len(next.Start) > 0 {
 			continue
 		}
-		if len(running) == 0 {
-			break // open, but none to start: await finds out
+		if next.Running == 0 {
+			break // open, but none to start or running: await finds out
 		}
-		// nothing to start until a transfer ends: wait for the oldest; a
-		// transfer that ends in error or cancelled has its row set, and the
-		// job's state does not depend on the workflow's outcome
-		// shortcut: waiting on the oldest blocks the window behind one slow
-		// object while later ones end; wake on any end (dbos.Recv from the
-		// transfers) if sets of mixed sizes need the throughput
-		h := running[0]
-		running = running[1:]
-		if _, err := h.GetResult(); err != nil && ctx.Err() != nil {
+		// nothing to start until a transfer ends: wait for any to say so,
+		// or look again after a while (a transfer that ended without
+		// telling, cancelled by DBOS); a recorded step, replayed as such
+		if _, err := dbos.Recv[string](ctx, topicEnded, recvWait); err != nil && !errors.Is(err, dbos.ErrTimeout) {
 			return "", err
 		}
 	}
-	// GetResult also fails when DBOS cannot read the child's status (a
-	// database failover): the job must not finalize while a transfer still
-	// runs, or housekeeping would take its ended workflow for a zombie and
-	// fail the transfer (found by AC-5)
+	// the job must not finalize while a transfer still runs, or
+	// housekeeping would take its ended workflow for a zombie and fail the
+	// transfer (found by AC-5)
 	if _, err := runStep(ctx, "await", func(c context.Context) result { return e.await(c, in) }); err != nil {
 		return "", err
 	}
-	_, err := runStep(ctx, "finalize", func(c context.Context) result { return e.finalize(c, in) })
+	_, err = runStep(ctx, "finalize", func(c context.Context) result { return e.finalize(c, in) })
 	return "done", err
 }
 
@@ -342,20 +338,28 @@ type idsResult struct {
 
 type nextResult struct {
 	result
-	Start []uuid.UUID `json:"start"`
-	Open  int         `json:"open"`
+	Start   []uuid.UUID `json:"start"`
+	Open    int         `json:"open"`
+	Running int         `json:"running"` // started and not terminal
 }
 
-// next returns up to room transfers to start, not among started: at each
+// recvWait is the longest the job's workflow waits for a transfer to end
+// before it looks again.
+const recvWait = 30 * time.Second
+
+// next returns up to window less those running transfers to start, not
+// among started: at each
 // destination still open, those of the lowest phase that has an object not
 // yet copied there, the destinations served in turn; and the number of the
 // job's transfers not terminal (veho-multi-object.md §4.2).
-func (e *Engine) next(ctx context.Context, in JobInput, started []uuid.UUID, room int) nextResult {
+func (e *Engine) next(ctx context.Context, in JobInput, started []uuid.UUID, window int) nextResult {
 	var out nextResult
 	err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "select count(*) from veho.transfers where job_id = $1 and state <> all($2)", in.Job, terminal).Scan(&out.Open); err != nil {
+		if err := tx.QueryRow(ctx, `select count(*), count(*) filter (where id = any($3)) from veho.transfers
+			where job_id = $1 and state <> all($2)`, in.Job, terminal, started).Scan(&out.Open, &out.Running); err != nil {
 			return err
 		}
+		room := window - out.Running
 		if room <= 0 || out.Open == 0 {
 			return nil
 		}

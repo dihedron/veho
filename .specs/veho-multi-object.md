@@ -117,7 +117,7 @@ UNIQUE (job_id, dest_no, object_no)                 -- replaces UNIQUE (job_id, 
 - It starts, for each destination still open, the next transfers of that destination's current phase.
 - When every transfer of a phase at a destination has succeeded, the destination moves to the next phase. When none is left, the destination is `SUCCEEDED`.
 - Destinations are served in turn, so one destination's large phase does not starve another's.
-- The loop is a durable workflow: each start is a `RunWorkflow` with the transfer's deterministic ID (`transfer/<id>`), so re-running the loop after a crash starts nothing twice. Waiting is the durable `await` poll of today.
+- The loop is a durable workflow: each start is a `RunWorkflow` with the transfer's deterministic ID (`transfer/<id>`), so re-running the loop after a crash starts nothing twice. The transfers in flight are counted in the database (those started and not terminal), so any that ends frees its slot at once. With nothing to start, the loop waits with `dbos.Recv` for a message each transfer workflow sends its job's workflow when it ends (`dbos.Send`, EXT-7), at most 30 s, then looks again. Waiting on the oldest handle instead held the window behind one slow object (found by AC-27, 2026-11-29). The final wait is the durable `await` poll of today.
 - The tenant's queue partition and concurrency limits apply to the transfer workflows as today.
 
 ### 4.3 A destination's state

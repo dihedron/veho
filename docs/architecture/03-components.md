@@ -18,7 +18,7 @@ One process, `veho serve`, holds every component.
 
 ## Queues and concurrency
 
-Workflows run from two DBOS queues, `jobs` and `transfer`. Each node runs at most `engine.worker_concurrency` workflows per queue (default 16), and each queue is partitioned by tenant, with at most `engine.tenant_concurrency` (default 4) per tenant on a node, so that one tenant cannot fill a node. Within a transfer, `engine.parts_in_flight` parts (default 4) are copied at once, and a node-wide budget, `engine.part_memory_mib`, bounds the parts held in memory across all its transfers.
+Workflows run from two DBOS queues, `jobs` and `transfer`. Each node runs at most `engine.worker_concurrency` workflows per queue (default 16), and each queue is partitioned by tenant, with at most `engine.tenant_concurrency` (default 4) per tenant across all the nodes (DBOS's partition concurrency is global), so that one tenant cannot fill the cluster. Within a transfer, `engine.parts_in_flight` parts (default 4) are copied at once, and a node-wide budget, `engine.part_memory_mib`, bounds the parts held in memory across all its transfers.
 
 ## The API's contract
 

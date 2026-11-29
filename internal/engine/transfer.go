@@ -28,7 +28,14 @@ type TransferInput struct {
 	Tenant   uuid.UUID `json:"tenant"`
 	Job      uuid.UUID `json:"job"`
 	Transfer uuid.UUID `json:"transfer"`
+	// Parent is the ReplicateJob workflow told when the transfer ends
+	// (veho-multi-object.md §4.2); empty for none.
+	Parent string `json:"parent,omitempty"`
 }
+
+// topicEnded is the topic of the messages a transfer sends its job's
+// workflow when it ends (EXT-7).
+const topicEnded = "transfer-ended"
 
 // TransferWorkflowID is the workflow ID of a transfer.
 func TransferWorkflowID(t uuid.UUID) string { return "transfer/" + t.String() }
@@ -85,8 +92,21 @@ func runStep[R any](ctx dbos.Context, name string, fn func(context.Context) R) (
 }
 
 // transferWorkflow is Transfer (§4.1): attempts until the transfer is
-// terminal, waiting durably between them.
+// terminal, waiting durably between them; then it tells its job's workflow,
+// which may start the next transfer at once.
 func (e *Engine) transferWorkflow(ctx dbos.Context, in TransferInput) (string, error) {
+	out, err := e.transfer(ctx, in)
+	if err == nil && in.Parent != "" {
+		// a job that ended meanwhile is no error: nothing waits any more
+		if serr := dbos.Send(ctx, in.Parent, in.Transfer.String(), topicEnded); serr != nil && !errors.Is(serr, dbos.ErrNonExistentWorkflow) {
+			slog.WarnContext(ctx, "cannot tell the job that the transfer ended", "tenant_id", in.Tenant.String(), "job_id", in.Job.String(),
+				"transfer_id", in.Transfer.String(), "error", serr)
+		}
+	}
+	return out, err
+}
+
+func (e *Engine) transfer(ctx dbos.Context, in TransferInput) (string, error) {
 	defer e.running(ctx)()
 	unknown, integrity := 0, 0
 	for n := 0; ; n++ {

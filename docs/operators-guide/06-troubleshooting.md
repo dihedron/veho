@@ -27,7 +27,7 @@
 
 1. `veho job show <id>`: the state of each destination, its phase, its counts of objects and its `last_error`; `veho job transfers <id> --state RETRY_WAIT` (or `FAILED`) lists the transfers behind it, with their attempts and errors.
 2. A transfer in `RETRY_WAIT` with a `Transient` error: the destination or the source is failing; it retries on its own until the deadline.
-3. A transfer `PENDING` for long: the tenant may be at its concurrency (`engine.tenant_concurrency` per node), or every node is busy (`engine.worker_concurrency`); add nodes or wait.
+3. A transfer `PENDING` for long: the tenant may be at its concurrency (`engine.tenant_concurrency`, across all the nodes), or every node is busy (`engine.worker_concurrency`); add nodes or wait.
 4. A transfer `COPYING` with no progress: look at `veho_expired_leases` and the owning node's log; a node that is fenced or frozen has its transfers adopted after the lease.
 5. Nothing at all happens anywhere: check the state store (Patroni has a leader, a quorum standby streams) and `/readyz` on the nodes.
 

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -532,5 +533,52 @@ func TestJobSetCompatibility(t *testing.T) {
 	job := f.submitSet(t, "set/", `{"destinations": [{"endpoint": "o", "path": "img"}]}`)
 	if s := f.wait(t, job, isSettled); s.State != "FAILED" || !strings.Contains(string(s.LastError), "takes only OCI items") {
 		t.Errorf("a file to a registry: %s %s", s.State, s.LastError)
+	}
+}
+
+// MO-T2, the window refills as any transfer ends (found by AC-27): with a
+// window of 2 and one slow object, every other object is written while the
+// slow one is still in flight.
+func TestJobWindowRefill(t *testing.T) {
+	f := setup(t)
+	f.e.cfg.Engine.JobWindow = 2
+	src := f.fileEndpoint(t, "source", "sets", "lab-a")
+	f.fileEndpoint(t, "d", "sets", "lab-b")
+	files := map[string]int{"set/a": 10}
+	for i := range 8 {
+		files[fmt.Sprintf("set/f%d", i)] = 10
+	}
+	tree(t, src, files)
+	fast := func() int {
+		n := 0
+		for i := range 8 {
+			n += len(f.sets.committed(fmt.Sprintf("copy/f%d", i)))
+		}
+		return n
+	}
+	f.sets.set(func(s *sets) {
+		s.begin = func(key string) error {
+			if key != "copy/a" {
+				return nil
+			}
+			// slow: in flight until the others are written, or 30 s
+			for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+				if fast() == 8 {
+					break
+				}
+			}
+			return nil
+		}
+	})
+	f.launch(t)
+	job := f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "copy"}]}`)
+	if s := f.wait(t, job, isSettled); s.State != "SUCCEEDED" {
+		t.Fatalf("job: %+v", s)
+	}
+	slow := f.sets.committed("copy/a")[0]
+	for i := range 8 {
+		if ts := f.sets.committed(fmt.Sprintf("copy/f%d", i)); len(ts) != 1 || ts[0].After(slow) {
+			t.Errorf("f%d written after the slow object: the window waited for it", i)
+		}
 	}
 }

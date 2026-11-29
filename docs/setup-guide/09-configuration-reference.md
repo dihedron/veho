@@ -21,7 +21,7 @@ Every key of `veho.yaml`. Durations are Go durations (`30s`, `168h`). A node ref
 | `engine.resolve_timeout` | `5m` | The longest a source may take to list the objects of a job (a prefix), 1s to 1h; beyond it the job's resolve is retried |
 | `engine.part_memory_mib` | `1024` | The node's budget of parts in memory, across all its transfers; at least `part_size_mib` |
 | `engine.worker_concurrency` | `16` | Workflows this node runs at once, per queue |
-| `engine.tenant_concurrency` | `4` | Workflows one tenant runs at once on this node, per queue; at most `worker_concurrency` |
+| `engine.tenant_concurrency` | `4` | Workflows one tenant runs at once across all the nodes, per queue (a job's transfers count, so it bounds a prefix copy too); at most `worker_concurrency`. Give every node the same value |
 | `housekeeping.interval` | `30s` | How often housekeeping runs (on one node at a time) |
 | `housekeeping.workflow_retention` | `168h` | How long DBOS keeps the records of ended workflows; `0s` keeps them, else at least `24h` |
 | `housekeeping.jobs_retention` | `2160h` | How long settled jobs are kept; `0s` keeps them, else at least `24h` |
