@@ -8,19 +8,18 @@ A client submits the URL of an object that is already available to the service (
 
 ## Status
 
-**0.3.1, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit and the secrets; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+**0.4.0, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
 
-New in 0.3.1:
+New in 0.4.0:
 
-- **API calls forwarded to a node near the primary.** A node far from the database's primary sends its unary calls to a peer near it, found by the round trip each node measures every heartbeat: accepting a job costs about two round trips instead of twenty-six (p50 62 ms instead of 592 ms at a 25 ms round trip, 111 ms instead of 1170 ms at 50 ms). On with `api.advertise_url` and `api.forward.peer_ca_file`; the nodes' API certificates need `clientAuth`.
-- **The latency envelope, measured and published.** Chapter 8 of the Operator's Guide charts acceptance, failover and throughput against the round trip, per commit, so every release is compared with the previous ones.
-- **Authentication.** OIDC and SPIFFE callers name their tenant (`X-Veho-Tenant`, `--tenant`, `VEHO_TENANT`); names are qualified by their issuer; service accounts with rotating API keys; `veho auth login`, `logout`, `status` and step-up in the CLI; refused credentials are audited.
-- **Endpoint configurations checked** against their driver's schema at create and update, plugins included; `endpoint list --invalid`.
-- **Periodic network checks** of every endpoint from every node.
-- **Hardened packages:** AppArmor profiles for veho and its plugins, enforced; firewalld rules.
-- **The CLI's output:** `--format` (`-F`) `table|json|yaml` replaces `--output`; `--wide` lists; nested values as tables.
+- **Jobs of many objects.** A source path ending in `/` copies every object under it (`file`, `s3`, `swift`, `sftp`, `ftp`, raw Nexus), each to its key under the destination's path; one transfer per object and destination, resumed, retried and adopted as one object's are. A destination succeeds when all its objects do; the policy counts destinations, as before.
+- **Phases and a window.** Objects copy in phases at each destination (the base of OCI images, next), at most `engine.job_window` transfers of a job at once, refilled as any ends.
+- **What veho wrote is recorded.** An object the destination already holds (by its sha256, or a content-addressed name and size) is skipped unread; every transfer says whether veho wrote its object, so `veho job transfers <id> --written` lists exactly those.
+- **The API and CLI:** a job shows its destinations (state, phase, objects, bytes) instead of its transfers; `ListTransfers` is paged and filtered (destination, state, written); `ListObjects` and `veho job objects` are new.
+- **Quotas** `max_objects_per_job` (10 000), `max_transfers_per_job` (50 000) and `max_object_size` (10 GiB), and `engine.resolve_timeout`.
+- **Fixes:** a node cut off from the others answers `503` again when it forwards a submission (AC-6); `engine.tenant_concurrency` is documented as what it is, a tenant's limit across all the nodes.
 
-**Before upgrading from 0.3.0:** OIDC and SPIFFE callers must name their tenant, or get `400 tenant_required`; scripts using `--output` must use `--format`; to forward, reissue the nodes' API certificates with `extendedKeyUsage = serverAuth, clientAuth`. The schema changed in place: start from an empty database.
+**Before upgrading from 0.3.1:** clients reading a job's `transfers` must read `destinations`, and call `ListTransfers` with its new request; process plugins built against 0.3.1 must be rebuilt (the protocol gained `Expand` and `KeysOf`); a single object over 10 GiB needs `max_object_size` raised. The schema changed in place: start from an empty database.
 
 Known limits of this version (numbers of `.specs/veho-backlog.md`):
 
@@ -29,6 +28,8 @@ Known limits of this version (numbers of `.specs/veho-backlog.md`):
 - The audit is lightweight: events go to the system log, are not tamper-evident and can be lost on a crash (32).
 - The unwrap key comes from a file or a systemd credential; Vault, HSM and Shamir unseal are planned (25, 26, 31).
 - Streams (`WatchJob`) and X.509-SVID callers are not forwarded and pay every round trip to the primary (47).
+- A tenant runs at most `engine.tenant_concurrency` (default 4) transfers at once across the cluster, so a prefix copy moves 4 objects at a time.
+- A prefix copy is partial at a failed destination: the objects copied before the failure stay (`veho job retry` copies the rest).
 - The latency envelope is measured from 25 to 200 ms; 400 and 800 ms, and phase B, are still to be run; the state store's 24-hour stability over the real WAN and an eight-hour chaos soak are still to be run (3, 18, 28).
 - Packaging for Rocky/Alma has no SELinux policy yet (42).
 
