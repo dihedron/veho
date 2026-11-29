@@ -56,11 +56,21 @@ func TestCampaignSoak(t *testing.T) {
 	jobs := envInt(t, "LAB_SOAK_JOBS", 50)
 	l := labtest.New(t)
 	tn := l.Tenant()
-	type object struct{ path, sha string }
+	// an object, or a set under a prefix (veho-multi-object.md): one job in
+	// five copies the set, 20 objects of 1 MiB, each checked at both
+	type object struct {
+		path, sha string
+		set       map[string]string // key under the prefix: sha256
+	}
 	var objects []object
 	for i := range 8 {
 		path := "src-" + strconv.Itoa(i)
-		objects = append(objects, object{path, tn.Put("a", path, int64(32+32*i)*mib)})
+		objects = append(objects, object{path: path, sha: tn.Put("a", path, int64(32+32*i)*mib)})
+	}
+	set := object{path: "set-0/", set: map[string]string{}}
+	for i := range 20 {
+		key := "d" + strconv.Itoa(i%3) + "/o" + strconv.Itoa(i)
+		set.set[key] = tn.Put("a", set.path+key, mib)
 	}
 	dests := all9()
 	deadline := time.Now().Add(duration)
@@ -180,6 +190,9 @@ func TestCampaignSoak(t *testing.T) {
 			r := rand.New(rand.NewPCG(uint64(w), uint64(time.Now().UnixNano())))
 			for n := 0; running(); n++ {
 				o := objects[r.IntN(len(objects))]
+				if r.IntN(5) == 0 {
+					o = set
+				}
 				first := r.IntN(len(dests))
 				pair := []labtest.Dest{dests[first], dests[(first+1+r.IntN(len(dests)-1))%len(dests)]}
 				path := "w" + strconv.Itoa(w) + "-" + strconv.Itoa(n)
@@ -210,14 +223,24 @@ func TestCampaignSoak(t *testing.T) {
 				if !ok {
 					report(false, "job %s: %s", id, j.GetState())
 				}
+				want := map[string]string{"": o.sha}
+				if o.set != nil {
+					want = o.set
+				}
 				for _, d := range pair {
-					if ok {
-						if got := tn.SHA256(d.Region, d.Bucket, path); got != o.sha {
-							ok = false
-							report(false, "job %s, %s-%s: sha256 %s, want %s", id, d.Region, d.Bucket, got, o.sha)
+					for key, sha := range want {
+						p := path
+						if key != "" {
+							p = path + "/" + key
 						}
+						if ok {
+							if got := tn.SHA256(d.Region, d.Bucket, p); got != sha {
+								ok = false
+								report(false, "job %s, %s-%s %s: sha256 %s, want %s", id, d.Region, d.Bucket, p, got, sha)
+							}
+						}
+						tn.Delete(d.Region, d.Bucket, p) // whatever the outcome
 					}
-					tn.Delete(d.Region, d.Bucket, path) // whatever the outcome
 				}
 				if ok {
 					report(true, "")
