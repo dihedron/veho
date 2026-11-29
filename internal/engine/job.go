@@ -41,18 +41,19 @@ const maxInlineTotal = 16 << 20
 // source is Permanent.
 func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 	var (
-		srcEP uuid.UUID
-		path  string
-		state string
-		total int
-		q     Quotas
-		opts  SourceOptions
-		dests []destination
+		srcEP  uuid.UUID
+		path   string
+		state  string
+		total  int
+		q      Quotas
+		opts   SourceOptions
+		format string
+		dests  []destination
 	)
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `select j.source_endpoint_id, j.source_path, j.state, j.objects_total, t.quotas, j.source_options
+		if err := tx.QueryRow(ctx, `select j.source_endpoint_id, j.source_path, j.state, j.objects_total, t.quotas, j.source_options, j.source_format
 			from veho.jobs j join veho.tenants t on t.id = j.tenant_id where j.id = $1`, in.Job).
-			Scan(&srcEP, &path, &state, &total, &q, &opts); err != nil {
+			Scan(&srcEP, &path, &state, &total, &q, &opts, &format); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `select e.name, e.driver, e.config from veho.job_destinations d
@@ -74,7 +75,7 @@ func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 			return err
 		}))
 	}
-	pinned, objects, err := e.expand(ctx, in, srcEP, path, plugin.ExpandOptions{Max: q.objects(),
+	pinned, objects, err := e.expand(ctx, in, srcEP, path, format, plugin.ExpandOptions{Max: q.objects(),
 		Platforms: opts.Platforms, Referrers: opts.Referrers, RefName: opts.RefName})
 	if err != nil {
 		return fail(err)
@@ -160,7 +161,7 @@ func (e *Engine) keysOf(ctx context.Context, driver string, cfg []byte) (string,
 // expand resolves the source path into at most opts.Max objects: the
 // source's Expander's set, every key checked (MO-1), or the one object Stat
 // names.
-func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path string, opts plugin.ExpandOptions) (string, []object, error) {
+func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path, format string, opts plugin.ExpandOptions) (string, []object, error) {
 	limit := opts.Max
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.Engine.ResolveTimeout)
 	defer cancel()
@@ -169,6 +170,9 @@ func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path 
 		return "", nil, err
 	}
 	defer func() { _ = src.Close() }()
+	if format == "oci-layout" {
+		return expandLayout(ctx, src, path, opts)
+	}
 	if x, ok := src.(plugin.Expander); ok {
 		ex, err := x.Expand(ctx, plugin.Ref{Key: path}, opts)
 		switch {

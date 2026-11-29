@@ -73,6 +73,7 @@ message Capabilities {
   int64 max_part_size = 9;
   bool server_side_copy = 10;
   string keys = 11;
+  int64 resumable_from = 12;
 }
 
 message Description {

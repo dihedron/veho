@@ -306,7 +306,8 @@ func (e *Engine) plan(ctx context.Context, in TransferInput) planResult {
 			if err != nil {
 				return err
 			}
-			a.Resumable, a.Parallel = d.Capabilities().ResumableUpload, d.Capabilities().ParallelParts
+			caps := d.Capabilities()
+			a.Resumable, a.Parallel = caps.ResumableUpload && a.Size >= caps.ResumableFrom, caps.ParallelParts
 			_, err = tx.Exec(ctx, `update veho.transfers set state = 'COPYING', bytes_total = $2, attempt = attempt + 1,
 				started_at = coalesce(started_at, now()) where id = $1`, in.Transfer, a.Size)
 			return err
@@ -377,7 +378,7 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 				return nil, errSkip
 			}
 			return nil, plugin.Wrapf(plugin.Permanent, "engine: the destination object exists (overwrite: %s)", a.Overwrite)
-		case !errors.Is(err, plugin.ErrNotFound):
+		case !errors.Is(err, plugin.ErrNotFound) && !errors.Is(err, plugin.ErrNoStat):
 			_ = dest.Close()
 			return nil, drv(err)
 		}
@@ -813,7 +814,10 @@ func (e *Engine) verify(ctx context.Context, in TransferInput, a attempt) result
 		}
 		info, err := dest.Stat(ctx, a.dstRef())
 		_ = dest.Close()
-		if err != nil {
+		switch {
+		case errors.Is(err, plugin.ErrNoStat): // nothing kept: its Commit verified it
+			info.Size = a.Size
+		case err != nil:
 			return fail(drv(fmt.Errorf("stat the destination: %w", err)))
 		}
 		if info.Size != a.Size {

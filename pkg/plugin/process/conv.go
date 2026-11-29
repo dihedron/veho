@@ -19,6 +19,7 @@ const (
 	trailerNotFound = "veho-not-found"
 	trailerSingle   = "veho-single"
 	trailerTooMany  = "veho-too-many"
+	trailerNoStat   = "veho-no-stat"
 )
 
 func toRef(r plugin.Ref) *pb.Ref   { return &pb.Ref{Container: r.Container, Key: r.Key} }
@@ -42,6 +43,7 @@ func toCaps(c plugin.Capabilities) *pb.Capabilities {
 		Source: c.Source, Sink: c.Sink, RangeRead: c.RangeRead, ResumableUpload: c.ResumableUpload,
 		ParallelParts: c.ParallelParts, NativeChecksum: c.NativeChecksum, MaxParts: int64(c.MaxParts),
 		MinPartSize: c.MinPartSize, MaxPartSize: c.MaxPartSize, ServerSideCopy: c.ServerSideCopy, Keys: c.Keys,
+		ResumableFrom: c.ResumableFrom,
 	}
 }
 func fromCaps(c *pb.Capabilities) plugin.Capabilities {
@@ -49,6 +51,7 @@ func fromCaps(c *pb.Capabilities) plugin.Capabilities {
 		Source: c.GetSource(), Sink: c.GetSink(), RangeRead: c.GetRangeRead(), ResumableUpload: c.GetResumableUpload(),
 		ParallelParts: c.GetParallelParts(), NativeChecksum: c.GetNativeChecksum(), MaxParts: int(c.GetMaxParts()),
 		MinPartSize: c.GetMinPartSize(), MaxPartSize: c.GetMaxPartSize(), ServerSideCopy: c.GetServerSideCopy(), Keys: c.GetKeys(),
+		ResumableFrom: c.GetResumableFrom(),
 	}
 }
 
@@ -87,6 +90,9 @@ func toStatus(err error, setTrailer func(metadata.MD)) error {
 	if errors.Is(err, plugin.ErrTooMany) {
 		md.Set(trailerTooMany, "1")
 	}
+	if errors.Is(err, plugin.ErrNoStat) {
+		md.Set(trailerNoStat, "1")
+	}
 	setTrailer(md)
 	return status.Error(code, err.Error())
 }
@@ -111,6 +117,9 @@ func fromStatus(ctx context.Context, err error, md metadata.MD) error {
 	}
 	if len(md.Get(trailerTooMany)) > 0 {
 		return errors.Join(plugin.ErrTooMany, msg)
+	}
+	if len(md.Get(trailerNoStat)) > 0 {
+		return errors.Join(plugin.ErrNoStat, msg)
 	}
 	if v := md.Get(trailerClass); len(v) > 0 {
 		if n, cerr := strconv.Atoi(v[0]); cerr == nil {

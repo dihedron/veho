@@ -357,8 +357,9 @@ func (e *Engine) checkSourceOptions(r Request, src endpoint) error {
 			return fmt.Errorf("%w: ref_name is for format oci-layout only", ErrInvalid)
 		}
 	case "oci-layout":
-		// shortcut: refused until the engine expands layouts (veho-oci.md §10, step 5)
-		return fmt.Errorf("%w: format oci-layout is not built yet", ErrInvalid)
+		if e.drivers[src.driver].Capabilities().Keys != plugin.KeysPaths {
+			return fmt.Errorf("%w: format oci-layout needs a source whose keys are paths (file, s3, swift, sftp, ftp, nexus)", ErrInvalid)
+		}
 	default:
 		return fmt.Errorf("%w: format %q: want oci-layout or none", ErrInvalid, r.SourceFormat)
 	}

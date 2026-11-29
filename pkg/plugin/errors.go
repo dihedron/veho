@@ -45,6 +45,12 @@ var ErrSingle = Wrap(errors.New("the reference names one object"), Permanent)
 // ErrTooMany is an Expander's answer for a set of more objects than asked.
 var ErrTooMany = Wrap(errors.New("more objects than allowed"), Permanent)
 
+// ErrNoStat is a destination's Stat of a key under which it keeps no
+// object (an OCI registry's index.json, whose Commit tags; its
+// oci-layout, discarded): the engine takes it for absent before a copy,
+// and a successful Commit as the copy's verification (veho-oci.md §12).
+var ErrNoStat = Wrap(errors.New("the destination keeps no object under this key"), Permanent)
+
 // classified is an error with its class.
 type classified struct {
 	err   error

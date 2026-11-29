@@ -166,6 +166,7 @@ type Capabilities struct {
 	MaxPartSize     int64                  `protobuf:"varint,9,opt,name=max_part_size,json=maxPartSize,proto3" json:"max_part_size,omitempty"`
 	ServerSideCopy  bool                   `protobuf:"varint,10,opt,name=server_side_copy,json=serverSideCopy,proto3" json:"server_side_copy,omitempty"`
 	Keys            string                 `protobuf:"bytes,11,opt,name=keys,proto3" json:"keys,omitempty"`
+	ResumableFrom   int64                  `protobuf:"varint,12,opt,name=resumable_from,json=resumableFrom,proto3" json:"resumable_from,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -275,6 +276,13 @@ func (x *Capabilities) GetKeys() string {
 		return x.Keys
 	}
 	return ""
+}
+
+func (x *Capabilities) GetResumableFrom() int64 {
+	if x != nil {
+		return x.ResumableFrom
+	}
+	return 0
 }
 
 type Description struct {
@@ -1801,7 +1809,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\rConfigRequest\x12\x16\n" +
 	"\x06config\x18\x01 \x01(\fR\x06config\"\x1a\n" +
 	"\x04Keys\x12\x12\n" +
-	"\x04keys\x18\x01 \x01(\tR\x04keys\"\xf7\x02\n" +
+	"\x04keys\x18\x01 \x01(\tR\x04keys\"\x9e\x03\n" +
 	"\fCapabilities\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\bR\x06source\x12\x12\n" +
 	"\x04sink\x18\x02 \x01(\bR\x04sink\x12\x1d\n" +
@@ -1815,7 +1823,8 @@ const file_plugin_proto_rawDesc = "" +
 	"\rmax_part_size\x18\t \x01(\x03R\vmaxPartSize\x12(\n" +
 	"\x10server_side_copy\x18\n" +
 	" \x01(\bR\x0eserverSideCopy\x12\x12\n" +
-	"\x04keys\x18\v \x01(\tR\x04keys\"\xa2\x01\n" +
+	"\x04keys\x18\v \x01(\tR\x04keys\x12%\n" +
+	"\x0eresumable_from\x18\f \x01(\x03R\rresumableFrom\"\xa2\x01\n" +
 	"\vDescription\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aschemes\x18\x02 \x03(\tR\aschemes\x12@\n" +

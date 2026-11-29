@@ -168,8 +168,8 @@ func (c *client) Stat(ctx context.Context, ref plugin.Ref) (plugin.ObjectInfo, e
 		return plugin.ObjectInfo{}, err
 	}
 	d := oci.DigestOfKey(key)
-	if d == "" {
-		return plugin.ObjectInfo{}, fmt.Errorf("oci: %s: %w", key, plugin.ErrNotFound)
+	if d == "" { // index.json tags, oci-layout is discarded
+		return plugin.ObjectInfo{}, fmt.Errorf("oci: %s: %w", key, plugin.ErrNoStat)
 	}
 	rt, err := c.rt(ctx, r.Repository, false)
 	if err != nil {

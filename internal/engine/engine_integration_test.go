@@ -111,7 +111,7 @@ func setup(t *testing.T) fixture {
 		"sinkonly": capsDriver{file.New(), "sinkonly", plugin.Capabilities{Sink: true}},
 		"srconly":  capsDriver{file.New(), "srconly", plugin.Capabilities{Source: true, RangeRead: true}},
 		"norange":  capsDriver{file.New(), "norange", plugin.Capabilities{Source: true, Sink: true}},
-		"sets":     f.sets, "ocisink": newSets("ocisink", plugin.KeysOCI)}
+		"sets":     f.sets, "ocisink": newSets("ocisink", plugin.KeysOCI), "oci": ociDriver(t)}
 	labDrivers(t, drivers)
 	if f.e, err = New(ctx, Deps{Config: testConfig(t), API: f.api, Worker: f.worker, DBOSURL: dsn(t, "VEHO_TEST_DBOS_DATABASE_URL"),
 		Version: "test", Audit: f.audit, Secrets: f.secrets, Drivers: drivers}); err != nil {

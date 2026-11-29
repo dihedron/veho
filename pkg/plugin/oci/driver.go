@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/dihedron/veho/internal/netguard"
+	"github.com/dihedron/veho/pkg/oci"
 	"github.com/dihedron/veho/pkg/plugin"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -68,7 +69,7 @@ func (Driver) Schemes() []string { return []string{"oci"} }
 // URL; keys are an OCI layout's.
 func (Driver) Capabilities() plugin.Capabilities {
 	return plugin.Capabilities{Source: true, Sink: true, RangeRead: true, ResumableUpload: true, Keys: plugin.KeysOCI,
-		NativeChecksum: []string{"sha256"}}
+		NativeChecksum: []string{"sha256"}, ResumableFrom: oci.MaxManifest + 1}
 }
 
 //go:embed schema.json

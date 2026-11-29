@@ -9,61 +9,18 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/dihedron/veho/pkg/oci"
 	"github.com/dihedron/veho/pkg/plugin"
+	"github.com/dihedron/veho/pkg/plugin/oci/ocitest"
 	"github.com/google/go-containerregistry/pkg/name"
-	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
-	"github.com/google/go-containerregistry/pkg/v1/empty"
-	"github.com/google/go-containerregistry/pkg/v1/mutate"
-	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/types"
 )
-
-// statusful adds what go-containerregistry's registry lacks: GET of an
-// upload session, its Range, as distribution and zot answer it.
-type statusful struct {
-	next   http.Handler
-	mu     sync.Mutex
-	ranges map[string]string // by session path
-}
-
-func (s *statusful) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/blobs/uploads/") {
-		s.mu.Lock()
-		rg, ok := s.ranges[r.URL.Path]
-		s.mu.Unlock()
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Location", r.URL.Path)
-		w.Header().Set("Range", rg)
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	rec := httptest.NewRecorder()
-	s.next.ServeHTTP(rec, r)
-	if rg := rec.Header().Get("Range"); rg != "" && strings.Contains(r.URL.Path, "/blobs/uploads/") {
-		if u, err := url.Parse(rec.Header().Get("Location")); err == nil {
-			s.mu.Lock()
-			s.ranges[u.Path] = rg
-			s.mu.Unlock()
-		}
-	}
-	for k, v := range rec.Header() {
-		w.Header()[k] = v
-	}
-	w.WriteHeader(rec.Code)
-	_, _ = w.Write(rec.Body.Bytes())
-}
 
 type lab struct {
 	srv *httptest.Server
@@ -73,13 +30,11 @@ type lab struct {
 
 func newLab(t *testing.T) lab {
 	t.Helper()
-	srv := httptest.NewServer(&statusful{next: registry.New(), ranges: map[string]string{}})
-	t.Cleanup(srv.Close)
+	srv, reg := ocitest.Registry(t)
 	d, err := Factory(json.RawMessage(`{"allow_cidrs": ["127.0.0.0/8"], "plaintext": true}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, _ := name.NewRegistry(strings.TrimPrefix(srv.URL, "http://"), name.Insecure)
 	return lab{srv: srv, reg: reg, d: d}
 }
 
@@ -93,30 +48,8 @@ func (l lab) open(t *testing.T) plugin.Client {
 	return c
 }
 
-// push writes a two-platform index tagged tag, a referrer of its amd64
-// image, and returns the index's digest and the amd64 image's.
 func (l lab) push(t *testing.T, repo, tag string) (v1.Hash, v1.Hash) {
-	t.Helper()
-	amd, _ := random.Image(3000, 2)
-	arm, _ := random.Image(2000, 1)
-	idx := mutate.AppendManifests(empty.Index,
-		mutate.IndexAddendum{Add: amd, Descriptor: v1.Descriptor{Platform: &v1.Platform{OS: "linux", Architecture: "amd64"}}},
-		mutate.IndexAddendum{Add: arm, Descriptor: v1.Descriptor{Platform: &v1.Platform{OS: "linux", Architecture: "arm64"}}})
-	r := l.reg.Repo(repo)
-	if err := remote.WriteIndex(r.Tag(tag), idx); err != nil {
-		t.Fatal(err)
-	}
-	ad, _ := amd.Digest()
-	am, _ := amd.MediaType()
-	as, _ := amd.Size()
-	sbom, _ := random.Image(500, 1)
-	sbom = mutate.Subject(sbom, v1.Descriptor{MediaType: am, Digest: ad, Size: as}).(v1.Image)
-	sd, _ := sbom.Digest()
-	if err := remote.Write(r.Digest(sd.String()), sbom); err != nil {
-		t.Fatal(err)
-	}
-	id, _ := idx.Digest()
-	return id, ad
+	return ocitest.Push(t, l.reg, repo, tag)
 }
 
 // copyAll copies a source's expansion into dst under base, phase by phase,
@@ -189,7 +122,7 @@ func TestCopy(t *testing.T) {
 			t.Errorf("%s: %+v, %v", it.Key, info, err)
 		}
 	}
-	if _, err := c.Stat(ctx, plugin.Ref{Key: "dst/app:2.0/index.json"}); !errors.Is(err, plugin.ErrNotFound) {
+	if _, err := c.Stat(ctx, plugin.Ref{Key: "dst/app:2.0/index.json"}); !errors.Is(err, plugin.ErrNoStat) {
 		t.Errorf("Stat of index.json: %v", err)
 	}
 	// a subset: the arm64 image is not copied, the root is rebuilt

@@ -121,12 +121,16 @@ type Capabilities struct {
 	Sink            bool
 	RangeRead       bool // required for Source
 	ResumableUpload bool // Resume works in another process, from Upload.Token
-	ParallelParts   bool // parts may be written out of order and concurrently
-	NativeChecksum  []string
-	MaxParts        int
-	MinPartSize     int64 // every part but the last
-	MaxPartSize     int64
-	ServerSideCopy  bool
+	// ResumableFrom is the smallest object whose upload is resumable; a
+	// smaller one is copied in one step, as without ResumableUpload (an OCI
+	// manifest, held in memory until Commit). Zero: every object.
+	ResumableFrom  int64
+	ParallelParts  bool // parts may be written out of order and concurrently
+	NativeChecksum []string
+	MaxParts       int
+	MinPartSize    int64 // every part but the last
+	MaxPartSize    int64
+	ServerSideCopy bool
 	// Keys is what the driver's keys are (veho-multi-object.md §2.2):
 	// KeysPaths, KeysSingle (also the empty value) or KeysOCI.
 	Keys string
