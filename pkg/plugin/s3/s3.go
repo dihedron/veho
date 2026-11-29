@@ -304,7 +304,11 @@ func (c *client) head(ctx context.Context, ref plugin.Ref, ifVersion string) (pl
 // Expand lists the objects under a key ending in '/' (the whole bucket for
 // "/"), with the ETags HeadObject gives, skipping folder markers (keys that
 // end in '/'); any other key is ErrSingle (veho-multi-object.md §2.1).
-func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, opts plugin.ExpandOptions) (plugin.Expansion, error) {
+	if err := opts.PathsOnly(); err != nil {
+		return plugin.Expansion{}, err
+	}
+	maxItems := opts.Max
 	if !strings.HasSuffix(ref.Key, "/") {
 		return plugin.Expansion{}, plugin.ErrSingle
 	}

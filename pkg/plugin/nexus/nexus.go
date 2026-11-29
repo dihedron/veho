@@ -573,7 +573,11 @@ func (c *client) head(ctx context.Context, u, key string) (plugin.ObjectInfo, er
 // whole repository for "/"), through the REST API's asset listing, and Stats
 // each, for its ETag; only without a format or with raw, whose keys are
 // paths. Any other key is ErrSingle (veho-multi-object.md §2.1).
-func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, opts plugin.ExpandOptions) (plugin.Expansion, error) {
+	if err := opts.PathsOnly(); err != nil {
+		return plugin.Expansion{}, err
+	}
+	maxItems := opts.Max
 	if !strings.HasSuffix(ref.Key, "/") {
 		return plugin.Expansion{}, plugin.ErrSingle
 	}

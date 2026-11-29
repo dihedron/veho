@@ -8,7 +8,7 @@
 
 | Command | Service calls |
 | :--- | :--- |
-| `veho job submit \| show \| list \| wait \| cancel \| retry \| watch \| objects \| transfers` | `JobService` (`objects` and `transfers` page through a job's objects and transfers, `veho-multi-object.md` §5) |
+| `veho job submit \| show \| list \| wait \| cancel \| retry \| watch \| objects \| transfers` | `JobService` (`objects` and `transfers` page through a job's objects and transfers, `veho-multi-object.md` §5; `submit --source-format oci-layout --platform os/arch --referrers all\|none --ref-name n`, `veho-oci.md` §3.1) |
 | `veho policy create \| show \| list \| delete \| validate \| grant \| revoke` | `PolicyService` |
 | `veho endpoint create \| show \| list \| update \| delete \| test` | `EndpointService` |
 | `veho secret set \| show \| list \| delete` | `SecretService` |

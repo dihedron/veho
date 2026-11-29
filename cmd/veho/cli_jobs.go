@@ -45,6 +45,11 @@ type JobSubmitCommand struct {
 	Policy         string   `long:"policy" description:"A named policy: <name>[@<version>]"`
 	Labels         []string `long:"label" description:"A label key=value (repeatable)"`
 	IdempotencyKey string   `long:"idempotency-key" description:"Makes a repeated submission return the first job"`
+	// an OCI source's (veho-oci.md §3.1)
+	SourceFormat string   `long:"source-format" choice:"oci-layout" description:"Read the source as an OCI image layout under its path"`
+	Platforms    []string `long:"platform" description:"An OCI image's platform to copy, os/arch[/variant] (repeatable; default all)"`
+	Referrers    string   `long:"referrers" choice:"all" choice:"none" description:"Copy an OCI image's referrers and signatures (default all)"`
+	RefName      string   `long:"ref-name" description:"The manifest of an OCI layout to copy, by its ref.name"`
 }
 
 // Execute submits the job and prints it.
@@ -53,8 +58,11 @@ func (cmd *JobSubmitCommand) Execute([]string) error {
 	if !ok || endpoint == "" || path == "" {
 		return fmt.Errorf("--source %q: want <endpoint>:<path>", cmd.Source)
 	}
-	req := &vehov1.CreateJobRequest{Source: &vehov1.ObjectRef{Endpoint: endpoint, Path: path}, IdempotencyKey: cmd.IdempotencyKey,
+	req := &vehov1.CreateJobRequest{Source: &vehov1.ObjectRef{Endpoint: endpoint, Path: path, Format: cmd.SourceFormat}, IdempotencyKey: cmd.IdempotencyKey,
 		Labels: map[string]string{}}
+	if len(cmd.Platforms) > 0 || cmd.Referrers != "" || cmd.RefName != "" {
+		req.Source.Oci = &vehov1.OCIOptions{Platforms: cmd.Platforms, Referrers: cmd.Referrers, RefName: cmd.RefName}
+	}
 	for _, l := range cmd.Labels {
 		k, v, ok := strings.Cut(l, "=")
 		if !ok || k == "" {

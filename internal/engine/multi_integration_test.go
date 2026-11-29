@@ -37,6 +37,7 @@ type sets struct {
 
 	mu       sync.Mutex
 	decorate func(*plugin.Item)
+	extra    []plugin.Item         // added to each expansion
 	checksum func(key string) bool // Stat reports the content's sha256
 	begin    func(key string) error
 	reads    map[string]int
@@ -86,11 +87,14 @@ type setsClient struct {
 	s *sets
 }
 
-func (c setsClient) Expand(ctx context.Context, ref plugin.Ref, max int) (plugin.Expansion, error) {
-	ex, err := c.Client.(plugin.Expander).Expand(ctx, ref, max)
+func (c setsClient) Expand(ctx context.Context, ref plugin.Ref, opts plugin.ExpandOptions) (plugin.Expansion, error) {
+	ex, err := c.Client.(plugin.Expander).Expand(ctx, ref, opts)
 	c.s.mu.Lock()
-	decorate := c.s.decorate
+	decorate, extra := c.s.decorate, c.s.extra
 	c.s.mu.Unlock()
+	if err == nil {
+		ex.Items = append(ex.Items, extra...)
+	}
 	for i := range ex.Items {
 		if decorate != nil {
 			decorate(&ex.Items[i])
@@ -600,5 +604,35 @@ func TestJobWindowRefill(t *testing.T) {
 		if ts := f.sets.committed(fmt.Sprintf("copy/f%d", i)); len(ts) != 1 || ts[0].After(slow) {
 			t.Errorf("f%d written after the slow object: the window waited for it", i)
 		}
+	}
+}
+
+// veho-oci.md §12: an object the expansion made is written from the job,
+// never read from the source; one that is not its size fails the job.
+func TestJobInline(t *testing.T) {
+	f := setup(t)
+	src := f.fileEndpoint(t, "source", "sets", "lab-a")
+	dst := f.fileEndpoint(t, "d", "sets", "lab-b")
+	tree(t, src, map[string]int{"set/a": 10})
+	data := []byte(`{"schemaVersion":2}`)
+	sum := sha256.Sum256(data)
+	f.sets.set(func(s *sets) {
+		s.extra = []plugin.Item{{Key: "index.json", Size: int64(len(data)), Phase: 1, SHA256: hex.EncodeToString(sum[:]), Data: data}}
+	})
+	f.launch(t)
+	job := f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "copy"}]}`)
+	if s := f.wait(t, job, isSettled); s.State != "SUCCEEDED" {
+		t.Fatalf("job: %+v", s)
+	}
+	if got, err := os.ReadFile(filepath.Join(dst, "copy", "index.json")); err != nil || string(got) != string(data) {
+		t.Errorf("index.json: %q, %v", got, err)
+	}
+	if n := f.sets.read("set/index.json"); n != 0 {
+		t.Errorf("the inline object was read %d times from the source", n)
+	}
+	f.sets.set(func(s *sets) { s.extra[0].Size++ })
+	job = f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "again"}]}`)
+	if s := f.wait(t, job, isSettled); s.State != "FAILED" || !strings.Contains(string(s.LastError), "not its size or digest") {
+		t.Errorf("a wrong size: %s %s", s.State, s.LastError)
 	}
 }

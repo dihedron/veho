@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -65,6 +66,7 @@ type attempt struct {
 	ObjectNo             int
 	ContentType          string
 	SHA256               string // the content's, when the source knows it
+	Inline               bool   // read from job_objects.data (veho-oci.md §12)
 	Overwrite            string
 	Resumable, Parallel  bool
 }
@@ -288,11 +290,11 @@ func (e *Engine) plan(ctx context.Context, in TransferInput) planResult {
 		)
 		err := e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, `select j.policy, j.source_endpoint_id, coalesce(j.source_pinned, j.source_path),
-					t.destination_endpoint_id, t.dest_path, d.driver, t.object_no, o.key, o.size, o.version, o.part_size, o.content_type, o.sha256
+					t.destination_endpoint_id, t.dest_path, d.driver, t.object_no, o.key, o.size, o.version, o.part_size, o.content_type, o.sha256, o.data is not null
 				from veho.transfers t join veho.jobs j on j.id = t.job_id join veho.endpoints d on d.id = t.destination_endpoint_id
 				join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no
 				where t.id = $1`, in.Transfer).Scan(&spec, &a.Source, &a.SourcePath, &a.Dest, &a.DestPath, &destDriver,
-				&a.ObjectNo, &a.Key, &a.Size, &a.Version, &a.PartSize, &a.ContentType, &a.SHA256); err != nil {
+				&a.ObjectNo, &a.Key, &a.Size, &a.Version, &a.PartSize, &a.ContentType, &a.SHA256, &a.Inline); err != nil {
 				return err
 			}
 			var p policy.Policy
@@ -304,7 +306,8 @@ func (e *Engine) plan(ctx context.Context, in TransferInput) planResult {
 			if err != nil {
 				return err
 			}
-			a.Resumable, a.Parallel = d.Capabilities().ResumableUpload, d.Capabilities().ParallelParts
+			caps := d.Capabilities()
+			a.Resumable, a.Parallel = caps.ResumableUpload && a.Size >= caps.ResumableFrom, caps.ParallelParts
 			_, err = tx.Exec(ctx, `update veho.transfers set state = 'COPYING', bytes_total = $2, attempt = attempt + 1,
 				started_at = coalesce(started_at, now()) where id = $1`, in.Transfer, a.Size)
 			return err
@@ -375,12 +378,12 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 				return nil, errSkip
 			}
 			return nil, plugin.Wrapf(plugin.Permanent, "engine: the destination object exists (overwrite: %s)", a.Overwrite)
-		case !errors.Is(err, plugin.ErrNotFound):
+		case !errors.Is(err, plugin.ErrNotFound) && !errors.Is(err, plugin.ErrNoStat):
 			_ = dest.Close()
 			return nil, drv(err)
 		}
 	}
-	up, err := dest.Begin(ctx, ref, plugin.ObjectInfo{Size: a.Size}, plugin.PutOptions{ContentType: a.ContentType})
+	up, err := dest.Begin(ctx, ref, plugin.ObjectInfo{Size: a.Size}, plugin.PutOptions{ContentType: a.ContentType, PartSize: a.PartSize, Overwrite: a.Overwrite})
 	if err != nil {
 		_ = dest.Close()
 		return nil, drv(err)
@@ -398,6 +401,42 @@ func (e *Engine) upload(ctx context.Context, in TransferInput, a attempt, fence 
 	}
 	return &openUpload{Upload: up, client: dest}, nil
 }
+
+// source is the client the attempt reads its object from: the source
+// endpoint's, or the object's own data when the expansion made it.
+func (e *Engine) source(ctx context.Context, in TransferInput, a attempt) (plugin.Client, error) {
+	if !a.Inline {
+		_, src, err := e.open(ctx, in.Tenant, a.Source)
+		return src, err
+	}
+	var data []byte
+	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "select data from veho.job_objects where job_id = $1 and object_no = $2", in.Job, a.ObjectNo).Scan(&data)
+	}); err != nil {
+		return nil, err
+	}
+	return inlineSource{data: data, version: a.Version}, nil
+}
+
+// inlineSource reads an inline object; it is no sink.
+type inlineSource struct {
+	plugin.Client
+	data    []byte
+	version string
+}
+
+func (s inlineSource) Stat(context.Context, plugin.Ref) (plugin.ObjectInfo, error) {
+	return plugin.ObjectInfo{Size: int64(len(s.data)), Version: s.version}, nil
+}
+
+func (s inlineSource) ReadRange(_ context.Context, _ plugin.Ref, off, length int64, _ string) (io.ReadCloser, error) {
+	if off < 0 || length < 0 || off+length > int64(len(s.data)) {
+		return nil, plugin.Wrapf(plugin.Permanent, "engine: a range outside the inline object")
+	}
+	return io.NopCloser(bytes.NewReader(s.data[off : off+length])), nil
+}
+
+func (inlineSource) Close() error { return nil }
 
 // errSkip: overwrite skip found the object in place; errSkipContent: the
 // destination holds the object's content (veho-multi-object.md §2.3).
@@ -465,7 +504,7 @@ func (e *Engine) batch(ctx context.Context, in TransferInput, a attempt, up *ope
 			}
 			defer up.close()
 		}
-		_, src, err := e.open(ctx, in.Tenant, a.Source)
+		src, err := e.source(ctx, in, a)
 		if err != nil {
 			return fail(err)
 		}
@@ -610,7 +649,7 @@ func (e *Engine) copyAll(ctx context.Context, in TransferInput, a attempt) resul
 // the source's before Commit, and again by verify as for every destination
 // (FR-8).
 func (e *Engine) pull(ctx context.Context, in TransferInput, a attempt, fence int64, up *openUpload, p plugin.Puller) error {
-	_, src, err := e.open(ctx, in.Tenant, a.Source)
+	src, err := e.source(ctx, in, a)
 	if err != nil {
 		return err
 	}
@@ -775,7 +814,10 @@ func (e *Engine) verify(ctx context.Context, in TransferInput, a attempt) result
 		}
 		info, err := dest.Stat(ctx, a.dstRef())
 		_ = dest.Close()
-		if err != nil {
+		switch {
+		case errors.Is(err, plugin.ErrNoStat): // nothing kept: its Commit verified it
+			info.Size = a.Size
+		case err != nil:
 			return fail(drv(fmt.Errorf("stat the destination: %w", err)))
 		}
 		if info.Size != a.Size {

@@ -121,12 +121,16 @@ type Capabilities struct {
 	Sink            bool
 	RangeRead       bool // required for Source
 	ResumableUpload bool // Resume works in another process, from Upload.Token
-	ParallelParts   bool // parts may be written out of order and concurrently
-	NativeChecksum  []string
-	MaxParts        int
-	MinPartSize     int64 // every part but the last
-	MaxPartSize     int64
-	ServerSideCopy  bool
+	// ResumableFrom is the smallest object whose upload is resumable; a
+	// smaller one is copied in one step, as without ResumableUpload (an OCI
+	// manifest, held in memory until Commit). Zero: every object.
+	ResumableFrom  int64
+	ParallelParts  bool // parts may be written out of order and concurrently
+	NativeChecksum []string
+	MaxParts       int
+	MinPartSize    int64 // every part but the last
+	MaxPartSize    int64
+	ServerSideCopy bool
 	// Keys is what the driver's keys are (veho-multi-object.md §2.2):
 	// KeysPaths, KeysSingle (also the empty value) or KeysOCI.
 	Keys string
@@ -146,9 +150,30 @@ const (
 
 // Expander is optional on a source's Client: it resolves a reference into
 // the objects to copy (veho-multi-object.md §2.1). A reference that names one
-// object gives ErrSingle; more than max objects give ErrTooMany.
+// object gives ErrSingle; more than opts.Max objects give ErrTooMany.
 type Expander interface {
-	Expand(ctx context.Context, ref Ref, max int) (Expansion, error)
+	Expand(ctx context.Context, ref Ref, opts ExpandOptions) (Expansion, error)
+}
+
+// ExpandOptions are a job's source options (veho-oci.md §6.1): Max for every
+// driver, the others for a driver of KeysOCI only.
+type ExpandOptions struct {
+	Max int `json:"max"`
+	// Platforms are the os/arch[/variant] kept from an index; empty, all.
+	Platforms []string `json:"platforms,omitempty"`
+	// Referrers is all (the default, "") or none.
+	Referrers string `json:"referrers,omitempty"`
+	// RefName picks a layout's manifest by its ref.name annotation.
+	RefName string `json:"ref_name,omitempty"`
+}
+
+// PathsOnly refuses the options only an OCI source takes, so that a client
+// never believes they were applied.
+func (o ExpandOptions) PathsOnly() error {
+	if len(o.Platforms) > 0 || o.Referrers != "" || o.RefName != "" {
+		return Wrapf(Permanent, "the options platforms, referrers and ref_name are for OCI sources only")
+	}
+	return nil
 }
 
 // Expansion is what a reference expands into: every later read of an item
@@ -166,7 +191,14 @@ type Item struct {
 	Phase       int    `json:"phase,omitempty"`
 	ContentType string `json:"content_type,omitempty"`
 	SHA256      string `json:"sha256,omitempty"` // hex, when the source knows the content's digest
+	// Data is an object the expansion made itself (an OCI index.json, a
+	// rebuilt index), at most MaxInline bytes: recorded with the job and
+	// read from there, never from the source (veho-oci.md §12).
+	Data []byte `json:"data,omitempty"`
 }
+
+// MaxInline is the most bytes of an Item's Data.
+const MaxInline = 1 << 20
 
 // Join names key under base: base with one '/' then key; an empty key is
 // base itself (a single object).
@@ -276,6 +308,12 @@ type ObjectInfo struct {
 type PutOptions struct {
 	ContentType string            `json:"content_type,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
+	// PartSize is the size of every part but the last, for a driver that
+	// writes parts at offsets it computes (an OCI upload session).
+	PartSize int64 `json:"part_size,omitempty"`
+	// Overwrite is the job's policy (fail, skip, replace), for a driver
+	// that meets an existing name only at Commit (an OCI tag).
+	Overwrite string `json:"overwrite,omitempty"`
 }
 
 // PartResult is a written part.

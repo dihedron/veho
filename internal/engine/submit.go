@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 	"uuid"
@@ -32,6 +33,10 @@ type Request struct {
 	// SourceEndpoint and SourcePath name the source object (INV-6).
 	SourceEndpoint string
 	SourcePath     string
+	// SourceFormat is "" or "oci-layout" (veho-oci.md §4.3); SourceOptions
+	// are an OCI source's (§3.1).
+	SourceFormat  string
+	SourceOptions SourceOptions
 	// Policy is the policy document (veho-distribution-policy.md).
 	Policy []byte
 	// Labels are the client's own (veho-api-server.md §5).
@@ -188,6 +193,9 @@ func (e *Engine) Submit(ctx context.Context, tenant uuid.UUID, r Request) (uuid.
 		if err := e.checkCapabilities(ctx, r.SourceEndpoint, r.SourcePath, src, p.Destinations, &eps); err != nil {
 			return err
 		}
+		if err := e.checkSourceOptions(r, src); err != nil {
+			return err
+		}
 		// shortcut: the count is not serialised with concurrent submissions,
 		// so a burst can pass the quota by a few jobs; lock per tenant if
 		// that ever matters
@@ -211,10 +219,11 @@ func (e *Engine) Submit(ctx context.Context, tenant uuid.UUID, r Request) (uuid.
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `insert into veho.jobs (id, tenant_id, idempotency_key, source_endpoint_id, source_path, policy, deadline_at, labels, request_sha256, policy_ref, created_by)
-			values ($1, veho.current_tenant(), $2, $3, $4, $5, now() + $6 * interval '1 second', $7, $8, $9, $10)
+		tag, err := tx.Exec(ctx, `insert into veho.jobs (id, tenant_id, idempotency_key, source_endpoint_id, source_path, policy, deadline_at, labels,
+				request_sha256, policy_ref, created_by, source_format, source_options)
+			values ($1, veho.current_tenant(), $2, $3, $4, $5, now() + $6 * interval '1 second', $7, $8, $9, $10, $11, $12)
 			on conflict (tenant_id, created_by, idempotency_key) do nothing`,
-			job, key, src.id, r.SourcePath, spec, time.Duration(p.Deadline).Seconds(), labels, sum, ref, r.CreatedBy)
+			job, key, src.id, r.SourcePath, spec, time.Duration(p.Deadline).Seconds(), labels, sum, ref, r.CreatedBy, r.SourceFormat, r.SourceOptions)
 		if err != nil {
 			return err
 		}
@@ -314,6 +323,60 @@ func (e *Engine) checkCapabilities(ctx context.Context, srcName, srcPath string,
 	return nil
 }
 
+// SourceOptions are an OCI source's options (veho-oci.md §3.1).
+type SourceOptions struct {
+	Platforms []string `json:"platforms,omitempty"`
+	Referrers string   `json:"referrers,omitempty"` // all ("") or none
+	RefName   string   `json:"ref_name,omitempty"`  // a layout's manifest
+}
+
+func (o SourceOptions) set() bool {
+	return len(o.Platforms) > 0 || o.Referrers != "" || o.RefName != ""
+}
+
+func (o SourceOptions) orNil() *SourceOptions {
+	if !o.set() {
+		return nil
+	}
+	return &o
+}
+
+// platformRE is os/arch[/variant], as an OCI index's platforms.
+var platformRE = regexp.MustCompile(`^[a-z0-9]+/[a-z0-9_]+(/[a-z0-9]+)?$`)
+
+// checkSourceOptions refuses a format or options the source cannot take
+// (veho-oci.md §3.1, §6.2).
+func (e *Engine) checkSourceOptions(r Request, src endpoint) error {
+	o := r.SourceOptions
+	switch r.SourceFormat {
+	case "":
+		if o.set() && e.drivers[src.driver].Capabilities().Keys != plugin.KeysOCI {
+			return fmt.Errorf("%w: the source options are for OCI sources only (an oci endpoint, or format oci-layout)", ErrInvalid)
+		}
+		if o.RefName != "" {
+			return fmt.Errorf("%w: ref_name is for format oci-layout only", ErrInvalid)
+		}
+	case "oci-layout":
+		if e.drivers[src.driver].Capabilities().Keys != plugin.KeysPaths {
+			return fmt.Errorf("%w: format oci-layout needs a source whose keys are paths (file, s3, swift, sftp, ftp, nexus)", ErrInvalid)
+		}
+	default:
+		return fmt.Errorf("%w: format %q: want oci-layout or none", ErrInvalid, r.SourceFormat)
+	}
+	if len(o.Platforms) > 32 {
+		return fmt.Errorf("%w: at most 32 platforms", ErrInvalid)
+	}
+	for _, p := range o.Platforms {
+		if !platformRE.MatchString(p) {
+			return fmt.Errorf("%w: platform %q: want os/arch[/variant]", ErrInvalid, p)
+		}
+	}
+	if o.Referrers != "" && o.Referrers != "all" && o.Referrers != "none" {
+		return fmt.Errorf("%w: referrers %q: want all or none", ErrInvalid, o.Referrers)
+	}
+	return nil
+}
+
 func cmpOr(v, def int) int {
 	if v > 0 {
 		return v
@@ -401,7 +464,9 @@ func requestHash(r Request, p policy.Policy) ([]byte, error) {
 		Policy         policy.Policy
 		Ref            *PolicyRef
 		Labels         map[string]string
-	}{r.SourceEndpoint, r.SourcePath, p, r.PolicyRef, cmpLabels(r.Labels)})
+		Format         string         `json:",omitempty"`
+		Options        *SourceOptions `json:",omitempty"`
+	}{r.SourceEndpoint, r.SourcePath, p, r.PolicyRef, cmpLabels(r.Labels), r.SourceFormat, r.SourceOptions.orNil()})
 	if err != nil {
 		return nil, err
 	}

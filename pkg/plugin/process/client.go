@@ -158,7 +158,8 @@ func (c *remoteClient) Delete(ctx context.Context, ref plugin.Ref) error {
 
 func (c *remoteClient) Begin(ctx context.Context, ref plugin.Ref, info plugin.ObjectInfo, opts plugin.PutOptions) (plugin.Upload, error) {
 	var md metadata.MD
-	h, err := c.rpc.Begin(ctx, &pb.BeginRequest{Client: c.id, Ref: toRef(ref), Info: toInfo(info), ContentType: opts.ContentType, Metadata: opts.Metadata}, trailerOf(&md))
+	h, err := c.rpc.Begin(ctx, &pb.BeginRequest{Client: c.id, Ref: toRef(ref), Info: toInfo(info), ContentType: opts.ContentType, Metadata: opts.Metadata,
+		PartSize: opts.PartSize, Overwrite: opts.Overwrite}, trailerOf(&md))
 	if err != nil {
 		return nil, fromStatus(ctx, err, md)
 	}
@@ -184,10 +185,12 @@ type remoteUpload struct {
 // Expand asks the plugin; a driver without an Expander answers ErrSingle.
 // The items are received one by one, and more than max of them end the
 // stream with ErrTooMany (MO-2).
-func (c *remoteClient) Expand(ctx context.Context, ref plugin.Ref, max int) (plugin.Expansion, error) {
+func (c *remoteClient) Expand(ctx context.Context, ref plugin.Ref, opts plugin.ExpandOptions) (plugin.Expansion, error) {
+	max := opts.Max
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stream, err := c.rpc.Expand(ctx, &pb.ExpandRequest{Client: c.id, Ref: toRef(ref), Max: int64(max)})
+	stream, err := c.rpc.Expand(ctx, &pb.ExpandRequest{Client: c.id, Ref: toRef(ref), Max: int64(max),
+		Platforms: opts.Platforms, Referrers: opts.Referrers, RefName: opts.RefName})
 	if err != nil {
 		return plugin.Expansion{}, fromStatus(ctx, err, nil)
 	}
@@ -205,7 +208,7 @@ func (c *remoteClient) Expand(ctx context.Context, ref plugin.Ref, max int) (plu
 		}
 		e.Pinned = it.GetPinned()
 		e.Items = append(e.Items, plugin.Item{Key: it.GetKey(), Size: it.GetSize(), Version: it.GetVersion(), Phase: int(it.GetPhase()),
-			ContentType: it.GetContentType(), SHA256: it.GetSha256()})
+			ContentType: it.GetContentType(), SHA256: it.GetSha256(), Data: it.GetData()})
 	}
 }
 

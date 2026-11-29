@@ -166,6 +166,7 @@ type Capabilities struct {
 	MaxPartSize     int64                  `protobuf:"varint,9,opt,name=max_part_size,json=maxPartSize,proto3" json:"max_part_size,omitempty"`
 	ServerSideCopy  bool                   `protobuf:"varint,10,opt,name=server_side_copy,json=serverSideCopy,proto3" json:"server_side_copy,omitempty"`
 	Keys            string                 `protobuf:"bytes,11,opt,name=keys,proto3" json:"keys,omitempty"`
+	ResumableFrom   int64                  `protobuf:"varint,12,opt,name=resumable_from,json=resumableFrom,proto3" json:"resumable_from,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -275,6 +276,13 @@ func (x *Capabilities) GetKeys() string {
 		return x.Keys
 	}
 	return ""
+}
+
+func (x *Capabilities) GetResumableFrom() int64 {
+	if x != nil {
+		return x.ResumableFrom
+	}
+	return 0
 }
 
 type Description struct {
@@ -785,6 +793,8 @@ type BeginRequest struct {
 	Info          *ObjectInfo            `protobuf:"bytes,3,opt,name=info,proto3" json:"info,omitempty"`
 	ContentType   string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Metadata      map[string]string      `protobuf:"bytes,5,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	PartSize      int64                  `protobuf:"varint,6,opt,name=part_size,json=partSize,proto3" json:"part_size,omitempty"`
+	Overwrite     string                 `protobuf:"bytes,7,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -852,6 +862,20 @@ func (x *BeginRequest) GetMetadata() map[string]string {
 		return x.Metadata
 	}
 	return nil
+}
+
+func (x *BeginRequest) GetPartSize() int64 {
+	if x != nil {
+		return x.PartSize
+	}
+	return 0
+}
+
+func (x *BeginRequest) GetOverwrite() string {
+	if x != nil {
+		return x.Overwrite
+	}
+	return ""
 }
 
 type ResumeRequest struct {
@@ -1531,10 +1555,14 @@ func (x *FlowList) GetFlows() []*Flow {
 }
 
 type ExpandRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
-	Ref           *Ref                   `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
-	Max           int64                  `protobuf:"varint,3,opt,name=max,proto3" json:"max,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Client string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	Ref    *Ref                   `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	Max    int64                  `protobuf:"varint,3,opt,name=max,proto3" json:"max,omitempty"`
+	// the options of an OCI source (veho-oci.md §6.1)
+	Platforms     []string `protobuf:"bytes,4,rep,name=platforms,proto3" json:"platforms,omitempty"`
+	Referrers     string   `protobuf:"bytes,5,opt,name=referrers,proto3" json:"referrers,omitempty"`
+	RefName       string   `protobuf:"bytes,6,opt,name=ref_name,json=refName,proto3" json:"ref_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1590,6 +1618,27 @@ func (x *ExpandRequest) GetMax() int64 {
 	return 0
 }
 
+func (x *ExpandRequest) GetPlatforms() []string {
+	if x != nil {
+		return x.Platforms
+	}
+	return nil
+}
+
+func (x *ExpandRequest) GetReferrers() string {
+	if x != nil {
+		return x.Referrers
+	}
+	return ""
+}
+
+func (x *ExpandRequest) GetRefName() string {
+	if x != nil {
+		return x.RefName
+	}
+	return ""
+}
+
 // ExpandItem is one item; every message carries the pinned base.
 type ExpandItem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1600,6 +1649,7 @@ type ExpandItem struct {
 	Phase         int64                  `protobuf:"varint,5,opt,name=phase,proto3" json:"phase,omitempty"`
 	ContentType   string                 `protobuf:"bytes,6,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Sha256        string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Data          []byte                 `protobuf:"bytes,8,opt,name=data,proto3" json:"data,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1683,6 +1733,13 @@ func (x *ExpandItem) GetSha256() string {
 	return ""
 }
 
+func (x *ExpandItem) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 type WritePartRequest_Header struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Upload        string                 `protobuf:"bytes,1,opt,name=upload,proto3" json:"upload,omitempty"`
@@ -1752,7 +1809,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\rConfigRequest\x12\x16\n" +
 	"\x06config\x18\x01 \x01(\fR\x06config\"\x1a\n" +
 	"\x04Keys\x12\x12\n" +
-	"\x04keys\x18\x01 \x01(\tR\x04keys\"\xf7\x02\n" +
+	"\x04keys\x18\x01 \x01(\tR\x04keys\"\x9e\x03\n" +
 	"\fCapabilities\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\bR\x06source\x12\x12\n" +
 	"\x04sink\x18\x02 \x01(\bR\x04sink\x12\x1d\n" +
@@ -1766,7 +1823,8 @@ const file_plugin_proto_rawDesc = "" +
 	"\rmax_part_size\x18\t \x01(\x03R\vmaxPartSize\x12(\n" +
 	"\x10server_side_copy\x18\n" +
 	" \x01(\bR\x0eserverSideCopy\x12\x12\n" +
-	"\x04keys\x18\v \x01(\tR\x04keys\"\xa2\x01\n" +
+	"\x04keys\x18\v \x01(\tR\x04keys\x12%\n" +
+	"\x0eresumable_from\x18\f \x01(\x03R\rresumableFrom\"\xa2\x01\n" +
 	"\vDescription\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aschemes\x18\x02 \x03(\tR\aschemes\x12@\n" +
@@ -1808,13 +1866,15 @@ const file_plugin_proto_rawDesc = "" +
 	"\n" +
 	"if_version\x18\x05 \x01(\tR\tifVersion\"\x1b\n" +
 	"\x05Chunk\x12\x12\n" +
-	"\x04data\x18\x01 \x01(\fR\x04data\"\xa5\x02\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\"\xe0\x02\n" +
 	"\fBeginRequest\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\x12%\n" +
 	"\x03ref\x18\x02 \x01(\v2\x13.veho.plugin.v1.RefR\x03ref\x12.\n" +
 	"\x04info\x18\x03 \x01(\v2\x1a.veho.plugin.v1.ObjectInfoR\x04info\x12!\n" +
 	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12F\n" +
-	"\bmetadata\x18\x05 \x03(\v2*.veho.plugin.v1.BeginRequest.MetadataEntryR\bmetadata\x1a;\n" +
+	"\bmetadata\x18\x05 \x03(\v2*.veho.plugin.v1.BeginRequest.MetadataEntryR\bmetadata\x12\x1b\n" +
+	"\tpart_size\x18\x06 \x01(\x03R\bpartSize\x12\x1c\n" +
+	"\toverwrite\x18\a \x01(\tR\toverwrite\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"d\n" +
@@ -1867,11 +1927,14 @@ const file_plugin_proto_rawDesc = "" +
 	"\aca_cert\x18\a \x01(\tR\x06caCert\x12\x1a\n" +
 	"\bunprobed\x18\b \x01(\tR\bunprobed\"6\n" +
 	"\bFlowList\x12*\n" +
-	"\x05flows\x18\x01 \x03(\v2\x14.veho.plugin.v1.FlowR\x05flows\"`\n" +
+	"\x05flows\x18\x01 \x03(\v2\x14.veho.plugin.v1.FlowR\x05flows\"\xb7\x01\n" +
 	"\rExpandRequest\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\x12%\n" +
 	"\x03ref\x18\x02 \x01(\v2\x13.veho.plugin.v1.RefR\x03ref\x12\x10\n" +
-	"\x03max\x18\x03 \x01(\x03R\x03max\"\xb5\x01\n" +
+	"\x03max\x18\x03 \x01(\x03R\x03max\x12\x1c\n" +
+	"\tplatforms\x18\x04 \x03(\tR\tplatforms\x12\x1c\n" +
+	"\treferrers\x18\x05 \x01(\tR\treferrers\x12\x19\n" +
+	"\bref_name\x18\x06 \x01(\tR\arefName\"\xc9\x01\n" +
 	"\n" +
 	"ExpandItem\x12\x16\n" +
 	"\x06pinned\x18\x01 \x01(\tR\x06pinned\x12\x10\n" +
@@ -1880,7 +1943,8 @@ const file_plugin_proto_rawDesc = "" +
 	"\aversion\x18\x04 \x01(\tR\aversion\x12\x14\n" +
 	"\x05phase\x18\x05 \x01(\x03R\x05phase\x12!\n" +
 	"\fcontent_type\x18\x06 \x01(\tR\vcontentType\x12\x16\n" +
-	"\x06sha256\x18\a \x01(\tR\x06sha2562\xe8\t\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04data\x18\b \x01(\fR\x04data2\xe8\t\n" +
 	"\x06Driver\x12>\n" +
 	"\bDescribe\x12\x15.veho.plugin.v1.Empty\x1a\x1b.veho.plugin.v1.Description\x12@\n" +
 	"\bParseRef\x12\x1f.veho.plugin.v1.ParseRefRequest\x1a\x13.veho.plugin.v1.Ref\x12;\n" +

@@ -55,6 +55,21 @@ service JobService {
 message ObjectRef {
   string endpoint = 1;
   string path = 2;
+  // How the source is read: empty, by its driver; oci-layout, as an OCI
+  // image layout under the path (veho-oci.md §4.3).
+  string format = 3;
+  // An OCI source's options: an oci endpoint, or format oci-layout.
+  OCIOptions oci = 4;
+}
+
+// OCIOptions choose what of an OCI image is copied (veho-oci.md §3.1).
+message OCIOptions {
+  // os/arch[/variant]: the platforms kept from an index; empty, all.
+  repeated string platforms = 1;
+  // all (the default) or none: the referrers and cosign's signatures.
+  string referrers = 2;
+  // A layout's manifest, by its org.opencontainers.image.ref.name.
+  string ref_name = 3;
 }
 
 message CreateJobRequest {
@@ -94,6 +109,8 @@ message Source {
   string pinned = 5;
   // The number of objects, once resolved.
   int32 objects = 6;
+  string format = 7;
+  OCIOptions oci = 8;
 }
 
 // Problem is a job's or a transfer's last error.

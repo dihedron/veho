@@ -72,6 +72,9 @@ CREATE TABLE veho.jobs (
 	-- the base of every read of the source once resolved: the source path,
 	-- or what the source's expansion pinned it to (veho-multi-object.md §2.1)
 	source_pinned      text,
+	-- how the source is read (veho-oci.md §4.3) and its options (§3.1)
+	source_format      text NOT NULL DEFAULT '' CHECK (source_format IN ('', 'oci-layout')),
+	source_options     jsonb NOT NULL DEFAULT '{}',
 	objects_total      int NOT NULL DEFAULT 0 CHECK (objects_total >= 0),
 	bytes_total        bigint NOT NULL DEFAULT 0 CHECK (bytes_total >= 0),
 	policy             jsonb NOT NULL,
@@ -114,6 +117,8 @@ CREATE TABLE veho.job_objects (
 	sha256       text NOT NULL DEFAULT '' CHECK (sha256 ~ '^([0-9a-f]{64})?$'),
 	-- the veho digest of the parts, set by the first verified copy (§4.4)
 	digest       text,
+	-- an object the expansion made (veho-oci.md §12), read from here
+	data         bytea CHECK (data IS NULL OR length(data) = size),
 	PRIMARY KEY (job_id, object_no),
 	UNIQUE (job_id, key),
 	FOREIGN KEY (tenant_id, job_id) REFERENCES veho.jobs (tenant_id, id) ON DELETE CASCADE
@@ -213,11 +218,11 @@ CREATE FUNCTION veho.jobs_immutable() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-	IF (NEW.id, NEW.tenant_id, NEW.created_by, NEW.idempotency_key, NEW.source_endpoint_id, NEW.source_path, NEW.policy, NEW.policy_ref, NEW.created_at,
-	    NEW.labels, NEW.request_sha256)
+	IF (NEW.id, NEW.tenant_id, NEW.created_by, NEW.idempotency_key, NEW.source_endpoint_id, NEW.source_path, NEW.source_format, NEW.source_options,
+	    NEW.policy, NEW.policy_ref, NEW.created_at, NEW.labels, NEW.request_sha256)
 		IS DISTINCT FROM
-		(OLD.id, OLD.tenant_id, OLD.created_by, OLD.idempotency_key, OLD.source_endpoint_id, OLD.source_path, OLD.policy, OLD.policy_ref, OLD.created_at,
-		 OLD.labels, OLD.request_sha256) THEN
+		(OLD.id, OLD.tenant_id, OLD.created_by, OLD.idempotency_key, OLD.source_endpoint_id, OLD.source_path, OLD.source_format, OLD.source_options,
+		 OLD.policy, OLD.policy_ref, OLD.created_at, OLD.labels, OLD.request_sha256) THEN
 		RAISE EXCEPTION 'jobs: identity, source and policy are immutable' USING ERRCODE = 'integrity_constraint_violation';
 	END IF;
 	RETURN NEW;

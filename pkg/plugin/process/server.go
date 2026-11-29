@@ -277,13 +277,14 @@ func (s *server) Expand(r *pb.ExpandRequest, stream pb.Driver_ExpandServer) erro
 	if !ok {
 		return toStatus(plugin.ErrSingle, stream.SetTrailer)
 	}
-	e, err := x.Expand(ctx, fromRef(r.GetRef()), int(r.GetMax()))
+	e, err := x.Expand(ctx, fromRef(r.GetRef()), plugin.ExpandOptions{Max: int(r.GetMax()),
+		Platforms: r.GetPlatforms(), Referrers: r.GetReferrers(), RefName: r.GetRefName()})
 	if err != nil {
 		return toStatus(err, stream.SetTrailer)
 	}
 	for _, it := range e.Items {
 		if err := stream.Send(&pb.ExpandItem{Pinned: e.Pinned, Key: it.Key, Size: it.Size, Version: it.Version, Phase: int64(it.Phase),
-			ContentType: it.ContentType, Sha256: it.SHA256}); err != nil {
+			ContentType: it.ContentType, Sha256: it.SHA256, Data: it.Data}); err != nil {
 			return err
 		}
 	}
@@ -311,7 +312,8 @@ func (s *server) Begin(ctx context.Context, r *pb.BeginRequest) (*pb.UploadHandl
 	if err != nil {
 		return nil, err
 	}
-	up, err := c.Begin(ctx, fromRef(r.GetRef()), fromInfo(r.GetInfo()), plugin.PutOptions{ContentType: r.GetContentType(), Metadata: r.GetMetadata()})
+	up, err := c.Begin(ctx, fromRef(r.GetRef()), fromInfo(r.GetInfo()), plugin.PutOptions{ContentType: r.GetContentType(), Metadata: r.GetMetadata(),
+		PartSize: r.GetPartSize(), Overwrite: r.GetOverwrite()})
 	if err != nil {
 		return nil, unary(ctx, err)
 	}

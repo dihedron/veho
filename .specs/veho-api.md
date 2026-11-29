@@ -100,6 +100,9 @@ A destination counts its objects (a job of one object has one, with an empty key
 ### Get transfers
 `GET /v1/jobs/{id}/transfers?destination=&state=&written=&limit=&cursor=` → `200`: `{ "transfers": [...], "next_cursor": "…" }`, one transfer per object and destination, by destination then object, at most 1000 a page (100 by default). Each is `{ id, destination, endpoint, path, object, state, skipped, bytes_done, bytes_total, attempt, last_error, finished_at }`; `destination` filters by the policy's index or the endpoint's name; `written=true` lists the objects veho wrote (`SUCCEEDED`, `skipped` empty), `written=false` those skipped.
 
+### OCI sources (`veho-oci.md` §6.2)
+A job's `source` takes `format` (`""` or `oci-layout`) and `oci` (`{platforms, referrers, ref_name}`), refused for a source that takes none; both are shown under the job's `source`.
+
 ### Get objects
 `GET /v1/jobs/{id}/objects?limit=&cursor=` → `200`: `{ "objects": [{ key, phase, size, version, content_type, sha256, digest }], "next_cursor": "…" }`, in the order the source listed them.
 

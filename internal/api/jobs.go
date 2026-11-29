@@ -72,7 +72,9 @@ func (s *Server) CreateJob(ctx context.Context, r *vehov1.CreateJobRequest) (*ve
 		key = first(ctx, "idempotency-key")
 	}
 	id, _, err := s.engine.Submit(ctx, t, engine.Request{CreatedBy: principal(ctx).Name, IdempotencyKey: key, SourceEndpoint: r.GetSource().GetEndpoint(),
-		SourcePath: r.GetSource().GetPath(), Policy: pol, PolicyRef: ref, Labels: r.GetLabels()})
+		SourcePath: r.GetSource().GetPath(), Policy: pol, PolicyRef: ref, Labels: r.GetLabels(), SourceFormat: r.GetSource().GetFormat(),
+		SourceOptions: engine.SourceOptions{Platforms: r.GetSource().GetOci().GetPlatforms(), Referrers: r.GetSource().GetOci().GetReferrers(),
+			RefName: r.GetSource().GetOci().GetRefName()}})
 	if err != nil {
 		return nil, err
 	}
@@ -309,6 +311,10 @@ func toJob(s engine.JobStatus) *vehov1.Job {
 		j.PolicyRef = &vehov1.PolicyRef{Name: *s.PolicyName, Version: int32(*s.PolicyVersion)} //nolint:gosec // small
 	}
 	j.Source.Pinned, j.Source.Objects = s.SourcePinned, int32(s.Objects) //nolint:gosec // capped by the quota
+	j.Source.Format = s.SourceFormat
+	if o := s.SourceOptions; len(o.Platforms) > 0 || o.Referrers != "" || o.RefName != "" {
+		j.Source.Oci = &vehov1.OCIOptions{Platforms: o.Platforms, Referrers: o.Referrers, RefName: o.RefName}
+	}
 	var done, total int64
 	for _, d := range s.Dests {
 		j.Destinations = append(j.Destinations, &vehov1.Destination{Endpoint: d.Endpoint, Path: d.Path, Position: d.Position, State: d.State,

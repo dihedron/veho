@@ -272,6 +272,7 @@ all partitions at once.
 | `veho-lab-l3.md` | Lab L3 and the acceptance suite: the veho nodes, the fault-injecting S3 proxy, the daytime scenarios and the overnight campaigns (C9) |
 | `veho-distribution-policy.md` | Distribution policy: destinations, M of N completion, topology spread |
 | `veho-multi-object.md` | Multi-object jobs: a prefix or an image as one job, objects, phases, the `Expander` (FR-19) |
+| `veho-oci.md` | The `oci` driver: registries and OCI layouts, chosen platforms, referrers and cosign signatures (backlog 49) |
 | `veho-api.md` | REST API and command line clients |
 | `veho-plugins.md` | Storage plugin interfaces and conformance suite |
 | `veho-tenancy.md` | Multitenancy and security |

@@ -73,6 +73,7 @@ message Capabilities {
   int64 max_part_size = 9;
   bool server_side_copy = 10;
   string keys = 11;
+  int64 resumable_from = 12;
 }
 
 message Description {
@@ -131,6 +132,8 @@ message BeginRequest {
   ObjectInfo info = 3;
   string content_type = 4;
   map<string, string> metadata = 5;
+  int64 part_size = 6;
+  string overwrite = 7;
 }
 
 message ResumeRequest {
@@ -210,6 +213,10 @@ message ExpandRequest {
   string client = 1;
   Ref ref = 2;
   int64 max = 3;
+  // the options of an OCI source (veho-oci.md §6.1)
+  repeated string platforms = 4;
+  string referrers = 5;
+  string ref_name = 6;
 }
 
 // ExpandItem is one item; every message carries the pinned base.
@@ -221,4 +228,5 @@ message ExpandItem {
   int64 phase = 5;
   string content_type = 6;
   string sha256 = 7;
+  bytes data = 8;
 }

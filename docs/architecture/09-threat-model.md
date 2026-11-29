@@ -40,6 +40,9 @@ The threats veho is designed against, how it meets them in this version, and wha
 | A partial set taken for a complete one | Phases: the last phase (a tag, `index.json`) is written only after every earlier object at that destination; a plain prefix at a failed destination is partial, and the destination is `FAILED` |
 | A source that changes between objects | Each object is pinned at resolve and read at its version; a change fails as `SourceChanged` instead of mixing versions |
 | An object skipped as present that is not the same content | A skip needs the destination's sha256 checksum, or a content-addressed name and the same size |
+| A registry or its token service makes a node reach an internal address, or collects the credentials | `https` only; the dial guard on every connection, redirects included; credentials only to the registry and its listed `token_realms`, dropped on a redirect; redirects followed only for blob reads |
+| A tampered blob or manifest, or a crafted graph | Digests checked by the destination registry and by veho for manifests; manifests at most 4 MiB, referrers at most 3 deep and 64 a manifest, every object counted against the quotas; keys made from digests only |
+| A tag moved without consent | The tag is set last, and a tag already pointing elsewhere follows the job's `overwrite` (refused by default) |
 
 :::
 
@@ -49,6 +52,7 @@ The threats veho is designed against, how it meets them in this version, and wha
 - A compromise of an application database role can alter mutable state across tenants within that role's privileges; accepted jobs stay immutable, and the audit trail lives outside the database.
 - A tenant's storage credential is as powerful as the tenant made it.
 - A zombie can finish one part after a takeover: bandwidth spent twice, the object unaffected.
+- A blob larger than one part, copied from a registry to a layout on `file` or `s3`, is not checked against its digest by veho (R-22); a registry checks it when the layout is pushed back.
 - A content-addressed object on a `file` destination, corrupted on disk without a change of size, is skipped as present, since `file` does not hash on `Stat` (R-21); it is found when it is next read and verified.
 - A partitioned region cannot accept jobs, by design.
 - The built-in drivers share the core's memory: a malicious one would be a full compromise, so only drivers from this repository that use Go's standard library alone are linked. A plugin runs as the same user as veho until its confinement comes with the packaging, so a malicious one reads what that user reads.
