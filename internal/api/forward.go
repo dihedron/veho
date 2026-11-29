@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -356,7 +357,7 @@ func (s *Server) forward(ctx context.Context, req any, info *grpc.UnaryServerInf
 		return resp, err
 	}
 	if ctx.Err() != nil {
-		return nil, err
+		return nil, unanswered(ctx, err)
 	}
 	slog.WarnContext(ctx, "cannot forward the call", "request_id", id, "method", info.FullMethod, "error", err)
 	if _, ok := req.(*vehov1.CreateJobRequest); ok {
@@ -365,6 +366,17 @@ func (s *Server) forward(ctx context.Context, req any, info *grpc.UnaryServerInf
 	}
 	forwardedTotal.WithLabelValues("failed").Inc()
 	return nil, status.Error(codes.Unavailable, "the node nearest the state store cannot be reached: retry")
+}
+
+// unanswered is the error of a forwarded call the peer never answered
+// within ctx: unavailable when the server's own limit cut it (a node cut
+// off from the others, AC-6), as a local call to the state store would be;
+// the client's deadline or cancel otherwise.
+func unanswered(ctx context.Context, err error) error {
+	if errors.Is(context.Cause(ctx), errServerTimeout) {
+		return status.Error(codes.Unavailable, "the node nearest the state store did not answer in time: try again, or another node")
+	}
+	return err
 }
 
 // forwardedFor is the client's address a peer node vouches for, if any.
