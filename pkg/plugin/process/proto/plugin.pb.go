@@ -1531,10 +1531,14 @@ func (x *FlowList) GetFlows() []*Flow {
 }
 
 type ExpandRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
-	Ref           *Ref                   `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
-	Max           int64                  `protobuf:"varint,3,opt,name=max,proto3" json:"max,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Client string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	Ref    *Ref                   `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	Max    int64                  `protobuf:"varint,3,opt,name=max,proto3" json:"max,omitempty"`
+	// the options of an OCI source (veho-oci.md §6.1)
+	Platforms     []string `protobuf:"bytes,4,rep,name=platforms,proto3" json:"platforms,omitempty"`
+	Referrers     string   `protobuf:"bytes,5,opt,name=referrers,proto3" json:"referrers,omitempty"`
+	RefName       string   `protobuf:"bytes,6,opt,name=ref_name,json=refName,proto3" json:"ref_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1588,6 +1592,27 @@ func (x *ExpandRequest) GetMax() int64 {
 		return x.Max
 	}
 	return 0
+}
+
+func (x *ExpandRequest) GetPlatforms() []string {
+	if x != nil {
+		return x.Platforms
+	}
+	return nil
+}
+
+func (x *ExpandRequest) GetReferrers() string {
+	if x != nil {
+		return x.Referrers
+	}
+	return ""
+}
+
+func (x *ExpandRequest) GetRefName() string {
+	if x != nil {
+		return x.RefName
+	}
+	return ""
 }
 
 // ExpandItem is one item; every message carries the pinned base.
@@ -1867,11 +1892,14 @@ const file_plugin_proto_rawDesc = "" +
 	"\aca_cert\x18\a \x01(\tR\x06caCert\x12\x1a\n" +
 	"\bunprobed\x18\b \x01(\tR\bunprobed\"6\n" +
 	"\bFlowList\x12*\n" +
-	"\x05flows\x18\x01 \x03(\v2\x14.veho.plugin.v1.FlowR\x05flows\"`\n" +
+	"\x05flows\x18\x01 \x03(\v2\x14.veho.plugin.v1.FlowR\x05flows\"\xb7\x01\n" +
 	"\rExpandRequest\x12\x16\n" +
 	"\x06client\x18\x01 \x01(\tR\x06client\x12%\n" +
 	"\x03ref\x18\x02 \x01(\v2\x13.veho.plugin.v1.RefR\x03ref\x12\x10\n" +
-	"\x03max\x18\x03 \x01(\x03R\x03max\"\xb5\x01\n" +
+	"\x03max\x18\x03 \x01(\x03R\x03max\x12\x1c\n" +
+	"\tplatforms\x18\x04 \x03(\tR\tplatforms\x12\x1c\n" +
+	"\treferrers\x18\x05 \x01(\tR\treferrers\x12\x19\n" +
+	"\bref_name\x18\x06 \x01(\tR\arefName\"\xb5\x01\n" +
 	"\n" +
 	"ExpandItem\x12\x16\n" +
 	"\x06pinned\x18\x01 \x01(\tR\x06pinned\x12\x10\n" +

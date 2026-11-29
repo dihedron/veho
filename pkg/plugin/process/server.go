@@ -277,7 +277,8 @@ func (s *server) Expand(r *pb.ExpandRequest, stream pb.Driver_ExpandServer) erro
 	if !ok {
 		return toStatus(plugin.ErrSingle, stream.SetTrailer)
 	}
-	e, err := x.Expand(ctx, fromRef(r.GetRef()), int(r.GetMax()))
+	e, err := x.Expand(ctx, fromRef(r.GetRef()), plugin.ExpandOptions{Max: int(r.GetMax()),
+		Platforms: r.GetPlatforms(), Referrers: r.GetReferrers(), RefName: r.GetRefName()})
 	if err != nil {
 		return toStatus(err, stream.SetTrailer)
 	}

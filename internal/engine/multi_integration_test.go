@@ -85,8 +85,8 @@ type setsClient struct {
 	s *sets
 }
 
-func (c setsClient) Expand(ctx context.Context, ref plugin.Ref, max int) (plugin.Expansion, error) {
-	ex, err := c.Client.(plugin.Expander).Expand(ctx, ref, max)
+func (c setsClient) Expand(ctx context.Context, ref plugin.Ref, opts plugin.ExpandOptions) (plugin.Expansion, error) {
+	ex, err := c.Client.(plugin.Expander).Expand(ctx, ref, opts)
 	c.s.mu.Lock()
 	decorate := c.s.decorate
 	c.s.mu.Unlock()

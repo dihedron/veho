@@ -40,12 +40,13 @@ func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 		state string
 		total int
 		q     Quotas
+		opts  SourceOptions
 		dests []destination
 	)
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `select j.source_endpoint_id, j.source_path, j.state, j.objects_total, t.quotas
+		if err := tx.QueryRow(ctx, `select j.source_endpoint_id, j.source_path, j.state, j.objects_total, t.quotas, j.source_options
 			from veho.jobs j join veho.tenants t on t.id = j.tenant_id where j.id = $1`, in.Job).
-			Scan(&srcEP, &path, &state, &total, &q); err != nil {
+			Scan(&srcEP, &path, &state, &total, &q, &opts); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `select e.name, e.driver, e.config from veho.job_destinations d
@@ -67,7 +68,8 @@ func (e *Engine) resolve(ctx context.Context, in JobInput) result {
 			return err
 		}))
 	}
-	pinned, objects, err := e.expand(ctx, in, srcEP, path, q.objects())
+	pinned, objects, err := e.expand(ctx, in, srcEP, path, plugin.ExpandOptions{Max: q.objects(),
+		Platforms: opts.Platforms, Referrers: opts.Referrers, RefName: opts.RefName})
 	if err != nil {
 		return fail(err)
 	}
@@ -149,9 +151,11 @@ func (e *Engine) keysOf(ctx context.Context, driver string, cfg []byte) (string,
 	return d.Capabilities().Keys, nil
 }
 
-// expand resolves the source path into at most limit objects: the source's
-// Expander's set, every key checked (MO-1), or the one object Stat names.
-func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path string, limit int) (string, []object, error) {
+// expand resolves the source path into at most opts.Max objects: the
+// source's Expander's set, every key checked (MO-1), or the one object Stat
+// names.
+func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path string, opts plugin.ExpandOptions) (string, []object, error) {
+	limit := opts.Max
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.Engine.ResolveTimeout)
 	defer cancel()
 	_, src, err := e.open(ctx, in.Tenant, srcEP)
@@ -160,7 +164,7 @@ func (e *Engine) expand(ctx context.Context, in JobInput, srcEP uuid.UUID, path 
 	}
 	defer func() { _ = src.Close() }()
 	if x, ok := src.(plugin.Expander); ok {
-		ex, err := x.Expand(ctx, plugin.Ref{Key: path}, limit)
+		ex, err := x.Expand(ctx, plugin.Ref{Key: path}, opts)
 		switch {
 		case errors.Is(err, plugin.ErrSingle):
 		case errors.Is(err, plugin.ErrTooMany):

@@ -297,7 +297,11 @@ func (c *client) Stat(ctx context.Context, ref plugin.Ref) (plugin.ObjectInfo, e
 // for "/"), skipping pseudo-directories (names that end in '/'); each is
 // Stat, since a listing's hash is not the version Stat gives (an SLO's is
 // its manifest's). Any other key is ErrSingle (veho-multi-object.md §2.1).
-func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, opts plugin.ExpandOptions) (plugin.Expansion, error) {
+	if err := opts.PathsOnly(); err != nil {
+		return plugin.Expansion{}, err
+	}
+	maxItems := opts.Max
 	if !strings.HasSuffix(ref.Key, "/") {
 		return plugin.Expansion{}, plugin.ErrSingle
 	}

@@ -210,6 +210,10 @@ message ExpandRequest {
   string client = 1;
   Ref ref = 2;
   int64 max = 3;
+  // the options of an OCI source (veho-oci.md §6.1)
+  repeated string platforms = 4;
+  string referrers = 5;
+  string ref_name = 6;
 }
 
 // ExpandItem is one item; every message carries the pinned base.

@@ -146,9 +146,30 @@ const (
 
 // Expander is optional on a source's Client: it resolves a reference into
 // the objects to copy (veho-multi-object.md §2.1). A reference that names one
-// object gives ErrSingle; more than max objects give ErrTooMany.
+// object gives ErrSingle; more than opts.Max objects give ErrTooMany.
 type Expander interface {
-	Expand(ctx context.Context, ref Ref, max int) (Expansion, error)
+	Expand(ctx context.Context, ref Ref, opts ExpandOptions) (Expansion, error)
+}
+
+// ExpandOptions are a job's source options (veho-oci.md §6.1): Max for every
+// driver, the others for a driver of KeysOCI only.
+type ExpandOptions struct {
+	Max int `json:"max"`
+	// Platforms are the os/arch[/variant] kept from an index; empty, all.
+	Platforms []string `json:"platforms,omitempty"`
+	// Referrers is all (the default, "") or none.
+	Referrers string `json:"referrers,omitempty"`
+	// RefName picks a layout's manifest by its ref.name annotation.
+	RefName string `json:"ref_name,omitempty"`
+}
+
+// PathsOnly refuses the options only an OCI source takes, so that a client
+// never believes they were applied.
+func (o ExpandOptions) PathsOnly() error {
+	if len(o.Platforms) > 0 || o.Referrers != "" || o.RefName != "" {
+		return Wrapf(Permanent, "the options platforms, referrers and ref_name are for OCI sources only")
+	}
+	return nil
 }
 
 // Expansion is what a reference expands into: every later read of an item

@@ -526,7 +526,7 @@ func (s *suite) expand(t *testing.T) {
 		t.Fatal("a path-keyed driver must be an Expander")
 	}
 	ctx := context.Background()
-	e, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, 10)
+	e, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, plugin.ExpandOptions{Max: 10})
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
 	}
@@ -548,13 +548,17 @@ func (s *suite) expand(t *testing.T) {
 			t.Errorf("item %q: Stat %+v, %v; the item says %d bytes, version %q", it.Key, info, err, it.Size, it.Version)
 		}
 	}
-	if _, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, 2); !errors.Is(err, plugin.ErrTooMany) {
+	if _, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, plugin.ExpandOptions{Max: 2}); !errors.Is(err, plugin.ErrTooMany) {
 		t.Errorf("Expand with max 2: %v, want ErrTooMany", err)
 	}
-	if _, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: plugin.Join(base, "a")}, 10); !errors.Is(err, plugin.ErrSingle) {
+	if _, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: plugin.Join(base, "a")}, plugin.ExpandOptions{Max: 10}); !errors.Is(err, plugin.ErrSingle) {
 		t.Errorf("Expand of an object: %v, want ErrSingle", err)
 	}
-	if e, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: s.ref("empty").Key + "/"}, 10); err != nil || len(e.Items) != 0 {
+	if e, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: s.ref("empty").Key + "/"}, plugin.ExpandOptions{Max: 10}); err != nil || len(e.Items) != 0 {
 		t.Errorf("Expand of an empty prefix: %+v, %v, want no item", e, err)
+	}
+	// OCI-T9: the options of an OCI source are refused, not ignored
+	if _, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, plugin.ExpandOptions{Max: 10, Platforms: []string{"linux/amd64"}}); plugin.ClassOf(err) != plugin.Permanent {
+		t.Errorf("Expand with platforms: %v, want Permanent", err)
 	}
 }

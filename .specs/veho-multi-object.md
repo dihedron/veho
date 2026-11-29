@@ -24,7 +24,7 @@ FR-19 (new): a job MUST be able to copy a set of objects from one source (a pref
 type Expander interface {
 	// Expand resolves ref into the objects to copy: ErrSingle when ref names
 	// one object, ErrTooMany beyond max. Other errors are classified as Stat's.
-	Expand(ctx context.Context, ref Ref, max int) (Expansion, error)
+	Expand(ctx context.Context, ref Ref, opts ExpandOptions) (Expansion, error) // opts.Max, and an OCI source's options (veho-oci.md §6.1)
 }
 
 type Expansion struct {

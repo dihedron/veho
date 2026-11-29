@@ -331,7 +331,11 @@ func (c *client) stat(ctx context.Context, conn *ftp.ServerConn, p, key string) 
 // "/"); each is Stat on the same connection, so that its version is Stat's
 // (SIZE and MDTM, not the listing's coarser time). Any other key is
 // ErrSingle (veho-multi-object.md §2.1).
-func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, opts plugin.ExpandOptions) (plugin.Expansion, error) {
+	if err := opts.PathsOnly(); err != nil {
+		return plugin.Expansion{}, err
+	}
+	maxItems := opts.Max
 	if !strings.HasSuffix(ref.Key, "/") {
 		return plugin.Expansion{}, plugin.ErrSingle
 	}

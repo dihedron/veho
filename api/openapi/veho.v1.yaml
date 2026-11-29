@@ -801,6 +801,26 @@ components:
           title: results
       title: NodeCheck
       additionalProperties: false
+    veho.v1.OCIOptions:
+      type: object
+      properties:
+        platforms:
+          type: array
+          items:
+            type: string
+          title: platforms
+          description: 'os/arch[/variant]: the platforms kept from an index; empty, all.'
+        referrers:
+          type: string
+          title: referrers
+          description: 'all (the default) or none: the referrers and cosign''s signatures.'
+        ref_name:
+          type: string
+          title: ref_name
+          description: A layout's manifest, by its org.opencontainers.image.ref.name.
+      title: OCIOptions
+      additionalProperties: false
+      description: OCIOptions choose what of an OCI image is copied (veho-oci.md §3.1).
     veho.v1.Object:
       type: object
       properties:
@@ -841,6 +861,16 @@ components:
         path:
           type: string
           title: path
+        format:
+          type: string
+          title: format
+          description: |-
+            How the source is read: empty, by its driver; oci-layout, as an OCI
+             image layout under the path (veho-oci.md §4.3).
+        oci:
+          title: oci
+          description: 'An OCI source''s options: an oci endpoint, or format oci-layout.'
+          $ref: '#/components/schemas/veho.v1.OCIOptions'
       title: ObjectRef
       additionalProperties: false
       description: ObjectRef is an object on one of the tenant's endpoints.
@@ -1027,6 +1057,12 @@ components:
           title: objects
           format: int32
           description: The number of objects, once resolved.
+        format:
+          type: string
+          title: format
+        oci:
+          title: oci
+          $ref: '#/components/schemas/veho.v1.OCIOptions'
       title: Source
       additionalProperties: false
     veho.v1.Tenant:
