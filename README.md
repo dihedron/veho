@@ -29,7 +29,7 @@ Known limits of this version (numbers of `.specs/veho-backlog.md`):
 - The audit is lightweight: events go to the system log, are not tamper-evident and can be lost on a crash (32).
 - The unwrap key comes from a file or a systemd credential; Vault, HSM and Shamir unseal are planned (25, 26, 31).
 - Streams (`WatchJob`) and X.509-SVID callers are not forwarded and pay every round trip to the primary (47).
-- The latency envelope is measured at 25 and 50 ms only; the state store's 24-hour stability over the real WAN and an eight-hour chaos soak are still to be run (3, 18, 28).
+- The latency envelope is measured from 25 to 200 ms; 400 and 800 ms, and phase B, are still to be run; the state store's 24-hour stability over the real WAN and an eight-hour chaos soak are still to be run (3, 18, 28).
 - Packaging for Rocky/Alma has no SELinux policy yet (42).
 
 The work agreed for later is in `.specs/veho-backlog.md`.

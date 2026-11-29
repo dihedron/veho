@@ -34,7 +34,7 @@ set ylabel "Latency (ms)"
 set logscale x 2
 set logscale y 10
 set xtics (25, 50, 100, 200, 400, 800)
-set yrange [100:*]
+set yrange [10:*]
 # NFR-4, drawn as far as it applies
 nfr4(r) = r <= 150 ? 1000 : NaN
 set samples 200
