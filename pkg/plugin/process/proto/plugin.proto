@@ -40,6 +40,11 @@ service Driver {
   // The client's network flows (veho-network-checks.md §3): empty when
   // the driver lists none.
   rpc Flows(Handle) returns (FlowList);
+
+  // Expand streams the objects a reference names (veho-multi-object.md
+  // §2.1); a driver without an Expander answers with the class of
+  // ErrSingle.
+  rpc Expand(ExpandRequest) returns (stream ExpandItem);
 }
 
 message Empty {}
@@ -59,6 +64,7 @@ message Capabilities {
   int64 min_part_size = 8;
   int64 max_part_size = 9;
   bool server_side_copy = 10;
+  string keys = 11;
 }
 
 message Description {
@@ -190,4 +196,21 @@ message Flow {
 
 message FlowList {
   repeated Flow flows = 1;
+}
+
+message ExpandRequest {
+  string client = 1;
+  Ref ref = 2;
+  int64 max = 3;
+}
+
+// ExpandItem is one item; every message carries the pinned base.
+message ExpandItem {
+  string pinned = 1;
+  string key = 2;
+  int64 size = 3;
+  string version = 4;
+  int64 phase = 5;
+  string content_type = 6;
+  string sha256 = 7;
 }

@@ -9,11 +9,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Driver is the factory of one kind of storage, registered once.
@@ -116,6 +119,85 @@ type Capabilities struct {
 	MinPartSize     int64 // every part but the last
 	MaxPartSize     int64
 	ServerSideCopy  bool
+	// Keys is what the driver's keys are (veho-multi-object.md §2.2):
+	// KeysPaths, KeysSingle (also the empty value) or KeysOCI.
+	Keys string
+}
+
+// The kinds of keys of Capabilities.Keys.
+const (
+	// KeysPaths: keys are '/'-separated paths; any number of objects under
+	// a path, as a source and as a destination.
+	KeysPaths = "paths"
+	// KeysSingle: one object per path, no hierarchy; never the destination
+	// of a set of objects.
+	KeysSingle = "single"
+	// KeysOCI: an OCI registry; as a destination, only OCI items.
+	KeysOCI = "oci"
+)
+
+// Expander is optional on a source's Client: it resolves a reference into
+// the objects to copy (veho-multi-object.md §2.1). A reference that names one
+// object gives ErrSingle; more than max objects give ErrTooMany.
+type Expander interface {
+	Expand(ctx context.Context, ref Ref, max int) (Expansion, error)
+}
+
+// Expansion is what a reference expands into: every later read of an item
+// is of Ref{Key: Join(Pinned, item.Key)}.
+type Expansion struct {
+	Pinned string `json:"pinned"`
+	Items  []Item `json:"items"`
+}
+
+// Item is one object of an expansion.
+type Item struct {
+	Key         string `json:"key"` // relative to the base, '/'-separated, clean (ValidKey)
+	Size        int64  `json:"size"`
+	Version     string `json:"version,omitempty"` // what Stat returns for it (SRC-1)
+	Phase       int    `json:"phase,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	SHA256      string `json:"sha256,omitempty"` // hex, when the source knows the content's digest
+}
+
+// Join names key under base: base with one '/' then key; an empty key is
+// base itself (a single object).
+func Join(base, key string) string {
+	if key == "" {
+		return base
+	}
+	if base == "" {
+		return key
+	}
+	return strings.TrimSuffix(base, "/") + "/" + key
+}
+
+// MaxKey is the longest key of an item, in bytes.
+const MaxKey = 1024
+
+// ValidKey checks an item's key (MO-1): relative, '/'-separated, no empty,
+// '.' or '..' segment, no backslash or control character, at most MaxKey
+// bytes, valid UTF-8.
+func ValidKey(key string) error {
+	switch {
+	case key == "":
+		return errors.New("an empty key")
+	case len(key) > MaxKey:
+		return fmt.Errorf("a key of %d bytes, more than %d", len(key), MaxKey)
+	case !utf8.ValidString(key):
+		return errors.New("a key that is not UTF-8")
+	}
+	for _, r := range key {
+		if r < 0x20 || r == 0x7f || r == '\\' {
+			return fmt.Errorf("the key %q has a control character or a backslash", key)
+		}
+	}
+	for seg := range strings.SplitSeq(key, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("the key %q has an empty, '.' or '..' segment", key)
+		}
+	}
+	return nil
 }
 
 // Ref names an object: Container is the bucket (empty: the endpoint's

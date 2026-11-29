@@ -121,6 +121,7 @@ type Capabilities struct {
 	MinPartSize     int64                  `protobuf:"varint,8,opt,name=min_part_size,json=minPartSize,proto3" json:"min_part_size,omitempty"`
 	MaxPartSize     int64                  `protobuf:"varint,9,opt,name=max_part_size,json=maxPartSize,proto3" json:"max_part_size,omitempty"`
 	ServerSideCopy  bool                   `protobuf:"varint,10,opt,name=server_side_copy,json=serverSideCopy,proto3" json:"server_side_copy,omitempty"`
+	Keys            string                 `protobuf:"bytes,11,opt,name=keys,proto3" json:"keys,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -223,6 +224,13 @@ func (x *Capabilities) GetServerSideCopy() bool {
 		return x.ServerSideCopy
 	}
 	return false
+}
+
+func (x *Capabilities) GetKeys() string {
+	if x != nil {
+		return x.Keys
+	}
+	return ""
 }
 
 type Description struct {
@@ -1478,6 +1486,159 @@ func (x *FlowList) GetFlows() []*Flow {
 	return nil
 }
 
+type ExpandRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Client        string                 `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	Ref           *Ref                   `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	Max           int64                  `protobuf:"varint,3,opt,name=max,proto3" json:"max,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExpandRequest) Reset() {
+	*x = ExpandRequest{}
+	mi := &file_plugin_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExpandRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExpandRequest) ProtoMessage() {}
+
+func (x *ExpandRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExpandRequest.ProtoReflect.Descriptor instead.
+func (*ExpandRequest) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ExpandRequest) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+func (x *ExpandRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *ExpandRequest) GetMax() int64 {
+	if x != nil {
+		return x.Max
+	}
+	return 0
+}
+
+// ExpandItem is one item; every message carries the pinned base.
+type ExpandItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Pinned        string                 `protobuf:"bytes,1,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	Size          int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	Version       string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	Phase         int64                  `protobuf:"varint,5,opt,name=phase,proto3" json:"phase,omitempty"`
+	ContentType   string                 `protobuf:"bytes,6,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Sha256        string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExpandItem) Reset() {
+	*x = ExpandItem{}
+	mi := &file_plugin_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExpandItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExpandItem) ProtoMessage() {}
+
+func (x *ExpandItem) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExpandItem.ProtoReflect.Descriptor instead.
+func (*ExpandItem) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ExpandItem) GetPinned() string {
+	if x != nil {
+		return x.Pinned
+	}
+	return ""
+}
+
+func (x *ExpandItem) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *ExpandItem) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *ExpandItem) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ExpandItem) GetPhase() int64 {
+	if x != nil {
+		return x.Phase
+	}
+	return 0
+}
+
+func (x *ExpandItem) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *ExpandItem) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
 type WritePartRequest_Header struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Upload        string                 `protobuf:"bytes,1,opt,name=upload,proto3" json:"upload,omitempty"`
@@ -1489,7 +1650,7 @@ type WritePartRequest_Header struct {
 
 func (x *WritePartRequest_Header) Reset() {
 	*x = WritePartRequest_Header{}
-	mi := &file_plugin_proto_msgTypes[28]
+	mi := &file_plugin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1501,7 +1662,7 @@ func (x *WritePartRequest_Header) String() string {
 func (*WritePartRequest_Header) ProtoMessage() {}
 
 func (x *WritePartRequest_Header) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[28]
+	mi := &file_plugin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +1706,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\fplugin.proto\x12\x0eveho.plugin.v1\"\a\n" +
 	"\x05Empty\"'\n" +
 	"\rConfigRequest\x12\x16\n" +
-	"\x06config\x18\x01 \x01(\fR\x06config\"\xe3\x02\n" +
+	"\x06config\x18\x01 \x01(\fR\x06config\"\xf7\x02\n" +
 	"\fCapabilities\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\bR\x06source\x12\x12\n" +
 	"\x04sink\x18\x02 \x01(\bR\x04sink\x12\x1d\n" +
@@ -1558,7 +1719,8 @@ const file_plugin_proto_rawDesc = "" +
 	"\rmin_part_size\x18\b \x01(\x03R\vminPartSize\x12\"\n" +
 	"\rmax_part_size\x18\t \x01(\x03R\vmaxPartSize\x12(\n" +
 	"\x10server_side_copy\x18\n" +
-	" \x01(\bR\x0eserverSideCopy\"\xa2\x01\n" +
+	" \x01(\bR\x0eserverSideCopy\x12\x12\n" +
+	"\x04keys\x18\v \x01(\tR\x04keys\"\xa2\x01\n" +
 	"\vDescription\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aschemes\x18\x02 \x03(\tR\aschemes\x12@\n" +
@@ -1659,7 +1821,20 @@ const file_plugin_proto_rawDesc = "" +
 	"\aca_cert\x18\a \x01(\tR\x06caCert\x12\x1a\n" +
 	"\bunprobed\x18\b \x01(\tR\bunprobed\"6\n" +
 	"\bFlowList\x12*\n" +
-	"\x05flows\x18\x01 \x03(\v2\x14.veho.plugin.v1.FlowR\x05flows2\xe2\b\n" +
+	"\x05flows\x18\x01 \x03(\v2\x14.veho.plugin.v1.FlowR\x05flows\"`\n" +
+	"\rExpandRequest\x12\x16\n" +
+	"\x06client\x18\x01 \x01(\tR\x06client\x12%\n" +
+	"\x03ref\x18\x02 \x01(\v2\x13.veho.plugin.v1.RefR\x03ref\x12\x10\n" +
+	"\x03max\x18\x03 \x01(\x03R\x03max\"\xb5\x01\n" +
+	"\n" +
+	"ExpandItem\x12\x16\n" +
+	"\x06pinned\x18\x01 \x01(\tR\x06pinned\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x18\n" +
+	"\aversion\x18\x04 \x01(\tR\aversion\x12\x14\n" +
+	"\x05phase\x18\x05 \x01(\x03R\x05phase\x12!\n" +
+	"\fcontent_type\x18\x06 \x01(\tR\vcontentType\x12\x16\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha2562\xa9\t\n" +
 	"\x06Driver\x12>\n" +
 	"\bDescribe\x12\x15.veho.plugin.v1.Empty\x1a\x1b.veho.plugin.v1.Description\x12@\n" +
 	"\bParseRef\x12\x1f.veho.plugin.v1.ParseRefRequest\x1a\x13.veho.plugin.v1.Ref\x12;\n" +
@@ -1677,7 +1852,8 @@ const file_plugin_proto_rawDesc = "" +
 	"\x05Abort\x12\x16.veho.plugin.v1.Handle\x1a\x15.veho.plugin.v1.Empty\x12K\n" +
 	"\vPresignRead\x12\x1e.veho.plugin.v1.PresignRequest\x1a\x1c.veho.plugin.v1.PresignedURL\x128\n" +
 	"\x04Pull\x12\x1b.veho.plugin.v1.PullRequest\x1a\x13.veho.plugin.v1.Ref\x129\n" +
-	"\x05Flows\x12\x16.veho.plugin.v1.Handle\x1a\x18.veho.plugin.v1.FlowListB3Z1github.com/dihedron/veho/pkg/plugin/process/protob\x06proto3"
+	"\x05Flows\x12\x16.veho.plugin.v1.Handle\x1a\x18.veho.plugin.v1.FlowList\x12E\n" +
+	"\x06Expand\x12\x1d.veho.plugin.v1.ExpandRequest\x1a\x1a.veho.plugin.v1.ExpandItem0\x01B3Z1github.com/dihedron/veho/pkg/plugin/process/protob\x06proto3"
 
 var (
 	file_plugin_proto_rawDescOnce sync.Once
@@ -1691,7 +1867,7 @@ func file_plugin_proto_rawDescGZIP() []byte {
 	return file_plugin_proto_rawDescData
 }
 
-var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_plugin_proto_goTypes = []any{
 	(*Empty)(nil),                   // 0: veho.plugin.v1.Empty
 	(*ConfigRequest)(nil),           // 1: veho.plugin.v1.ConfigRequest
@@ -1717,67 +1893,72 @@ var file_plugin_proto_goTypes = []any{
 	(*CommitRequest)(nil),           // 21: veho.plugin.v1.CommitRequest
 	(*Flow)(nil),                    // 22: veho.plugin.v1.Flow
 	(*FlowList)(nil),                // 23: veho.plugin.v1.FlowList
-	nil,                             // 24: veho.plugin.v1.OpenRequest.CredentialsEntry
-	nil,                             // 25: veho.plugin.v1.ObjectInfo.ChecksumsEntry
-	nil,                             // 26: veho.plugin.v1.ObjectInfo.MetadataEntry
-	nil,                             // 27: veho.plugin.v1.BeginRequest.MetadataEntry
-	(*WritePartRequest_Header)(nil), // 28: veho.plugin.v1.WritePartRequest.Header
+	(*ExpandRequest)(nil),           // 24: veho.plugin.v1.ExpandRequest
+	(*ExpandItem)(nil),              // 25: veho.plugin.v1.ExpandItem
+	nil,                             // 26: veho.plugin.v1.OpenRequest.CredentialsEntry
+	nil,                             // 27: veho.plugin.v1.ObjectInfo.ChecksumsEntry
+	nil,                             // 28: veho.plugin.v1.ObjectInfo.MetadataEntry
+	nil,                             // 29: veho.plugin.v1.BeginRequest.MetadataEntry
+	(*WritePartRequest_Header)(nil), // 30: veho.plugin.v1.WritePartRequest.Header
 }
 var file_plugin_proto_depIdxs = []int32{
 	2,  // 0: veho.plugin.v1.Description.capabilities:type_name -> veho.plugin.v1.Capabilities
-	24, // 1: veho.plugin.v1.OpenRequest.credentials:type_name -> veho.plugin.v1.OpenRequest.CredentialsEntry
-	25, // 2: veho.plugin.v1.ObjectInfo.checksums:type_name -> veho.plugin.v1.ObjectInfo.ChecksumsEntry
-	26, // 3: veho.plugin.v1.ObjectInfo.metadata:type_name -> veho.plugin.v1.ObjectInfo.MetadataEntry
+	26, // 1: veho.plugin.v1.OpenRequest.credentials:type_name -> veho.plugin.v1.OpenRequest.CredentialsEntry
+	27, // 2: veho.plugin.v1.ObjectInfo.checksums:type_name -> veho.plugin.v1.ObjectInfo.ChecksumsEntry
+	28, // 3: veho.plugin.v1.ObjectInfo.metadata:type_name -> veho.plugin.v1.ObjectInfo.MetadataEntry
 	4,  // 4: veho.plugin.v1.StatRequest.ref:type_name -> veho.plugin.v1.Ref
 	4,  // 5: veho.plugin.v1.ReadRangeRequest.ref:type_name -> veho.plugin.v1.Ref
 	4,  // 6: veho.plugin.v1.BeginRequest.ref:type_name -> veho.plugin.v1.Ref
 	8,  // 7: veho.plugin.v1.BeginRequest.info:type_name -> veho.plugin.v1.ObjectInfo
-	27, // 8: veho.plugin.v1.BeginRequest.metadata:type_name -> veho.plugin.v1.BeginRequest.MetadataEntry
+	29, // 8: veho.plugin.v1.BeginRequest.metadata:type_name -> veho.plugin.v1.BeginRequest.MetadataEntry
 	4,  // 9: veho.plugin.v1.ResumeRequest.ref:type_name -> veho.plugin.v1.Ref
 	4,  // 10: veho.plugin.v1.PresignRequest.ref:type_name -> veho.plugin.v1.Ref
-	28, // 11: veho.plugin.v1.WritePartRequest.header:type_name -> veho.plugin.v1.WritePartRequest.Header
+	30, // 11: veho.plugin.v1.WritePartRequest.header:type_name -> veho.plugin.v1.WritePartRequest.Header
 	19, // 12: veho.plugin.v1.PartList.parts:type_name -> veho.plugin.v1.PartResult
 	19, // 13: veho.plugin.v1.CommitRequest.parts:type_name -> veho.plugin.v1.PartResult
 	22, // 14: veho.plugin.v1.FlowList.flows:type_name -> veho.plugin.v1.Flow
-	0,  // 15: veho.plugin.v1.Driver.Describe:input_type -> veho.plugin.v1.Empty
-	5,  // 16: veho.plugin.v1.Driver.ParseRef:input_type -> veho.plugin.v1.ParseRefRequest
-	6,  // 17: veho.plugin.v1.Driver.Open:input_type -> veho.plugin.v1.OpenRequest
-	1,  // 18: veho.plugin.v1.Driver.CheckConfig:input_type -> veho.plugin.v1.ConfigRequest
-	7,  // 19: veho.plugin.v1.Driver.Close:input_type -> veho.plugin.v1.Handle
-	9,  // 20: veho.plugin.v1.Driver.Stat:input_type -> veho.plugin.v1.StatRequest
-	10, // 21: veho.plugin.v1.Driver.ReadRange:input_type -> veho.plugin.v1.ReadRangeRequest
-	9,  // 22: veho.plugin.v1.Driver.Delete:input_type -> veho.plugin.v1.StatRequest
-	12, // 23: veho.plugin.v1.Driver.Begin:input_type -> veho.plugin.v1.BeginRequest
-	13, // 24: veho.plugin.v1.Driver.Resume:input_type -> veho.plugin.v1.ResumeRequest
-	18, // 25: veho.plugin.v1.Driver.WritePart:input_type -> veho.plugin.v1.WritePartRequest
-	7,  // 26: veho.plugin.v1.Driver.ListParts:input_type -> veho.plugin.v1.Handle
-	21, // 27: veho.plugin.v1.Driver.Commit:input_type -> veho.plugin.v1.CommitRequest
-	7,  // 28: veho.plugin.v1.Driver.Abort:input_type -> veho.plugin.v1.Handle
-	15, // 29: veho.plugin.v1.Driver.PresignRead:input_type -> veho.plugin.v1.PresignRequest
-	17, // 30: veho.plugin.v1.Driver.Pull:input_type -> veho.plugin.v1.PullRequest
-	7,  // 31: veho.plugin.v1.Driver.Flows:input_type -> veho.plugin.v1.Handle
-	3,  // 32: veho.plugin.v1.Driver.Describe:output_type -> veho.plugin.v1.Description
-	4,  // 33: veho.plugin.v1.Driver.ParseRef:output_type -> veho.plugin.v1.Ref
-	7,  // 34: veho.plugin.v1.Driver.Open:output_type -> veho.plugin.v1.Handle
-	0,  // 35: veho.plugin.v1.Driver.CheckConfig:output_type -> veho.plugin.v1.Empty
-	0,  // 36: veho.plugin.v1.Driver.Close:output_type -> veho.plugin.v1.Empty
-	8,  // 37: veho.plugin.v1.Driver.Stat:output_type -> veho.plugin.v1.ObjectInfo
-	11, // 38: veho.plugin.v1.Driver.ReadRange:output_type -> veho.plugin.v1.Chunk
-	0,  // 39: veho.plugin.v1.Driver.Delete:output_type -> veho.plugin.v1.Empty
-	14, // 40: veho.plugin.v1.Driver.Begin:output_type -> veho.plugin.v1.UploadHandle
-	14, // 41: veho.plugin.v1.Driver.Resume:output_type -> veho.plugin.v1.UploadHandle
-	19, // 42: veho.plugin.v1.Driver.WritePart:output_type -> veho.plugin.v1.PartResult
-	20, // 43: veho.plugin.v1.Driver.ListParts:output_type -> veho.plugin.v1.PartList
-	8,  // 44: veho.plugin.v1.Driver.Commit:output_type -> veho.plugin.v1.ObjectInfo
-	0,  // 45: veho.plugin.v1.Driver.Abort:output_type -> veho.plugin.v1.Empty
-	16, // 46: veho.plugin.v1.Driver.PresignRead:output_type -> veho.plugin.v1.PresignedURL
-	4,  // 47: veho.plugin.v1.Driver.Pull:output_type -> veho.plugin.v1.Ref
-	23, // 48: veho.plugin.v1.Driver.Flows:output_type -> veho.plugin.v1.FlowList
-	32, // [32:49] is the sub-list for method output_type
-	15, // [15:32] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	4,  // 15: veho.plugin.v1.ExpandRequest.ref:type_name -> veho.plugin.v1.Ref
+	0,  // 16: veho.plugin.v1.Driver.Describe:input_type -> veho.plugin.v1.Empty
+	5,  // 17: veho.plugin.v1.Driver.ParseRef:input_type -> veho.plugin.v1.ParseRefRequest
+	6,  // 18: veho.plugin.v1.Driver.Open:input_type -> veho.plugin.v1.OpenRequest
+	1,  // 19: veho.plugin.v1.Driver.CheckConfig:input_type -> veho.plugin.v1.ConfigRequest
+	7,  // 20: veho.plugin.v1.Driver.Close:input_type -> veho.plugin.v1.Handle
+	9,  // 21: veho.plugin.v1.Driver.Stat:input_type -> veho.plugin.v1.StatRequest
+	10, // 22: veho.plugin.v1.Driver.ReadRange:input_type -> veho.plugin.v1.ReadRangeRequest
+	9,  // 23: veho.plugin.v1.Driver.Delete:input_type -> veho.plugin.v1.StatRequest
+	12, // 24: veho.plugin.v1.Driver.Begin:input_type -> veho.plugin.v1.BeginRequest
+	13, // 25: veho.plugin.v1.Driver.Resume:input_type -> veho.plugin.v1.ResumeRequest
+	18, // 26: veho.plugin.v1.Driver.WritePart:input_type -> veho.plugin.v1.WritePartRequest
+	7,  // 27: veho.plugin.v1.Driver.ListParts:input_type -> veho.plugin.v1.Handle
+	21, // 28: veho.plugin.v1.Driver.Commit:input_type -> veho.plugin.v1.CommitRequest
+	7,  // 29: veho.plugin.v1.Driver.Abort:input_type -> veho.plugin.v1.Handle
+	15, // 30: veho.plugin.v1.Driver.PresignRead:input_type -> veho.plugin.v1.PresignRequest
+	17, // 31: veho.plugin.v1.Driver.Pull:input_type -> veho.plugin.v1.PullRequest
+	7,  // 32: veho.plugin.v1.Driver.Flows:input_type -> veho.plugin.v1.Handle
+	24, // 33: veho.plugin.v1.Driver.Expand:input_type -> veho.plugin.v1.ExpandRequest
+	3,  // 34: veho.plugin.v1.Driver.Describe:output_type -> veho.plugin.v1.Description
+	4,  // 35: veho.plugin.v1.Driver.ParseRef:output_type -> veho.plugin.v1.Ref
+	7,  // 36: veho.plugin.v1.Driver.Open:output_type -> veho.plugin.v1.Handle
+	0,  // 37: veho.plugin.v1.Driver.CheckConfig:output_type -> veho.plugin.v1.Empty
+	0,  // 38: veho.plugin.v1.Driver.Close:output_type -> veho.plugin.v1.Empty
+	8,  // 39: veho.plugin.v1.Driver.Stat:output_type -> veho.plugin.v1.ObjectInfo
+	11, // 40: veho.plugin.v1.Driver.ReadRange:output_type -> veho.plugin.v1.Chunk
+	0,  // 41: veho.plugin.v1.Driver.Delete:output_type -> veho.plugin.v1.Empty
+	14, // 42: veho.plugin.v1.Driver.Begin:output_type -> veho.plugin.v1.UploadHandle
+	14, // 43: veho.plugin.v1.Driver.Resume:output_type -> veho.plugin.v1.UploadHandle
+	19, // 44: veho.plugin.v1.Driver.WritePart:output_type -> veho.plugin.v1.PartResult
+	20, // 45: veho.plugin.v1.Driver.ListParts:output_type -> veho.plugin.v1.PartList
+	8,  // 46: veho.plugin.v1.Driver.Commit:output_type -> veho.plugin.v1.ObjectInfo
+	0,  // 47: veho.plugin.v1.Driver.Abort:output_type -> veho.plugin.v1.Empty
+	16, // 48: veho.plugin.v1.Driver.PresignRead:output_type -> veho.plugin.v1.PresignedURL
+	4,  // 49: veho.plugin.v1.Driver.Pull:output_type -> veho.plugin.v1.Ref
+	23, // 50: veho.plugin.v1.Driver.Flows:output_type -> veho.plugin.v1.FlowList
+	25, // 51: veho.plugin.v1.Driver.Expand:output_type -> veho.plugin.v1.ExpandItem
+	34, // [34:52] is the sub-list for method output_type
+	16, // [16:34] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_plugin_proto_init() }
@@ -1795,7 +1976,7 @@ func file_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_proto_rawDesc), len(file_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   29,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

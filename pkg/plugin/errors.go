@@ -38,6 +38,13 @@ func (c Class) String() string {
 // ErrNotFound is the error of an absent object, of class Permanent.
 var ErrNotFound = Wrap(errors.New("object not found"), Permanent)
 
+// ErrSingle is an Expander's answer for a reference that names one object,
+// not a set (veho-multi-object.md §2.1).
+var ErrSingle = Wrap(errors.New("the reference names one object"), Permanent)
+
+// ErrTooMany is an Expander's answer for a set of more objects than asked.
+var ErrTooMany = Wrap(errors.New("more objects than allowed"), Permanent)
+
 // classified is an error with its class.
 type classified struct {
 	err   error

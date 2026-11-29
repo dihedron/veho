@@ -60,12 +60,7 @@ type attempt struct {
 }
 
 // objectRef names the object key under base (veho-multi-object.md §2.1).
-func objectRef(base, key string) plugin.Ref {
-	if key == "" {
-		return plugin.Ref{Key: base}
-	}
-	return plugin.Ref{Container: base, Key: key}
-}
+func objectRef(base, key string) plugin.Ref { return plugin.Ref{Key: plugin.Join(base, key)} }
 
 func (a attempt) srcRef() plugin.Ref { return objectRef(a.SourcePath, a.Key) }
 func (a attempt) dstRef() plugin.Ref { return objectRef(a.DestPath, a.Key) }

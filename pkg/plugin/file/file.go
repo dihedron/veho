@@ -96,7 +96,7 @@ func (Driver) Schemes() []string { return []string{"file"} }
 func (Driver) Capabilities() plugin.Capabilities {
 	return plugin.Capabilities{
 		Source: true, Sink: true, RangeRead: true, ResumableUpload: true, ParallelParts: true,
-		MaxParts: maxParts, MaxPartSize: 5 << 30,
+		MaxParts: maxParts, MaxPartSize: 5 << 30, Keys: plugin.KeysPaths,
 	}
 }
 

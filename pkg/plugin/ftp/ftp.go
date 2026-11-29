@@ -63,7 +63,7 @@ func (Driver) Name() string      { return "ftp" }
 func (Driver) Schemes() []string { return []string{"ftp", "ftps"} }
 
 func (Driver) Capabilities() plugin.Capabilities {
-	return plugin.Capabilities{Source: true, RangeRead: true}
+	return plugin.Capabilities{Source: true, RangeRead: true, Keys: plugin.KeysPaths}
 }
 
 // schema is the endpoint configuration's JSON Schema (PLG-10).

@@ -85,7 +85,7 @@ func (Driver) Schemes() []string { return []string{"nexus"} }
 
 // Capabilities: an upload is one request, not resumable.
 func (Driver) Capabilities() plugin.Capabilities {
-	return plugin.Capabilities{Source: true, Sink: true, RangeRead: true}
+	return plugin.Capabilities{Source: true, Sink: true, RangeRead: true, Keys: plugin.KeysPaths}
 }
 
 //go:embed schema.json

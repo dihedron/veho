@@ -17,6 +17,8 @@ import (
 const (
 	trailerClass    = "veho-class"
 	trailerNotFound = "veho-not-found"
+	trailerSingle   = "veho-single"
+	trailerTooMany  = "veho-too-many"
 )
 
 func toRef(r plugin.Ref) *pb.Ref   { return &pb.Ref{Container: r.Container, Key: r.Key} }
@@ -39,14 +41,14 @@ func toCaps(c plugin.Capabilities) *pb.Capabilities {
 	return &pb.Capabilities{
 		Source: c.Source, Sink: c.Sink, RangeRead: c.RangeRead, ResumableUpload: c.ResumableUpload,
 		ParallelParts: c.ParallelParts, NativeChecksum: c.NativeChecksum, MaxParts: int64(c.MaxParts),
-		MinPartSize: c.MinPartSize, MaxPartSize: c.MaxPartSize, ServerSideCopy: c.ServerSideCopy,
+		MinPartSize: c.MinPartSize, MaxPartSize: c.MaxPartSize, ServerSideCopy: c.ServerSideCopy, Keys: c.Keys,
 	}
 }
 func fromCaps(c *pb.Capabilities) plugin.Capabilities {
 	return plugin.Capabilities{
 		Source: c.GetSource(), Sink: c.GetSink(), RangeRead: c.GetRangeRead(), ResumableUpload: c.GetResumableUpload(),
 		ParallelParts: c.GetParallelParts(), NativeChecksum: c.GetNativeChecksum(), MaxParts: int(c.GetMaxParts()),
-		MinPartSize: c.GetMinPartSize(), MaxPartSize: c.GetMaxPartSize(), ServerSideCopy: c.GetServerSideCopy(),
+		MinPartSize: c.GetMinPartSize(), MaxPartSize: c.GetMaxPartSize(), ServerSideCopy: c.GetServerSideCopy(), Keys: c.GetKeys(),
 	}
 }
 
@@ -79,6 +81,12 @@ func toStatus(err error, setTrailer func(metadata.MD)) error {
 		md.Set(trailerNotFound, "1")
 		code = codes.NotFound
 	}
+	if errors.Is(err, plugin.ErrSingle) {
+		md.Set(trailerSingle, "1")
+	}
+	if errors.Is(err, plugin.ErrTooMany) {
+		md.Set(trailerTooMany, "1")
+	}
 	setTrailer(md)
 	return status.Error(code, err.Error())
 }
@@ -97,6 +105,12 @@ func fromStatus(ctx context.Context, err error, md metadata.MD) error {
 	msg := errors.New(st.Message())
 	if len(md.Get(trailerNotFound)) > 0 {
 		return errors.Join(plugin.ErrNotFound, msg)
+	}
+	if len(md.Get(trailerSingle)) > 0 {
+		return errors.Join(plugin.ErrSingle, msg)
+	}
+	if len(md.Get(trailerTooMany)) > 0 {
+		return errors.Join(plugin.ErrTooMany, msg)
 	}
 	if v := md.Get(trailerClass); len(v) > 0 {
 		if n, cerr := strconv.Atoi(v[0]); cerr == nil {

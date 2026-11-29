@@ -68,7 +68,7 @@ func (Driver) Name() string      { return "sftp" }
 func (Driver) Schemes() []string { return []string{"sftp", "scp"} }
 
 func (Driver) Capabilities() plugin.Capabilities {
-	return plugin.Capabilities{Source: true, Sink: true, RangeRead: true, ResumableUpload: true, MaxParts: maxParts, MaxPartSize: 5 << 30}
+	return plugin.Capabilities{Source: true, Sink: true, RangeRead: true, ResumableUpload: true, MaxParts: maxParts, MaxPartSize: 5 << 30, Keys: plugin.KeysPaths}
 }
 
 // schema is the endpoint configuration's JSON Schema (PLG-10).

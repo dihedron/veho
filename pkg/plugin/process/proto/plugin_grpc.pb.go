@@ -44,6 +44,7 @@ const (
 	Driver_PresignRead_FullMethodName = "/veho.plugin.v1.Driver/PresignRead"
 	Driver_Pull_FullMethodName        = "/veho.plugin.v1.Driver/Pull"
 	Driver_Flows_FullMethodName       = "/veho.plugin.v1.Driver/Flows"
+	Driver_Expand_FullMethodName      = "/veho.plugin.v1.Driver/Expand"
 )
 
 // DriverClient is the client API for Driver service.
@@ -74,6 +75,10 @@ type DriverClient interface {
 	// The client's network flows (veho-network-checks.md §3): empty when
 	// the driver lists none.
 	Flows(ctx context.Context, in *Handle, opts ...grpc.CallOption) (*FlowList, error)
+	// Expand streams the objects a reference names (veho-multi-object.md
+	// §2.1); a driver without an Expander answers with the class of
+	// ErrSingle.
+	Expand(ctx context.Context, in *ExpandRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ExpandItem], error)
 }
 
 type driverClient struct {
@@ -266,6 +271,25 @@ func (c *driverClient) Flows(ctx context.Context, in *Handle, opts ...grpc.CallO
 	return out, nil
 }
 
+func (c *driverClient) Expand(ctx context.Context, in *ExpandRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ExpandItem], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Driver_ServiceDesc.Streams[2], Driver_Expand_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ExpandRequest, ExpandItem]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Driver_ExpandClient = grpc.ServerStreamingClient[ExpandItem]
+
 // DriverServer is the server API for Driver service.
 // All implementations must embed UnimplementedDriverServer
 // for forward compatibility.
@@ -294,6 +318,10 @@ type DriverServer interface {
 	// The client's network flows (veho-network-checks.md §3): empty when
 	// the driver lists none.
 	Flows(context.Context, *Handle) (*FlowList, error)
+	// Expand streams the objects a reference names (veho-multi-object.md
+	// §2.1); a driver without an Expander answers with the class of
+	// ErrSingle.
+	Expand(*ExpandRequest, grpc.ServerStreamingServer[ExpandItem]) error
 	mustEmbedUnimplementedDriverServer()
 }
 
@@ -354,6 +382,9 @@ func (UnimplementedDriverServer) Pull(context.Context, *PullRequest) (*Ref, erro
 }
 func (UnimplementedDriverServer) Flows(context.Context, *Handle) (*FlowList, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Flows not implemented")
+}
+func (UnimplementedDriverServer) Expand(*ExpandRequest, grpc.ServerStreamingServer[ExpandItem]) error {
+	return status.Errorf(codes.Unimplemented, "method Expand not implemented")
 }
 func (UnimplementedDriverServer) mustEmbedUnimplementedDriverServer() {}
 func (UnimplementedDriverServer) testEmbeddedByValue()                {}
@@ -664,6 +695,17 @@ func _Driver_Flows_Handler(srv interface{}, ctx context.Context, dec func(interf
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Driver_Expand_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ExpandRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(DriverServer).Expand(m, &grpc.GenericServerStream[ExpandRequest, ExpandItem]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Driver_ExpandServer = grpc.ServerStreamingServer[ExpandItem]
+
 // Driver_ServiceDesc is the grpc.ServiceDesc for Driver service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -742,6 +784,11 @@ var Driver_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "WritePart",
 			Handler:       _Driver_WritePart_Handler,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "Expand",
+			Handler:       _Driver_Expand_Handler,
+			ServerStreams: true,
 		},
 	},
 	Metadata: "plugin.proto",

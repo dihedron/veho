@@ -252,6 +252,31 @@ func (s *server) Flows(ctx context.Context, r *pb.Handle) (*pb.FlowList, error) 
 	return out, nil
 }
 
+// Expand streams the client's expansion of the reference, one item per
+// message; a driver without an Expander answers ErrSingle.
+func (s *server) Expand(r *pb.ExpandRequest, stream pb.Driver_ExpandServer) error {
+	ctx := stream.Context()
+	c, err := s.client(r.GetClient())
+	if err != nil {
+		return err
+	}
+	x, ok := c.(plugin.Expander)
+	if !ok {
+		return toStatus(plugin.ErrSingle, stream.SetTrailer)
+	}
+	e, err := x.Expand(ctx, fromRef(r.GetRef()), int(r.GetMax()))
+	if err != nil {
+		return toStatus(err, stream.SetTrailer)
+	}
+	for _, it := range e.Items {
+		if err := stream.Send(&pb.ExpandItem{Pinned: e.Pinned, Key: it.Key, Size: it.Size, Version: it.Version, Phase: int64(it.Phase),
+			ContentType: it.ContentType, Sha256: it.SHA256}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *server) Pull(ctx context.Context, r *pb.PullRequest) (*pb.Ref, error) {
 	up, err := s.upload(r.GetUpload())
 	if err != nil {

@@ -22,12 +22,13 @@ FR-19 (new): a job MUST be able to copy a set of objects from one source (a pref
 ```go
 // Expander is optional on a source's Client.
 type Expander interface {
-	// Expand resolves ref into the objects to copy. Errors are classified as Stat's.
-	Expand(ctx context.Context, ref Ref) (Expansion, error)
+	// Expand resolves ref into the objects to copy: ErrSingle when ref names
+	// one object, ErrTooMany beyond max. Other errors are classified as Stat's.
+	Expand(ctx context.Context, ref Ref, max int) (Expansion, error)
 }
 
 type Expansion struct {
-	Pinned string // the base of every later read: Ref{Container: Pinned, Key: item.Key}
+	Pinned string // the base of every later read: Ref{Key: Join(Pinned, item.Key)}
 	Items  []Item
 }
 
@@ -43,12 +44,12 @@ type Item struct {
 
 - **`Expand` is called only for a source path the driver recognises as a set.** For `file`, `s3`, `swift`, `sftp`, `ftp` and `nexus` (raw), that is a path ending in `/`. The driver lists everything under the prefix, recursively, every item in phase 0, with the version its `Stat` would return. For any other path, or a driver without `Expander`, the engine calls `Stat` and the job has one object with an empty key.
 - **An empty expansion fails the job** (`Permanent`, "the source has no objects").
-- **Reads and writes name an object by `Ref{Container, Key}`.**
-  - On the source: `Container` is `Pinned`, `Key` the item's key.
-  - On a destination: `Container` is the destination's `path`, `Key` the item's key.
-  - The driver joins the two with its own key rules. `plugin.Join(container, key)` is the shared helper for path-keyed drivers: `container` with one `/` added if missing, then `key`.
-  - A single-object job keeps today's form, `Ref{Key: path}`.
-- **The process protocol carries `Expand`** as a server stream of items (a large listing must not hit the message size limit), and `Container` in every `Ref`.
+- **Reads and writes name an object by `Ref{Key: plugin.Join(base, key)}`**: the base with one `/` added if missing, then the item's key. `Ref.Container` keeps its meaning (a bucket, a Swift container, a Nexus repository), so no driver changes how it reads a key.
+  - On the source, the base is `Pinned`; on a destination, the destination's `path`.
+  - The destination driver applies its own key rules to the joined key.
+  - A single-object job has an empty item key, so its `Ref` is `{Key: path}`, as before.
+- **The process protocol carries `Expand`** as a server stream of items (a large listing must not hit the message size limit); the client stops reading past `max` (ErrTooMany). A driver without an `Expander` answers `ErrSingle`.
+- **`plugin.ValidKey`** is the key check of MO-1, used by the engine on every item and by the conformance suite.
 
 ### 2.2 What a destination accepts: `Capabilities.Keys`
 

@@ -84,6 +84,7 @@ func Run(t *testing.T, tg Target) {
 		t.Run("NotFound", s.notFound)
 		t.Run("Cancellation", s.cancellation)
 		t.Run("BadCredentials", s.badCredentials)
+		t.Run("Expand", s.expand)
 		return
 	}
 	if !caps.Sink || !caps.Source {
@@ -100,6 +101,7 @@ func Run(t *testing.T, tg Target) {
 	t.Run("Delete", s.delete)
 	t.Run("Cancellation", s.cancellation)
 	t.Run("BadCredentials", s.badCredentials)
+	t.Run("Expand", s.expand)
 }
 
 // --- helpers -----------------------------------------------------------------
@@ -504,4 +506,58 @@ func (s *suite) badCredentials(t *testing.T) {
 		_, err = c.Stat(context.Background(), s.ref("bad-credentials"))
 	}
 	wantClass(t, "a call with bad credentials", err, plugin.Permanent)
+}
+
+// expand (MO-T11): a path-keyed driver expands a prefix into every object
+// under it, once, with Stat's size and version; more than max is
+// ErrTooMany, a single object's key is ErrSingle.
+func (s *suite) expand(t *testing.T) {
+	if s.Driver.Capabilities().Keys != plugin.KeysPaths || s.Key != nil {
+		t.Skip("conformance: Expand is for path-keyed drivers with plain keys")
+	}
+	c := s.open(t)
+	base := s.ref("set").Key
+	want := map[string]int64{"a": 1, "d/b": 2048, "d/e/c": 3}
+	for k, n := range want {
+		s.put(t, c, plugin.Ref{Container: s.Container, Key: plugin.Join(base, k)}, s.bytes(n))
+	}
+	x, ok := c.(plugin.Expander)
+	if !ok {
+		t.Skip("conformance: the driver has no Expander")
+	}
+	ctx := context.Background()
+	e, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, 10)
+	if errors.Is(err, plugin.ErrSingle) {
+		t.Skip("conformance: the driver does not expand yet")
+	}
+	if err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	if len(e.Items) != len(want) {
+		t.Fatalf("Expand: %d items, want %d: %+v", len(e.Items), len(want), e.Items)
+	}
+	for _, it := range e.Items {
+		if err := plugin.ValidKey(it.Key); err != nil {
+			t.Errorf("item %q: %v", it.Key, err)
+		}
+		size, found := want[it.Key]
+		if !found || it.Size != size {
+			t.Errorf("item %q of %d bytes, want %d (%v)", it.Key, it.Size, size, found)
+			continue
+		}
+		delete(want, it.Key)
+		info, err := c.Stat(ctx, plugin.Ref{Container: s.Container, Key: plugin.Join(e.Pinned, it.Key)})
+		if err != nil || info.Size != it.Size || info.Version != it.Version {
+			t.Errorf("item %q: Stat %+v, %v; the item says %d bytes, version %q", it.Key, info, err, it.Size, it.Version)
+		}
+	}
+	if _, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: base + "/"}, 2); !errors.Is(err, plugin.ErrTooMany) {
+		t.Errorf("Expand with max 2: %v, want ErrTooMany", err)
+	}
+	if _, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: plugin.Join(base, "a")}, 10); !errors.Is(err, plugin.ErrSingle) {
+		t.Errorf("Expand of an object: %v, want ErrSingle", err)
+	}
+	if e, err := x.Expand(ctx, plugin.Ref{Container: s.Container, Key: s.ref("empty").Key + "/"}, 10); err != nil || len(e.Items) != 0 {
+		t.Errorf("Expand of an empty prefix: %+v, %v, want no item", e, err)
+	}
 }

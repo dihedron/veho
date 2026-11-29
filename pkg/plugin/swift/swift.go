@@ -75,6 +75,7 @@ func (d Driver) Capabilities() plugin.Capabilities {
 	return plugin.Capabilities{
 		Source: true, Sink: true, RangeRead: true, ResumableUpload: true, ParallelParts: true,
 		NativeChecksum: []string{"md5"}, MaxParts: d.segments, MinPartSize: 1, MaxPartSize: maxPartSize,
+		Keys: plugin.KeysPaths,
 	}
 }
 

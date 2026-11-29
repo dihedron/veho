@@ -86,6 +86,7 @@ func (Driver) Capabilities() plugin.Capabilities {
 	return plugin.Capabilities{
 		Source: true, Sink: true, RangeRead: true, ResumableUpload: true, ParallelParts: true,
 		NativeChecksum: []string{"md5"}, MaxParts: maxParts, MinPartSize: minPartSize, MaxPartSize: maxPartSize,
+		Keys: plugin.KeysPaths,
 	}
 }
 
