@@ -164,6 +164,25 @@ The storage class of the copies is a property of the endpoint: the `s3` driver's
 - A transfer that meets a different class fails permanently, and the copy is left in place under its final name: deleting it is the client's choice.
 - Lifecycle rules of the bucket can move copies to another class later; veho does not watch them.
 
+## Copying a prefix
+
+A source path ending in `/` copies every object under it, each to its key under the destination's path:
+
+```bash
+veho job submit --source eu1-images:releases/2026.11/ --policy-file two-regions.json
+veho job show <id>                     # each destination: state, phase, objects done/failed/total, bytes
+veho job objects <id>                  # the objects found, with their sizes and digests
+veho job transfers <id> --destination eu2-images --state FAILED
+veho job transfers <id> --written      # only the objects veho wrote (not those already there)
+```
+
+The lists are paged: `--limit`, then `--cursor` with the `next_cursor` printed. A destination succeeds when every object succeeds there; the job's rule (`min_copies`, the spread) counts destinations, as for one object.
+
+- **Where a prefix can go:** to `file`, `s3`, `swift`, `sftp` and raw Nexus repositories. A prefix to Glance or to a Maven, npm or PyPI repository is refused at submission; an `http` source has no listing, so no prefix.
+- **A failed destination is partial:** the objects copied before the failure stay. `veho job retry` copies only the failed and cancelled ones; the others are not copied again.
+- **Objects already there:** an object whose content the destination already holds (by its sha256, or by a content-addressed name and size) is skipped unread, whatever `overwrite` says; with `overwrite: skip`, an object of the same size is skipped too. Both show in `job transfers` as `skipped`.
+- **Limits:** the tenant's `max_objects_per_job`, `max_transfers_per_job` and `max_object_size` (above); `engine.resolve_timeout` for the listing; at most `engine.job_window` transfers of one job at once.
+
 ## Rotating the key-encryption key
 
 Rotate the KEK periodically, or when a node may have been compromised. *As `veho_migrator`*, from a host with the unwrap key:

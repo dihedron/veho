@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -115,47 +116,70 @@ type JobStatus struct {
 	SourcePath     string
 	SourceSize     *int64
 	SourceVersion  string
-	Labels         map[string]string
-	Copies         int
-	Destinations   int
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DeadlineAt     time.Time
-	SatisfiedAt    *time.Time
-	CompletedAt    *time.Time
-	SettledAt      *time.Time
-	LastError      json.RawMessage
-	// PolicyName and PolicyVersion name the stored policy, if any.
-	PolicyName    *string
+	// SourcePinned and Objects are what resolve found (veho-multi-object.md §3).
+	SourcePinned  string
+	Objects       int
+	Labels        map[string]string
+	Copies        int
+	Destinations  int
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeadlineAt    time.Time
+	SatisfiedAt   *time.Time
+	CompletedAt   *time.Time
+	SettledAt     *time.Time
+	LastError     json.RawMessage
+	PolicyName    *string // the stored policy, if any
 	PolicyVersion *int
-	Transfers     []TransferStatus
+	// Dests are the destinations' progress; Status only.
+	Dests []DestinationStatus
 }
 
-// TransferStatus is one destination's progress.
-type TransferStatus struct {
-	ID         uuid.UUID
+// DestinationStatus is one destination's progress (veho-multi-object.md §5).
+type DestinationStatus struct {
 	Endpoint   string
 	Path       string
 	Position   map[string]string
 	State      string
-	BytesDone  int64
-	BytesTotal *int64
-	Attempt    int
+	Phase      int // the lowest phase not yet copied there
+	Succeeded  int
+	Failed     int
+	Total      int
+	BytesDone  int64 // an object succeeded counts whole, skipped or not
+	BytesTotal int64
 	LastError  json.RawMessage
-	FinishedAt *time.Time
+}
+
+// TransferStatus is the progress of one object to one destination.
+type TransferStatus struct {
+	ID          uuid.UUID
+	Endpoint    string
+	Path        string
+	Position    map[string]string
+	State       string
+	BytesDone   int64
+	BytesTotal  *int64
+	Attempt     int
+	LastError   json.RawMessage
+	FinishedAt  *time.Time
+	Destination int
+	ObjectNo    int
+	Object      string
+	Skipped     string
 }
 
 const jobColumns = `j.id, j.state, e.name, j.source_path, case when j.objects_total > 0 then j.bytes_total end,
 	coalesce((select o.version from veho.job_objects o where o.job_id = j.id and j.objects_total = 1), ''),
+	coalesce(j.source_pinned, ''), j.objects_total,
 	j.labels, j.copies_done, (select count(*)::int from veho.job_destinations d where d.job_id = j.id), j.created_at, j.updated_at, j.deadline_at, j.satisfied_at, j.completed_at, j.settled_at, j.last_error,
 	(select p.name from veho.policies p where p.id = j.policy_ref), (select p.version from veho.policies p where p.id = j.policy_ref)`
 
 func scanJob(row pgx.Row, s *JobStatus) error {
-	return row.Scan(&s.ID, &s.State, &s.SourceEndpoint, &s.SourcePath, &s.SourceSize, &s.SourceVersion, &s.Labels, &s.Copies, &s.Destinations,
+	return row.Scan(&s.ID, &s.State, &s.SourceEndpoint, &s.SourcePath, &s.SourceSize, &s.SourceVersion, &s.SourcePinned, &s.Objects, &s.Labels, &s.Copies, &s.Destinations,
 		&s.CreatedAt, &s.UpdatedAt, &s.DeadlineAt, &s.SatisfiedAt, &s.CompletedAt, &s.SettledAt, &s.LastError, &s.PolicyName, &s.PolicyVersion)
 }
 
-// Status returns a job and its transfers.
+// Status returns a job and its destinations.
 func (e *Engine) Status(ctx context.Context, tenant, job uuid.UUID) (JobStatus, error) {
 	var s JobStatus
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
@@ -165,18 +189,161 @@ func (e *Engine) Status(ctx context.Context, tenant, job uuid.UUID) (JobStatus, 
 		} else if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `select t.id, e.name, t.dest_path, t.position, t.state, t.bytes_done, t.bytes_total, t.attempt, t.last_error, t.finished_at
-			from veho.transfers t join veho.endpoints e on e.id = t.destination_endpoint_id where t.job_id = $1 order by e.name`, job)
+		// one pass over the transfers, grouped by destination (the index
+		// transfers_job_dest_state)
+		rows, err := tx.Query(ctx, `select e.name, d.path, d.position, d.state,
+				coalesce(min(o.phase) filter (where t.state <> 'SUCCEEDED'), 0),
+				d.objects_succeeded, d.objects_failed, d.objects_total,
+				coalesce(sum(case when t.state = 'SUCCEEDED' then o.size else t.bytes_done end), 0)::bigint, j.bytes_total,
+				(array_agg(t.last_error order by t.finished_at desc nulls last) filter (where t.last_error is not null))[1]
+			from veho.job_destinations d join veho.jobs j on j.id = d.job_id join veho.endpoints e on e.id = d.endpoint_id
+			left join veho.transfers t on t.job_id = d.job_id and t.dest_no = d.dest_no
+			left join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no
+			where d.job_id = $1 group by d.job_id, d.dest_no, e.name, j.bytes_total order by d.dest_no`, job)
 		if err != nil {
 			return err
 		}
-		s.Transfers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[TransferStatus])
+		s.Dests, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DestinationStatus])
 		return err
 	})
 	if err != nil {
 		return JobStatus{}, fmt.Errorf("engine: status: %w", err)
 	}
 	return s, nil
+}
+
+// TransferFilter selects transfers for ListTransfers (veho-multi-object.md §5).
+type TransferFilter struct {
+	// Destination is an index in the policy or an endpoint's name.
+	Destination string
+	State       string
+	// Written: true, only the objects veho wrote; false, only those skipped.
+	Written *bool
+	Limit   int // at most 1000; 0 is 100
+	Cursor  string
+}
+
+// pageLimit is limit, 100 by default, at most 1000.
+func pageLimit(limit int) int {
+	if limit <= 0 {
+		return 100
+	}
+	return min(limit, 1000)
+}
+
+// jobExists is ErrNotFound for a job the tenant does not have.
+func jobExists(ctx context.Context, tx pgx.Tx, job uuid.UUID) error {
+	var one int
+	if err := tx.QueryRow(ctx, "select 1 from veho.jobs where id = $1", job).Scan(&one); errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
+// ListTransfers returns a page of the job's transfers, by destination then
+// object, and the cursor of the next page ("" at the end).
+func (e *Engine) ListTransfers(ctx context.Context, tenant, job uuid.UUID, f TransferFilter) ([]TransferStatus, string, error) {
+	limit := pageLimit(f.Limit)
+	q := `select t.id, e.name, t.dest_path, t.position, t.state, t.bytes_done, t.bytes_total, t.attempt, t.last_error, t.finished_at,
+			t.dest_no, t.object_no, o.key, t.skipped
+		from veho.transfers t join veho.endpoints e on e.id = t.destination_endpoint_id
+		join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no where t.job_id = $1`
+	args := []any{job}
+	arg := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
+	if f.Destination != "" {
+		if n, err := strconv.Atoi(f.Destination); err == nil {
+			q += " and t.dest_no = " + arg(n)
+		} else {
+			q += " and e.name = " + arg(f.Destination)
+		}
+	}
+	if f.State != "" {
+		q += " and t.state = " + arg(f.State)
+	}
+	if f.Written != nil {
+		q += " and t.state = 'SUCCEEDED' and (t.skipped = '') = " + arg(*f.Written)
+	}
+	if f.Cursor != "" {
+		d, o, ok := strings.Cut(f.Cursor, ".")
+		dn, err1 := strconv.Atoi(d)
+		on, err2 := strconv.Atoi(o)
+		if !ok || err1 != nil || err2 != nil {
+			return nil, "", fmt.Errorf("engine: %w: cursor", ErrInvalid)
+		}
+		q += " and (t.dest_no, t.object_no) > (" + arg(dn) + ", " + arg(on) + ")"
+	}
+	q += " order by t.dest_no, t.object_no limit " + arg(limit+1)
+	var out []TransferStatus
+	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
+		if err := jobExists(ctx, tx, job); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[TransferStatus])
+		return err
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("engine: transfers: %w", err)
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = fmt.Sprintf("%d.%d", out[limit-1].Destination, out[limit-1].ObjectNo)
+	}
+	return out, next, nil
+}
+
+// ObjectStatus is one object of a job (veho-multi-object.md §5).
+type ObjectStatus struct {
+	No          int
+	Key         string
+	Phase       int
+	Size        int64
+	Version     string
+	ContentType string
+	SHA256      string
+	Digest      string
+}
+
+// ListObjects returns a page of the job's objects, in expansion order, and
+// the cursor of the next page ("" at the end).
+func (e *Engine) ListObjects(ctx context.Context, tenant, job uuid.UUID, limit int, cursor string) ([]ObjectStatus, string, error) {
+	limit = pageLimit(limit)
+	after := -1
+	if cursor != "" {
+		n, err := strconv.Atoi(cursor)
+		if err != nil {
+			return nil, "", fmt.Errorf("engine: %w: cursor", ErrInvalid)
+		}
+		after = n
+	}
+	var out []ObjectStatus
+	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
+		if err := jobExists(ctx, tx, job); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `select object_no, key, phase, size, version, content_type, sha256, coalesce(digest, '')
+			from veho.job_objects where job_id = $1 and object_no > $2 order by object_no limit $3`, job, after, limit+1)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ObjectStatus])
+		return err
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("engine: objects: %w", err)
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = strconv.Itoa(out[limit-1].No)
+	}
+	return out, next, nil
 }
 
 // Filter selects jobs for ListJobs (FR-16).

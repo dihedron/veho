@@ -45,6 +45,12 @@ A source is an endpoint of any driver that can read ranges, and a path in it. Th
 
 **Through a forward proxy.** The `s3`, `http` and `nexus` drivers can send chosen names through the operator's forward proxy, for nodes that reach the Internet, and resolve external names, only through it (`drivers[].settings.proxy`). `internal/netguard.Proxy` routes a request: `https` to a name the operator lists in `proxy.hosts` goes through `CONNECT`, not resolved by veho, with TLS verified end to end for that name; an IP address, any other name and plain `http` are dialled directly through the guard. A tenant's endpoint therefore cannot make the proxy reach the metadata service or an internal address by its number; a listed name that the proxy resolves to an internal host is the residual risk R-20. The environment's `HTTP_PROXY` and `HTTPS_PROXY` are never used.
 
+## Sets of objects
+
+A source driver can be an **`Expander`**: given a prefix (a path ending in `/`), it lists the objects under it, each with its key relative to the prefix, its size and the version `Stat` would give, and optionally a phase, a media type and a SHA-256. `file`, `s3`, `swift`, `sftp`, `ftp` and `nexus` (raw repositories) expand; over the plugin protocol the listing is a stream, cut at the job's quota. The conformance suite checks that a prefix with nested keys lists every object once, with `Stat`'s version.
+
+A driver's `Keys` says what its keys are: `paths`, any number of objects under a path, as a source and as a destination; `single`, one object per path (Glance, `http`, which cannot list); `oci`, a registry, which takes only items with a media type. A driver whose keys follow the endpoint's configuration answers `KeysOf`: Nexus is `single` for `maven2`, `npm` and `pypi`, whose keys are coordinates. A set of objects to a `single` destination is refused at submission (`invalid_request`, naming the destination); files without a media type to an `oci` destination fail the job at resolve.
+
 A job is refused at submission, with `invalid_endpoint`, when its source's driver cannot be a source that reads ranges, or a destination's cannot be a destination. Sources that cannot read ranges or give a version (an HTTP server without `Accept-Ranges` or validators) are refused: a copy of a 10 GB image that restarts from zero at every failure is not acceptable.
 
 ## Process plugins

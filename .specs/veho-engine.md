@@ -32,7 +32,7 @@ C6 is built and committed in five steps, each with its tests, like C2 and C5:
 2. parse and validate the policy (`policy.Validate` with the tenant's endpoints and the topology);
 3. check `max_active_jobs` of the tenant's quotas (non-terminal jobs; `429` in C7);
 4. insert the job, `ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`; on a conflict, return the existing job with `created = false` (FR-2);
-5. insert one transfer per destination (`PENDING`);
+5. insert one `job_destinations` row per destination; the transfers, one per object and destination, come at `resolve` (`veho-multi-object.md` §3);
 6. enqueue `ReplicateJob(jobID)` on queue `jobs` with workflow ID `job/<jobID>`, partition key the tenant, `WithEnqueueTransaction(tx)` (EXT-1);
 7. commit; audit `JOB_SUBMIT`.
 
@@ -95,14 +95,14 @@ and every write of the step is guarded by `fence = $mine` (INV-3). The adopter's
 
 ### 4.4 Part size and digest
 
-- **One part size per job**, chosen by `ReplicateJob`'s `resolve` step and stored in `source_info`: `max(engine.part_size, ceil(size / max_parts))`, within every destination driver's `MinPartSize` and `MaxPartSize`; no such size fails the job (`Permanent`). The same size for every transfer makes their digests comparable.
-- **The digest** of an object is `SHA-256("veho-digest/v1" ‖ part size ‖ size ‖ SHA-256(part 0) ‖ … ‖ SHA-256(part n-1))`, computed from the parts' digests, which the core computes while streaming (FR-8, PLG-17). It survives a resume, because the parts' digests are stored. The first transfer to verify records it in `source_info` (compare-and-set); every other must match it (FR-10's "digest recorded at first read"), else `Integrity`.
+- **One part size per object**, chosen by `ReplicateJob`'s `resolve` step and stored in `job_objects.part_size`: `max(engine.part_size, ceil(size / max_parts))`, within every destination driver's `MinPartSize` and `MaxPartSize`; no such size fails the job (`Permanent`). The same size for every transfer makes their digests comparable.
+- **The digest** of an object is `SHA-256("veho-digest/v1" ‖ part size ‖ size ‖ SHA-256(part 0) ‖ … ‖ SHA-256(part n-1))`, computed from the parts' digests, which the core computes while streaming (FR-8, PLG-17). It survives a resume, because the parts' digests are stored. The first transfer to verify records it in `job_objects.digest` (compare-and-set); every other must match it (FR-10's "digest recorded at first read"), else `Integrity`.
 - **Source change**: `resolve` records the source's version; every `ReadRange` passes it as `ifVersion`, so a changed source fails as `SourceChanged` (`Permanent`, as `veho-job-lifecycle.md` §7).
 
 ### 4.5 `ReplicateJob(jobID)`, queue `jobs`, workflow ID `job/<jobID>`
 
-1. step `resolve`: `Stat` of the source, record `source_info` (size, version, part size); `ACCEPTED → RUNNING`. Not found is `Permanent`: the job `FAILED`.
-2. enqueue one `Transfer` per transfer row (child workflows, IDs as §4.1).
+1. step `resolve`: expand the source (or `Stat` it), record its objects (size, version, part size) and their transfers (`veho-multi-object.md` §4.1); `ACCEPTED → RUNNING`. Not found is `Permanent`: the job `FAILED`.
+2. start a `Transfer` per transfer row (child workflows, IDs as §4.1), at most `engine.job_window` at once, phase by phase (`veho-multi-object.md` §4.2).
 3. wait for each child's result; the job's state is set by the transfers (§4.3), not here.
 4. step `await`: returns once no transfer of the job is open, or once the workflows of every open one have ended (housekeeping then repairs them); a database error only makes it look again, every 5 s. `GetResult` also fails when DBOS cannot read a child's status, during a failover: without this step the job finalized while its transfer still ran, and housekeeping then failed the transfer as a zombie (found by AC-5).
 5. step `finalize`: if the deadline passed with the verdict open, the job `FAILED` and its transfers `CANCELLED`; audit `JOB_SETTLED`.

@@ -168,7 +168,7 @@ func TestDeadline(t *testing.T) {
 	f.launch(t)
 	job, _ := f.submitRun(t, srcDir, 1*mib, destPolicy(2, "", "a", "b"))
 	f.wait(t, job, func(s JobStatus) bool {
-		for _, tr := range s.Transfers {
+		for _, tr := range f.transfers(t, job) {
 			if tr.Endpoint == "a" && tr.State == "RETRY_WAIT" {
 				return true
 			}
@@ -181,7 +181,7 @@ func TestDeadline(t *testing.T) {
 	if s.State != "FAILED" || f.jobEvents("SYSTEM_JOB_EXPIRED", job) != 1 {
 		t.Errorf("job: %+v", s)
 	}
-	for _, tr := range s.Transfers {
+	for _, tr := range f.transfers(t, job) {
 		if tr.Endpoint == "a" && tr.State != "CANCELLED" {
 			t.Errorf("transfer: %+v", tr)
 		}
@@ -213,7 +213,7 @@ func TestZombies(t *testing.T) {
 		t.Errorf("lost workflow: %+v", s)
 	}
 	// ended before or after resolving: the job, and any transfer, FAILED
-	if s := f.wait(t, ended, isSettled); s.State != "FAILED" || (len(s.Transfers) > 0 && s.Transfers[0].State != "FAILED") || f.jobEvents("SYSTEM_ZOMBIE_REPAIRED", ended) != 1 {
+	if s := f.wait(t, ended, isSettled); s.State != "FAILED" || (len(f.transfers(t, ended)) > 0 && f.transfers(t, ended)[0].State != "FAILED") || f.jobEvents("SYSTEM_ZOMBIE_REPAIRED", ended) != 1 {
 		t.Errorf("ended workflow: %+v", s)
 	}
 
@@ -254,7 +254,7 @@ func TestPoisonPill(t *testing.T) {
 	if s.State != "FAILED" || f.jobEvents("SYSTEM_ZOMBIE_REPAIRED", job) != 1 {
 		t.Fatalf("poison pill: %+v", s)
 	}
-	for _, tr := range s.Transfers {
+	for _, tr := range f.transfers(t, job) {
 		var e struct{ Class string }
 		_ = json.Unmarshal(tr.LastError, &e)
 		if tr.State != "FAILED" || e.Class != "Internal" {
@@ -275,7 +275,7 @@ func TestFailoverMidTransfer(t *testing.T) {
 	f.launch(t)
 	job, name := f.submitRun(t, srcDir, 40*mib, destPolicy(2, "", "a", "b"))
 	f.wait(t, job, func(s JobStatus) bool {
-		for _, tr := range s.Transfers {
+		for _, tr := range f.transfers(t, job) {
 			if tr.Endpoint == "a" && tr.BytesDone > 0 {
 				return true
 			}

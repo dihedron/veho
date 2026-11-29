@@ -366,6 +366,10 @@ func TestJobSkip(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(dst, "copy", "w")); string(got) != string(data["set/w"]) {
 		t.Error("w not written")
 	}
+	written := true
+	if trs, _, err := f.e.ListTransfers(context.Background(), f.tenant, job, TransferFilter{Written: &written}); err != nil || len(trs) != 1 || trs[0].Object != "w" {
+		t.Errorf("written: %+v, %v", trs, err)
+	}
 	f.sets.set(func(s *sets) { s.decorate = nil })
 	job = f.submitSet(t, "one", `{"destinations": [{"endpoint": "d", "path": "single/one"}], "overwrite": "skip"}`)
 	if s := f.wait(t, job, isSettled); s.State != "SUCCEEDED" {

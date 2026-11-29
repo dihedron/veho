@@ -25,6 +25,7 @@ var roles = map[string]string{
 	"/veho.v1.JobService/CreateJob":     RoleOperator,
 	"/veho.v1.JobService/GetJob":        RoleViewer,
 	"/veho.v1.JobService/ListTransfers": RoleViewer,
+	"/veho.v1.JobService/ListObjects":   RoleViewer,
 	"/veho.v1.JobService/ListJobs":      RoleViewer,
 	"/veho.v1.JobService/CancelJob":     RoleOperator,
 	"/veho.v1.JobService/RetryJob":      RoleOperator,

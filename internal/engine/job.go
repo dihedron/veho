@@ -468,14 +468,14 @@ func (e *Engine) finalize(ctx context.Context, in JobInput) result {
 // settled audits the job's outcome.
 func (e *Engine) settled(ctx context.Context, in JobInput) {
 	var state string
-	var copies int
+	var copies, objects int
 	if err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, "select state, copies_done from veho.jobs where id = $1", in.Job).Scan(&state, &copies)
+		return tx.QueryRow(ctx, "select state, copies_done, objects_total from veho.jobs where id = $1", in.Job).Scan(&state, &copies, &objects)
 	}); err != nil {
 		slog.WarnContext(ctx, "cannot read the settled job", "tenant_id", in.Tenant.String(), "job_id", in.Job.String(), "error", err)
 		return
 	}
 	e.audit.Emit(ctx, audit.Event{Action: "JOB_SETTLED", Outcome: audit.Success, TenantID: in.Tenant.String(), ResourceType: "job",
 		ResourceID: in.Job.String(), JobID: in.Job.String(), WorkflowID: JobWorkflowID(in.Job) + runSuffix(in.Run),
-		Details: map[string]any{"state": state, "copies": copies}})
+		Details: map[string]any{"state": state, "copies": copies, "objects": objects}})
 }

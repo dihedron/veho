@@ -72,15 +72,17 @@ Two interfaces to one service: **gRPC** (protobuf over HTTP/2) and **REST/JSON**
 ```json
 {
   "id": "6f1c…", "state": "RUNNING",
-  "source": { "url": "s3://…", "size": 107374182400, "version": "etag-…" },
+  "source": { "endpoint": "eu1-images", "path": "releases/", "pinned": "releases/",
+              "objects": 2, "size": 107374182400 },
   "created_at": "…", "updated_at": "…", "deadline_at": "…",
-  "transfers": [
-    { "id": "…", "region": "B", "state": "COPYING",
+  "destinations": [
+    { "endpoint": "eu2-images", "path": "copy/", "position": { "region": "B" }, "state": "RUNNING",
+      "phase": 0, "objects": { "done": 1, "failed": 0, "total": 2 },
       "bytes_done": 53687091200, "bytes_total": 107374182400,
-      "attempt": 2, "last_error": { "code": "throttled", "message": "…", "at": "…" } },
-    { "id": "…", "region": "C", "state": "SUCCEEDED",
-      "bytes_done": 107374182400, "bytes_total": 107374182400,
-      "sha256": "…", "finished_at": "…" }
+      "last_error": { "code": "transient", "message": "…" } },
+    { "endpoint": "eu3-images", "path": "copy/", "position": { "region": "C" }, "state": "SUCCEEDED",
+      "phase": 0, "objects": { "done": 2, "failed": 0, "total": 2 },
+      "bytes_done": 107374182400, "bytes_total": 107374182400 }
   ],
   "completion": { "min_copies": 2, "spread": [ { "level": "region", "min_distinct": 2 } ] },
   "copies": { "done": 1, "total": 2, "by_level": { "region": { "B": 0, "C": 1 } } },
@@ -93,8 +95,13 @@ Long polling: `?wait=<seconds>` (maximum 60) with `If-None-Match` holds the requ
 Clients SHOULD poll with `ETag`/`If-None-Match`; response includes
 `Retry-After` hinting the next poll.
 
+A destination counts its objects (a job of one object has one, with an empty key); a skipped object counts whole in `bytes_done` (`veho-multi-object.md` §5).
+
 ### Get transfers
-`GET /v1/jobs/{id}/transfers` → `200`: the `transfers` array of the job view, one entry per destination (N >= 1), with the same fields and the same staleness. Use it to follow the progress across all replicas without fetching the whole job.
+`GET /v1/jobs/{id}/transfers?destination=&state=&written=&limit=&cursor=` → `200`: `{ "transfers": [...], "next_cursor": "…" }`, one transfer per object and destination, by destination then object, at most 1000 a page (100 by default). Each is `{ id, destination, endpoint, path, object, state, skipped, bytes_done, bytes_total, attempt, last_error, finished_at }`; `destination` filters by the policy's index or the endpoint's name; `written=true` lists the objects veho wrote (`SUCCEEDED`, `skipped` empty), `written=false` those skipped.
+
+### Get objects
+`GET /v1/jobs/{id}/objects?limit=&cursor=` → `200`: `{ "objects": [{ key, phase, size, version, content_type, sha256, digest }], "next_cursor": "…" }`, in the order the source listed them.
 
 ### List jobs
 `GET /v1/jobs?state=&since=&source=&label.ticket=&limit=&cursor=`

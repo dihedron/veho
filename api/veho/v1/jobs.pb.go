@@ -312,11 +312,17 @@ func (x *GetJobRequest) GetWait() int32 {
 }
 
 type Source struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Endpoint      string                 `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	Size          int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
-	Version       string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Endpoint string                 `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Path     string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// The total size of the objects, once resolved.
+	Size int64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// The version of a single object.
+	Version string `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	// What the path resolved to (a tag pinned to a digest), once resolved.
+	Pinned string `protobuf:"bytes,5,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	// The number of objects, once resolved.
+	Objects       int32 `protobuf:"varint,6,opt,name=objects,proto3" json:"objects,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -379,6 +385,20 @@ func (x *Source) GetVersion() string {
 	return ""
 }
 
+func (x *Source) GetPinned() string {
+	if x != nil {
+		return x.Pinned
+	}
+	return ""
+}
+
+func (x *Source) GetObjects() int32 {
+	if x != nil {
+		return x.Objects
+	}
+	return 0
+}
+
 // Problem is a job's or a transfer's last error.
 type Problem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -433,17 +453,25 @@ func (x *Problem) GetMessage() string {
 }
 
 type Transfer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Endpoint      string                 `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
-	Position      map[string]string      `protobuf:"bytes,4,rep,name=position,proto3" json:"position,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
-	BytesDone     int64                  `protobuf:"varint,6,opt,name=bytes_done,json=bytesDone,proto3" json:"bytes_done,omitempty"`
-	BytesTotal    int64                  `protobuf:"varint,7,opt,name=bytes_total,json=bytesTotal,proto3" json:"bytes_total,omitempty"`
-	Attempt       int32                  `protobuf:"varint,8,opt,name=attempt,proto3" json:"attempt,omitempty"`
-	LastError     *Problem               `protobuf:"bytes,9,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Endpoint   string                 `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Path       string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	Position   map[string]string      `protobuf:"bytes,4,rep,name=position,proto3" json:"position,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	State      string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	BytesDone  int64                  `protobuf:"varint,6,opt,name=bytes_done,json=bytesDone,proto3" json:"bytes_done,omitempty"`
+	BytesTotal int64                  `protobuf:"varint,7,opt,name=bytes_total,json=bytesTotal,proto3" json:"bytes_total,omitempty"`
+	Attempt    int32                  `protobuf:"varint,8,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	LastError  *Problem               `protobuf:"bytes,9,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	// The destination's index in the policy.
+	Destination int32 `protobuf:"varint,11,opt,name=destination,proto3" json:"destination,omitempty"`
+	// The object's key under the source and the destination paths; empty for
+	// a job of one object.
+	Object string `protobuf:"bytes,12,opt,name=object,proto3" json:"object,omitempty"`
+	// Why a SUCCEEDED transfer wrote nothing: content (the destination held
+	// it) or overwrite (the policy's skip); empty when veho wrote the object.
+	Skipped       string `protobuf:"bytes,13,opt,name=skipped,proto3" json:"skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -548,6 +576,200 @@ func (x *Transfer) GetFinishedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Transfer) GetDestination() int32 {
+	if x != nil {
+		return x.Destination
+	}
+	return 0
+}
+
+func (x *Transfer) GetObject() string {
+	if x != nil {
+		return x.Object
+	}
+	return ""
+}
+
+func (x *Transfer) GetSkipped() string {
+	if x != nil {
+		return x.Skipped
+	}
+	return ""
+}
+
+// Objects counts a destination's objects.
+type Objects struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Done          int32                  `protobuf:"varint,1,opt,name=done,proto3" json:"done,omitempty"`
+	Failed        int32                  `protobuf:"varint,2,opt,name=failed,proto3" json:"failed,omitempty"`
+	Total         int32                  `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Objects) Reset() {
+	*x = Objects{}
+	mi := &file_veho_v1_jobs_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Objects) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Objects) ProtoMessage() {}
+
+func (x *Objects) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_jobs_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Objects.ProtoReflect.Descriptor instead.
+func (*Objects) Descriptor() ([]byte, []int) {
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Objects) GetDone() int32 {
+	if x != nil {
+		return x.Done
+	}
+	return 0
+}
+
+func (x *Objects) GetFailed() int32 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *Objects) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+// Destination is one destination of a job's policy and its progress.
+type Destination struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Endpoint string                 `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Path     string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Position map[string]string      `protobuf:"bytes,3,rep,name=position,proto3" json:"position,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// PENDING (not resolved), RUNNING, SUCCEEDED, FAILED or CANCELLED.
+	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// The lowest phase with an object not yet copied there.
+	Phase      int32    `protobuf:"varint,5,opt,name=phase,proto3" json:"phase,omitempty"`
+	Objects    *Objects `protobuf:"bytes,6,opt,name=objects,proto3" json:"objects,omitempty"`
+	BytesDone  int64    `protobuf:"varint,7,opt,name=bytes_done,json=bytesDone,proto3" json:"bytes_done,omitempty"`
+	BytesTotal int64    `protobuf:"varint,8,opt,name=bytes_total,json=bytesTotal,proto3" json:"bytes_total,omitempty"`
+	// The last error of its transfers.
+	LastError     *Problem `protobuf:"bytes,9,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Destination) Reset() {
+	*x = Destination{}
+	mi := &file_veho_v1_jobs_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Destination) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Destination) ProtoMessage() {}
+
+func (x *Destination) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_jobs_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Destination.ProtoReflect.Descriptor instead.
+func (*Destination) Descriptor() ([]byte, []int) {
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Destination) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *Destination) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *Destination) GetPosition() map[string]string {
+	if x != nil {
+		return x.Position
+	}
+	return nil
+}
+
+func (x *Destination) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *Destination) GetPhase() int32 {
+	if x != nil {
+		return x.Phase
+	}
+	return 0
+}
+
+func (x *Destination) GetObjects() *Objects {
+	if x != nil {
+		return x.Objects
+	}
+	return nil
+}
+
+func (x *Destination) GetBytesDone() int64 {
+	if x != nil {
+		return x.BytesDone
+	}
+	return 0
+}
+
+func (x *Destination) GetBytesTotal() int64 {
+	if x != nil {
+		return x.BytesTotal
+	}
+	return 0
+}
+
+func (x *Destination) GetLastError() *Problem {
+	if x != nil {
+		return x.LastError
+	}
+	return nil
+}
+
 type Copies struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Done          int32                  `protobuf:"varint,1,opt,name=done,proto3" json:"done,omitempty"`
@@ -558,7 +780,7 @@ type Copies struct {
 
 func (x *Copies) Reset() {
 	*x = Copies{}
-	mi := &file_veho_v1_jobs_proto_msgTypes[8]
+	mi := &file_veho_v1_jobs_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -570,7 +792,7 @@ func (x *Copies) String() string {
 func (*Copies) ProtoMessage() {}
 
 func (x *Copies) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_jobs_proto_msgTypes[8]
+	mi := &file_veho_v1_jobs_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -583,7 +805,7 @@ func (x *Copies) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Copies.ProtoReflect.Descriptor instead.
 func (*Copies) Descriptor() ([]byte, []int) {
-	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{8}
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Copies) GetDone() int32 {
@@ -617,14 +839,14 @@ type Job struct {
 	Copies        *Copies                `protobuf:"bytes,11,opt,name=copies,proto3" json:"copies,omitempty"`
 	Progress      float64                `protobuf:"fixed64,12,opt,name=progress,proto3" json:"progress,omitempty"`
 	LastError     *Problem               `protobuf:"bytes,13,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
-	Transfers     []*Transfer            `protobuf:"bytes,14,rep,name=transfers,proto3" json:"transfers,omitempty"`
+	Destinations  []*Destination         `protobuf:"bytes,16,rep,name=destinations,proto3" json:"destinations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Job) Reset() {
 	*x = Job{}
-	mi := &file_veho_v1_jobs_proto_msgTypes[9]
+	mi := &file_veho_v1_jobs_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -636,7 +858,7 @@ func (x *Job) String() string {
 func (*Job) ProtoMessage() {}
 
 func (x *Job) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_jobs_proto_msgTypes[9]
+	mi := &file_veho_v1_jobs_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -649,7 +871,7 @@ func (x *Job) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Job.ProtoReflect.Descriptor instead.
 func (*Job) Descriptor() ([]byte, []int) {
-	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{9}
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Job) GetId() string {
@@ -750,23 +972,113 @@ func (x *Job) GetLastError() *Problem {
 	return nil
 }
 
-func (x *Job) GetTransfers() []*Transfer {
+func (x *Job) GetDestinations() []*Destination {
 	if x != nil {
-		return x.Transfers
+		return x.Destinations
 	}
 	return nil
+}
+
+type ListTransfersRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// A destination's index in the policy, or its endpoint's name.
+	Destination string `protobuf:"bytes,2,opt,name=destination,proto3" json:"destination,omitempty"`
+	// A transfer state, or empty for all.
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// true: only the objects veho wrote (SUCCEEDED, not skipped); false:
+	// only those skipped.
+	Written *bool `protobuf:"varint,4,opt,name=written,proto3,oneof" json:"written,omitempty"`
+	// At most 1000; unset is 100.
+	Limit         int32  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	Cursor        string `protobuf:"bytes,6,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListTransfersRequest) Reset() {
+	*x = ListTransfersRequest{}
+	mi := &file_veho_v1_jobs_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTransfersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTransfersRequest) ProtoMessage() {}
+
+func (x *ListTransfersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_jobs_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTransfersRequest.ProtoReflect.Descriptor instead.
+func (*ListTransfersRequest) Descriptor() ([]byte, []int) {
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListTransfersRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ListTransfersRequest) GetDestination() string {
+	if x != nil {
+		return x.Destination
+	}
+	return ""
+}
+
+func (x *ListTransfersRequest) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ListTransfersRequest) GetWritten() bool {
+	if x != nil && x.Written != nil {
+		return *x.Written
+	}
+	return false
+}
+
+func (x *ListTransfersRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListTransfersRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
 }
 
 type ListTransfersResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Transfers     []*Transfer            `protobuf:"bytes,1,rep,name=transfers,proto3" json:"transfers,omitempty"`
+	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTransfersResponse) Reset() {
 	*x = ListTransfersResponse{}
-	mi := &file_veho_v1_jobs_proto_msgTypes[10]
+	mi := &file_veho_v1_jobs_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -778,7 +1090,7 @@ func (x *ListTransfersResponse) String() string {
 func (*ListTransfersResponse) ProtoMessage() {}
 
 func (x *ListTransfersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_jobs_proto_msgTypes[10]
+	mi := &file_veho_v1_jobs_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -791,7 +1103,7 @@ func (x *ListTransfersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTransfersResponse.ProtoReflect.Descriptor instead.
 func (*ListTransfersResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{10}
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListTransfersResponse) GetTransfers() []*Transfer {
@@ -799,6 +1111,221 @@ func (x *ListTransfersResponse) GetTransfers() []*Transfer {
 		return x.Transfers
 	}
 	return nil
+}
+
+func (x *ListTransfersResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+type ListObjectsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// At most 1000; unset is 100.
+	Limit         int32  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Cursor        string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListObjectsRequest) Reset() {
+	*x = ListObjectsRequest{}
+	mi := &file_veho_v1_jobs_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListObjectsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListObjectsRequest) ProtoMessage() {}
+
+func (x *ListObjectsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_jobs_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListObjectsRequest.ProtoReflect.Descriptor instead.
+func (*ListObjectsRequest) Descriptor() ([]byte, []int) {
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListObjectsRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ListObjectsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListObjectsRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+// Object is one object of a job.
+type Object struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Key         string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Phase       int32                  `protobuf:"varint,2,opt,name=phase,proto3" json:"phase,omitempty"`
+	Size        int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	Version     string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	ContentType string                 `protobuf:"bytes,5,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	// The content's SHA-256, when the source knows it.
+	Sha256 string `protobuf:"bytes,6,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// veho's digest of its parts, once copied and verified.
+	Digest        string `protobuf:"bytes,7,opt,name=digest,proto3" json:"digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Object) Reset() {
+	*x = Object{}
+	mi := &file_veho_v1_jobs_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Object) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Object) ProtoMessage() {}
+
+func (x *Object) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_jobs_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Object.ProtoReflect.Descriptor instead.
+func (*Object) Descriptor() ([]byte, []int) {
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *Object) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *Object) GetPhase() int32 {
+	if x != nil {
+		return x.Phase
+	}
+	return 0
+}
+
+func (x *Object) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *Object) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *Object) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *Object) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *Object) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+type ListObjectsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Objects       []*Object              `protobuf:"bytes,1,rep,name=objects,proto3" json:"objects,omitempty"`
+	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListObjectsResponse) Reset() {
+	*x = ListObjectsResponse{}
+	mi := &file_veho_v1_jobs_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListObjectsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListObjectsResponse) ProtoMessage() {}
+
+func (x *ListObjectsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_jobs_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListObjectsResponse.ProtoReflect.Descriptor instead.
+func (*ListObjectsResponse) Descriptor() ([]byte, []int) {
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListObjectsResponse) GetObjects() []*Object {
+	if x != nil {
+		return x.Objects
+	}
+	return nil
+}
+
+func (x *ListObjectsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
 }
 
 type ListJobsRequest struct {
@@ -818,7 +1345,7 @@ type ListJobsRequest struct {
 
 func (x *ListJobsRequest) Reset() {
 	*x = ListJobsRequest{}
-	mi := &file_veho_v1_jobs_proto_msgTypes[11]
+	mi := &file_veho_v1_jobs_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -830,7 +1357,7 @@ func (x *ListJobsRequest) String() string {
 func (*ListJobsRequest) ProtoMessage() {}
 
 func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_jobs_proto_msgTypes[11]
+	mi := &file_veho_v1_jobs_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -843,7 +1370,7 @@ func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListJobsRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{11}
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListJobsRequest) GetState() string {
@@ -898,7 +1425,7 @@ type ListJobsResponse struct {
 
 func (x *ListJobsResponse) Reset() {
 	*x = ListJobsResponse{}
-	mi := &file_veho_v1_jobs_proto_msgTypes[12]
+	mi := &file_veho_v1_jobs_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -910,7 +1437,7 @@ func (x *ListJobsResponse) String() string {
 func (*ListJobsResponse) ProtoMessage() {}
 
 func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_jobs_proto_msgTypes[12]
+	mi := &file_veho_v1_jobs_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -923,7 +1450,7 @@ func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListJobsResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{12}
+	return file_veho_v1_jobs_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListJobsResponse) GetJobs() []*Job {
@@ -965,15 +1492,17 @@ const file_veho_v1_jobs_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"3\n" +
 	"\rGetJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04wait\x18\x02 \x01(\x05R\x04wait\"f\n" +
+	"\x04wait\x18\x02 \x01(\x05R\x04wait\"\x98\x01\n" +
 	"\x06Source\x12\x1a\n" +
 	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
 	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x18\n" +
-	"\aversion\x18\x04 \x01(\tR\aversion\"7\n" +
+	"\aversion\x18\x04 \x01(\tR\aversion\x12\x16\n" +
+	"\x06pinned\x18\x05 \x01(\tR\x06pinned\x12\x18\n" +
+	"\aobjects\x18\x06 \x01(\x05R\aobjects\"7\n" +
 	"\aProblem\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xa2\x03\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xf6\x03\n" +
 	"\bTransfer\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x12\n" +
@@ -989,13 +1518,36 @@ const file_veho_v1_jobs_proto_rawDesc = "" +
 	"last_error\x18\t \x01(\v2\x10.veho.v1.ProblemR\tlastError\x12;\n" +
 	"\vfinished_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\x1a;\n" +
+	"finishedAt\x12 \n" +
+	"\vdestination\x18\v \x01(\x05R\vdestination\x12\x16\n" +
+	"\x06object\x18\f \x01(\tR\x06object\x12\x18\n" +
+	"\askipped\x18\r \x01(\tR\askipped\x1a;\n" +
+	"\rPositionEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"K\n" +
+	"\aObjects\x12\x12\n" +
+	"\x04done\x18\x01 \x01(\x05R\x04done\x12\x16\n" +
+	"\x06failed\x18\x02 \x01(\x05R\x06failed\x12\x14\n" +
+	"\x05total\x18\x03 \x01(\x05R\x05total\"\x83\x03\n" +
+	"\vDestination\x12\x1a\n" +
+	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12>\n" +
+	"\bposition\x18\x03 \x03(\v2\".veho.v1.Destination.PositionEntryR\bposition\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x14\n" +
+	"\x05phase\x18\x05 \x01(\x05R\x05phase\x12*\n" +
+	"\aobjects\x18\x06 \x01(\v2\x10.veho.v1.ObjectsR\aobjects\x12\x1d\n" +
+	"\n" +
+	"bytes_done\x18\a \x01(\x03R\tbytesDone\x12\x1f\n" +
+	"\vbytes_total\x18\b \x01(\x03R\n" +
+	"bytesTotal\x12/\n" +
+	"\n" +
+	"last_error\x18\t \x01(\v2\x10.veho.v1.ProblemR\tlastError\x1a;\n" +
 	"\rPositionEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"2\n" +
 	"\x06Copies\x12\x12\n" +
 	"\x04done\x18\x01 \x01(\x05R\x04done\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x05R\x05total\"\x87\x06\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\"\x96\x06\n" +
 	"\x03Job\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12'\n" +
@@ -1017,13 +1569,40 @@ const file_veho_v1_jobs_proto_rawDesc = "" +
 	"\x06copies\x18\v \x01(\v2\x0f.veho.v1.CopiesR\x06copies\x12\x1a\n" +
 	"\bprogress\x18\f \x01(\x01R\bprogress\x12/\n" +
 	"\n" +
-	"last_error\x18\r \x01(\v2\x10.veho.v1.ProblemR\tlastError\x12/\n" +
-	"\ttransfers\x18\x0e \x03(\v2\x11.veho.v1.TransferR\ttransfers\x1a9\n" +
+	"last_error\x18\r \x01(\v2\x10.veho.v1.ProblemR\tlastError\x128\n" +
+	"\fdestinations\x18\x10 \x03(\v2\x14.veho.v1.DestinationR\fdestinations\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"H\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x0e\x10\x0f\"\xb7\x01\n" +
+	"\x14ListTransfersRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12 \n" +
+	"\vdestination\x18\x02 \x01(\tR\vdestination\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x1d\n" +
+	"\awritten\x18\x04 \x01(\bH\x00R\awritten\x88\x01\x01\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06cursor\x18\x06 \x01(\tR\x06cursorB\n" +
+	"\n" +
+	"\b_written\"i\n" +
 	"\x15ListTransfersResponse\x12/\n" +
-	"\ttransfers\x18\x01 \x03(\v2\x11.veho.v1.TransferR\ttransfers\"\xa5\x02\n" +
+	"\ttransfers\x18\x01 \x03(\v2\x11.veho.v1.TransferR\ttransfers\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\"R\n" +
+	"\x12ListObjectsRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\"\xb1\x01\n" +
+	"\x06Object\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05phase\x18\x02 \x01(\x05R\x05phase\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x18\n" +
+	"\aversion\x18\x04 \x01(\tR\aversion\x12!\n" +
+	"\fcontent_type\x18\x05 \x01(\tR\vcontentType\x12\x16\n" +
+	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12\x16\n" +
+	"\x06digest\x18\a \x01(\tR\x06digest\"a\n" +
+	"\x13ListObjectsResponse\x12)\n" +
+	"\aobjects\x18\x01 \x03(\v2\x0f.veho.v1.ObjectR\aobjects\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\"\xa5\x02\n" +
 	"\x0fListJobsRequest\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12'\n" +
@@ -1038,12 +1617,13 @@ const file_veho_v1_jobs_proto_rawDesc = "" +
 	"\x10ListJobsResponse\x12 \n" +
 	"\x04jobs\x18\x01 \x03(\v2\f.veho.v1.JobR\x04jobs\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor2\xb6\x04\n" +
+	"nextCursor2\xad\x05\n" +
 	"\n" +
 	"JobService\x12I\n" +
 	"\tCreateJob\x12\x19.veho.v1.CreateJobRequest\x1a\f.veho.v1.Job\"\x13\x82\xd3\xe4\x93\x02\r:\x01*\"\b/v1/jobs\x12E\n" +
-	"\x06GetJob\x12\x16.veho.v1.GetJobRequest\x1a\f.veho.v1.Job\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/v1/jobs/{id}\x12a\n" +
-	"\rListTransfers\x12\x0f.veho.v1.JobRef\x1a\x1e.veho.v1.ListTransfersResponse\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/v1/jobs/{id}/transfers\x12Q\n" +
+	"\x06GetJob\x12\x16.veho.v1.GetJobRequest\x1a\f.veho.v1.Job\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/v1/jobs/{id}\x12o\n" +
+	"\rListTransfers\x12\x1d.veho.v1.ListTransfersRequest\x1a\x1e.veho.v1.ListTransfersResponse\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/v1/jobs/{id}/transfers\x12g\n" +
+	"\vListObjects\x12\x1b.veho.v1.ListObjectsRequest\x1a\x1c.veho.v1.ListObjectsResponse\"\x1d\x82\xd3\xe4\x93\x02\x17\x12\x15/v1/jobs/{id}/objects\x12Q\n" +
 	"\bListJobs\x12\x18.veho.v1.ListJobsRequest\x1a\x19.veho.v1.ListJobsResponse\"\x10\x82\xd3\xe4\x93\x02\n" +
 	"\x12\b/v1/jobs\x12K\n" +
 	"\tCancelJob\x12\x0f.veho.v1.JobRef\x1a\f.veho.v1.Job\"\x1f\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/v1/jobs/{id}:cancel\x12I\n" +
@@ -1062,7 +1642,7 @@ func file_veho_v1_jobs_proto_rawDescGZIP() []byte {
 	return file_veho_v1_jobs_proto_rawDescData
 }
 
-var file_veho_v1_jobs_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_veho_v1_jobs_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_veho_v1_jobs_proto_goTypes = []any{
 	(*ObjectRef)(nil),             // 0: veho.v1.ObjectRef
 	(*CreateJobRequest)(nil),      // 1: veho.v1.CreateJobRequest
@@ -1072,61 +1652,74 @@ var file_veho_v1_jobs_proto_goTypes = []any{
 	(*Source)(nil),                // 5: veho.v1.Source
 	(*Problem)(nil),               // 6: veho.v1.Problem
 	(*Transfer)(nil),              // 7: veho.v1.Transfer
-	(*Copies)(nil),                // 8: veho.v1.Copies
-	(*Job)(nil),                   // 9: veho.v1.Job
-	(*ListTransfersResponse)(nil), // 10: veho.v1.ListTransfersResponse
-	(*ListJobsRequest)(nil),       // 11: veho.v1.ListJobsRequest
-	(*ListJobsResponse)(nil),      // 12: veho.v1.ListJobsResponse
-	nil,                           // 13: veho.v1.CreateJobRequest.LabelsEntry
-	nil,                           // 14: veho.v1.Transfer.PositionEntry
-	nil,                           // 15: veho.v1.Job.LabelsEntry
-	nil,                           // 16: veho.v1.ListJobsRequest.LabelEntry
-	(*structpb.Struct)(nil),       // 17: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
+	(*Objects)(nil),               // 8: veho.v1.Objects
+	(*Destination)(nil),           // 9: veho.v1.Destination
+	(*Copies)(nil),                // 10: veho.v1.Copies
+	(*Job)(nil),                   // 11: veho.v1.Job
+	(*ListTransfersRequest)(nil),  // 12: veho.v1.ListTransfersRequest
+	(*ListTransfersResponse)(nil), // 13: veho.v1.ListTransfersResponse
+	(*ListObjectsRequest)(nil),    // 14: veho.v1.ListObjectsRequest
+	(*Object)(nil),                // 15: veho.v1.Object
+	(*ListObjectsResponse)(nil),   // 16: veho.v1.ListObjectsResponse
+	(*ListJobsRequest)(nil),       // 17: veho.v1.ListJobsRequest
+	(*ListJobsResponse)(nil),      // 18: veho.v1.ListJobsResponse
+	nil,                           // 19: veho.v1.CreateJobRequest.LabelsEntry
+	nil,                           // 20: veho.v1.Transfer.PositionEntry
+	nil,                           // 21: veho.v1.Destination.PositionEntry
+	nil,                           // 22: veho.v1.Job.LabelsEntry
+	nil,                           // 23: veho.v1.ListJobsRequest.LabelEntry
+	(*structpb.Struct)(nil),       // 24: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil), // 25: google.protobuf.Timestamp
 }
 var file_veho_v1_jobs_proto_depIdxs = []int32{
 	0,  // 0: veho.v1.CreateJobRequest.source:type_name -> veho.v1.ObjectRef
-	17, // 1: veho.v1.CreateJobRequest.policy:type_name -> google.protobuf.Struct
-	13, // 2: veho.v1.CreateJobRequest.labels:type_name -> veho.v1.CreateJobRequest.LabelsEntry
+	24, // 1: veho.v1.CreateJobRequest.policy:type_name -> google.protobuf.Struct
+	19, // 2: veho.v1.CreateJobRequest.labels:type_name -> veho.v1.CreateJobRequest.LabelsEntry
 	2,  // 3: veho.v1.CreateJobRequest.policy_ref:type_name -> veho.v1.PolicyRef
-	14, // 4: veho.v1.Transfer.position:type_name -> veho.v1.Transfer.PositionEntry
+	20, // 4: veho.v1.Transfer.position:type_name -> veho.v1.Transfer.PositionEntry
 	6,  // 5: veho.v1.Transfer.last_error:type_name -> veho.v1.Problem
-	18, // 6: veho.v1.Transfer.finished_at:type_name -> google.protobuf.Timestamp
-	5,  // 7: veho.v1.Job.source:type_name -> veho.v1.Source
-	2,  // 8: veho.v1.Job.policy_ref:type_name -> veho.v1.PolicyRef
-	15, // 9: veho.v1.Job.labels:type_name -> veho.v1.Job.LabelsEntry
-	18, // 10: veho.v1.Job.created_at:type_name -> google.protobuf.Timestamp
-	18, // 11: veho.v1.Job.updated_at:type_name -> google.protobuf.Timestamp
-	18, // 12: veho.v1.Job.deadline_at:type_name -> google.protobuf.Timestamp
-	18, // 13: veho.v1.Job.satisfied_at:type_name -> google.protobuf.Timestamp
-	18, // 14: veho.v1.Job.completed_at:type_name -> google.protobuf.Timestamp
-	18, // 15: veho.v1.Job.settled_at:type_name -> google.protobuf.Timestamp
-	8,  // 16: veho.v1.Job.copies:type_name -> veho.v1.Copies
-	6,  // 17: veho.v1.Job.last_error:type_name -> veho.v1.Problem
-	7,  // 18: veho.v1.Job.transfers:type_name -> veho.v1.Transfer
-	7,  // 19: veho.v1.ListTransfersResponse.transfers:type_name -> veho.v1.Transfer
-	18, // 20: veho.v1.ListJobsRequest.since:type_name -> google.protobuf.Timestamp
-	16, // 21: veho.v1.ListJobsRequest.label:type_name -> veho.v1.ListJobsRequest.LabelEntry
-	9,  // 22: veho.v1.ListJobsResponse.jobs:type_name -> veho.v1.Job
-	1,  // 23: veho.v1.JobService.CreateJob:input_type -> veho.v1.CreateJobRequest
-	4,  // 24: veho.v1.JobService.GetJob:input_type -> veho.v1.GetJobRequest
-	3,  // 25: veho.v1.JobService.ListTransfers:input_type -> veho.v1.JobRef
-	11, // 26: veho.v1.JobService.ListJobs:input_type -> veho.v1.ListJobsRequest
-	3,  // 27: veho.v1.JobService.CancelJob:input_type -> veho.v1.JobRef
-	3,  // 28: veho.v1.JobService.RetryJob:input_type -> veho.v1.JobRef
-	3,  // 29: veho.v1.JobService.WatchJob:input_type -> veho.v1.JobRef
-	9,  // 30: veho.v1.JobService.CreateJob:output_type -> veho.v1.Job
-	9,  // 31: veho.v1.JobService.GetJob:output_type -> veho.v1.Job
-	10, // 32: veho.v1.JobService.ListTransfers:output_type -> veho.v1.ListTransfersResponse
-	12, // 33: veho.v1.JobService.ListJobs:output_type -> veho.v1.ListJobsResponse
-	9,  // 34: veho.v1.JobService.CancelJob:output_type -> veho.v1.Job
-	9,  // 35: veho.v1.JobService.RetryJob:output_type -> veho.v1.Job
-	9,  // 36: veho.v1.JobService.WatchJob:output_type -> veho.v1.Job
-	30, // [30:37] is the sub-list for method output_type
-	23, // [23:30] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	25, // 6: veho.v1.Transfer.finished_at:type_name -> google.protobuf.Timestamp
+	21, // 7: veho.v1.Destination.position:type_name -> veho.v1.Destination.PositionEntry
+	8,  // 8: veho.v1.Destination.objects:type_name -> veho.v1.Objects
+	6,  // 9: veho.v1.Destination.last_error:type_name -> veho.v1.Problem
+	5,  // 10: veho.v1.Job.source:type_name -> veho.v1.Source
+	2,  // 11: veho.v1.Job.policy_ref:type_name -> veho.v1.PolicyRef
+	22, // 12: veho.v1.Job.labels:type_name -> veho.v1.Job.LabelsEntry
+	25, // 13: veho.v1.Job.created_at:type_name -> google.protobuf.Timestamp
+	25, // 14: veho.v1.Job.updated_at:type_name -> google.protobuf.Timestamp
+	25, // 15: veho.v1.Job.deadline_at:type_name -> google.protobuf.Timestamp
+	25, // 16: veho.v1.Job.satisfied_at:type_name -> google.protobuf.Timestamp
+	25, // 17: veho.v1.Job.completed_at:type_name -> google.protobuf.Timestamp
+	25, // 18: veho.v1.Job.settled_at:type_name -> google.protobuf.Timestamp
+	10, // 19: veho.v1.Job.copies:type_name -> veho.v1.Copies
+	6,  // 20: veho.v1.Job.last_error:type_name -> veho.v1.Problem
+	9,  // 21: veho.v1.Job.destinations:type_name -> veho.v1.Destination
+	7,  // 22: veho.v1.ListTransfersResponse.transfers:type_name -> veho.v1.Transfer
+	15, // 23: veho.v1.ListObjectsResponse.objects:type_name -> veho.v1.Object
+	25, // 24: veho.v1.ListJobsRequest.since:type_name -> google.protobuf.Timestamp
+	23, // 25: veho.v1.ListJobsRequest.label:type_name -> veho.v1.ListJobsRequest.LabelEntry
+	11, // 26: veho.v1.ListJobsResponse.jobs:type_name -> veho.v1.Job
+	1,  // 27: veho.v1.JobService.CreateJob:input_type -> veho.v1.CreateJobRequest
+	4,  // 28: veho.v1.JobService.GetJob:input_type -> veho.v1.GetJobRequest
+	12, // 29: veho.v1.JobService.ListTransfers:input_type -> veho.v1.ListTransfersRequest
+	14, // 30: veho.v1.JobService.ListObjects:input_type -> veho.v1.ListObjectsRequest
+	17, // 31: veho.v1.JobService.ListJobs:input_type -> veho.v1.ListJobsRequest
+	3,  // 32: veho.v1.JobService.CancelJob:input_type -> veho.v1.JobRef
+	3,  // 33: veho.v1.JobService.RetryJob:input_type -> veho.v1.JobRef
+	3,  // 34: veho.v1.JobService.WatchJob:input_type -> veho.v1.JobRef
+	11, // 35: veho.v1.JobService.CreateJob:output_type -> veho.v1.Job
+	11, // 36: veho.v1.JobService.GetJob:output_type -> veho.v1.Job
+	13, // 37: veho.v1.JobService.ListTransfers:output_type -> veho.v1.ListTransfersResponse
+	16, // 38: veho.v1.JobService.ListObjects:output_type -> veho.v1.ListObjectsResponse
+	18, // 39: veho.v1.JobService.ListJobs:output_type -> veho.v1.ListJobsResponse
+	11, // 40: veho.v1.JobService.CancelJob:output_type -> veho.v1.Job
+	11, // 41: veho.v1.JobService.RetryJob:output_type -> veho.v1.Job
+	11, // 42: veho.v1.JobService.WatchJob:output_type -> veho.v1.Job
+	35, // [35:43] is the sub-list for method output_type
+	27, // [27:35] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_veho_v1_jobs_proto_init() }
@@ -1134,13 +1727,14 @@ func file_veho_v1_jobs_proto_init() {
 	if File_veho_v1_jobs_proto != nil {
 		return
 	}
+	file_veho_v1_jobs_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veho_v1_jobs_proto_rawDesc), len(file_veho_v1_jobs_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -53,6 +53,16 @@ func (f fixture) wait(t *testing.T, job uuid.UUID, settled func(JobStatus) bool)
 	}
 }
 
+// transfers is the first 1000 transfers of the job.
+func (f fixture) transfers(t *testing.T, job uuid.UUID) []TransferStatus {
+	t.Helper()
+	trs, _, err := f.e.ListTransfers(context.Background(), f.tenant, job, TransferFilter{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trs
+}
+
 func isSettled(s JobStatus) bool { return s.SettledAt != nil }
 
 // ENG-2 end to end: ReplicateJob resolves, starts the transfers and waits.
@@ -64,10 +74,10 @@ func TestJob(t *testing.T) {
 	f.launch(t)
 	job, name := f.submitRun(t, srcDir, 11*mib, destPolicy(2, "", "a", "b"))
 	s := f.wait(t, job, isSettled)
-	if s.State != "SUCCEEDED" || s.Copies != 2 || s.CompletedAt == nil || len(s.Transfers) != 2 {
+	if s.State != "SUCCEEDED" || s.Copies != 2 || s.CompletedAt == nil || len(f.transfers(t, job)) != 2 {
 		t.Fatalf("job: %+v", s)
 	}
-	for _, tr := range s.Transfers {
+	for _, tr := range f.transfers(t, job) {
 		if tr.State != "SUCCEEDED" || tr.BytesDone != 11*mib || tr.Attempt != 1 {
 			t.Errorf("transfer: %+v", tr)
 		}
@@ -103,7 +113,7 @@ func TestJobNoSource(t *testing.T) {
 	_ = os.Remove(filepath.Join(srcDir, name))
 	s := f.wait(t, job, isSettled)
 	// unresolved: no transfer was made
-	if s.State != "FAILED" || len(s.Transfers) != 0 || !strings.Contains(string(s.LastError), "Permanent") {
+	if s.State != "FAILED" || len(f.transfers(t, job)) != 0 || !strings.Contains(string(s.LastError), "Permanent") {
 		t.Errorf("job: %+v, %s", s, s.LastError)
 	}
 }
@@ -130,7 +140,7 @@ func TestCancelRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := f.wait(t, job, func(s JobStatus) bool { return s.State == "CANCELLED" })
-	for _, tr := range s.Transfers {
+	for _, tr := range f.transfers(t, job) {
 		if tr.Endpoint == "fl" && tr.State != "CANCELLED" {
 			t.Errorf("the slow transfer: %+v", tr)
 		}
@@ -189,7 +199,7 @@ func TestJobPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := f.wait(t, id, isSettled)
-	if s.State != "SUCCEEDED" || s.Copies != 2 || len(s.Transfers) != 2*len(files) {
+	if s.State != "SUCCEEDED" || s.Copies != 2 || len(f.transfers(t, id)) != 2*len(files) {
 		t.Fatalf("job: %+v", s)
 	}
 	for d, dir := range dirs {

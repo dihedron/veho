@@ -39,7 +39,8 @@ endpoints(id uuid PK, tenant_id uuid REFERENCES tenants, name text, location_id 
 policies(id uuid PK, tenant_id uuid, name text, version int, spec jsonb, created_at,
          UNIQUE (tenant_id, id), UNIQUE (tenant_id, name, version))
 jobs(id uuid PK, tenant_id uuid, idempotency_key text NULL, source_endpoint_id uuid, source_path text,
-     source_info jsonb, policy jsonb, policy_ref uuid NULL, state text, copies_done int,
+     source_pinned text, objects_total int, bytes_total bigint,   -- veho-multi-object.md §3
+     policy jsonb, policy_ref uuid NULL, state text, copies_done int,
      satisfied_at, completed_at, settled_at, deadline_at, cancel_requested bool,
      created_at, updated_at, finished_at, last_error jsonb NULL,
      UNIQUE (tenant_id, id), UNIQUE (tenant_id, idempotency_key),

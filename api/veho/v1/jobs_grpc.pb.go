@@ -28,6 +28,7 @@ const (
 	JobService_CreateJob_FullMethodName     = "/veho.v1.JobService/CreateJob"
 	JobService_GetJob_FullMethodName        = "/veho.v1.JobService/GetJob"
 	JobService_ListTransfers_FullMethodName = "/veho.v1.JobService/ListTransfers"
+	JobService_ListObjects_FullMethodName   = "/veho.v1.JobService/ListObjects"
 	JobService_ListJobs_FullMethodName      = "/veho.v1.JobService/ListJobs"
 	JobService_CancelJob_FullMethodName     = "/veho.v1.JobService/CancelJob"
 	JobService_RetryJob_FullMethodName      = "/veho.v1.JobService/RetryJob"
@@ -46,7 +47,12 @@ type JobServiceClient interface {
 	// GetJob returns a job; over REST, ?wait=<seconds> with If-None-Match
 	// holds the request until the job changes (304 at the end).
 	GetJob(ctx context.Context, in *GetJobRequest, opts ...grpc.CallOption) (*Job, error)
-	ListTransfers(ctx context.Context, in *JobRef, opts ...grpc.CallOption) (*ListTransfersResponse, error)
+	// ListTransfers pages through a job's transfers, one per object and
+	// destination, by destination then object.
+	ListTransfers(ctx context.Context, in *ListTransfersRequest, opts ...grpc.CallOption) (*ListTransfersResponse, error)
+	// ListObjects pages through the objects a job copies, as its source
+	// resolved them (veho-multi-object.md §5).
+	ListObjects(ctx context.Context, in *ListObjectsRequest, opts ...grpc.CallOption) (*ListObjectsResponse, error)
 	ListJobs(ctx context.Context, in *ListJobsRequest, opts ...grpc.CallOption) (*ListJobsResponse, error)
 	CancelJob(ctx context.Context, in *JobRef, opts ...grpc.CallOption) (*Job, error)
 	// RetryJob restarts the failed and cancelled transfers of a FAILED job.
@@ -83,10 +89,20 @@ func (c *jobServiceClient) GetJob(ctx context.Context, in *GetJobRequest, opts .
 	return out, nil
 }
 
-func (c *jobServiceClient) ListTransfers(ctx context.Context, in *JobRef, opts ...grpc.CallOption) (*ListTransfersResponse, error) {
+func (c *jobServiceClient) ListTransfers(ctx context.Context, in *ListTransfersRequest, opts ...grpc.CallOption) (*ListTransfersResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListTransfersResponse)
 	err := c.cc.Invoke(ctx, JobService_ListTransfers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *jobServiceClient) ListObjects(ctx context.Context, in *ListObjectsRequest, opts ...grpc.CallOption) (*ListObjectsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListObjectsResponse)
+	err := c.cc.Invoke(ctx, JobService_ListObjects_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +170,12 @@ type JobServiceServer interface {
 	// GetJob returns a job; over REST, ?wait=<seconds> with If-None-Match
 	// holds the request until the job changes (304 at the end).
 	GetJob(context.Context, *GetJobRequest) (*Job, error)
-	ListTransfers(context.Context, *JobRef) (*ListTransfersResponse, error)
+	// ListTransfers pages through a job's transfers, one per object and
+	// destination, by destination then object.
+	ListTransfers(context.Context, *ListTransfersRequest) (*ListTransfersResponse, error)
+	// ListObjects pages through the objects a job copies, as its source
+	// resolved them (veho-multi-object.md §5).
+	ListObjects(context.Context, *ListObjectsRequest) (*ListObjectsResponse, error)
 	ListJobs(context.Context, *ListJobsRequest) (*ListJobsResponse, error)
 	CancelJob(context.Context, *JobRef) (*Job, error)
 	// RetryJob restarts the failed and cancelled transfers of a FAILED job.
@@ -177,8 +198,11 @@ func (UnimplementedJobServiceServer) CreateJob(context.Context, *CreateJobReques
 func (UnimplementedJobServiceServer) GetJob(context.Context, *GetJobRequest) (*Job, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetJob not implemented")
 }
-func (UnimplementedJobServiceServer) ListTransfers(context.Context, *JobRef) (*ListTransfersResponse, error) {
+func (UnimplementedJobServiceServer) ListTransfers(context.Context, *ListTransfersRequest) (*ListTransfersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListTransfers not implemented")
+}
+func (UnimplementedJobServiceServer) ListObjects(context.Context, *ListObjectsRequest) (*ListObjectsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListObjects not implemented")
 }
 func (UnimplementedJobServiceServer) ListJobs(context.Context, *ListJobsRequest) (*ListJobsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListJobs not implemented")
@@ -250,7 +274,7 @@ func _JobService_GetJob_Handler(srv interface{}, ctx context.Context, dec func(i
 }
 
 func _JobService_ListTransfers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(JobRef)
+	in := new(ListTransfersRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -262,7 +286,25 @@ func _JobService_ListTransfers_Handler(srv interface{}, ctx context.Context, dec
 		FullMethod: JobService_ListTransfers_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(JobServiceServer).ListTransfers(ctx, req.(*JobRef))
+		return srv.(JobServiceServer).ListTransfers(ctx, req.(*ListTransfersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _JobService_ListObjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListObjectsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(JobServiceServer).ListObjects(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: JobService_ListObjects_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(JobServiceServer).ListObjects(ctx, req.(*ListObjectsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -350,6 +392,10 @@ var JobService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListTransfers",
 			Handler:    _JobService_ListTransfers_Handler,
+		},
+		{
+			MethodName: "ListObjects",
+			Handler:    _JobService_ListObjects_Handler,
 		},
 		{
 			MethodName: "ListJobs",

@@ -111,6 +111,13 @@ Reference mapping:
 (Glance capabilities must be confirmed against the target OpenStack release;
 see veho_specification.md OI-6.)
 
+**Sets of objects** (`veho-multi-object.md` §2): an optional `Expander` on a
+source's client lists the objects under a prefix (`Expand(ctx, ref, max)`,
+`ErrSingle` for one object, `ErrTooMany` past `max`); `Capabilities.Keys` is
+`paths`, `single` or `oci`; an optional `Keyer` on the driver gives the keys
+of one endpoint's configuration (`KeysOf`). Both cross the plugin protocol
+(`Expand` as a stream, `KeysOf` as a call).
+
 ## 3. Requirements
 
 - **PLG-4** Drivers MUST classify every returned error with one of
@@ -144,6 +151,9 @@ driver (built-in or third-party) must pass:
 - error classification table (induced via fault-injecting proxy, e.g.
   the lab's S3 fault proxy in front of Garage, `veho-lab.md` §5)
 - context cancellation latency
+- `Expand` (a `paths` driver): a prefix with nested keys lists every object
+  once, with `Stat`'s version; `ErrTooMany` past `max`; `ErrSingle` on an
+  object
 
 Backed by Garage (S3, the lab or a local instance), a Glance/devstack or stub server, and the
 `file` driver.

@@ -2,11 +2,11 @@
 
 ## Acceptance in one transaction
 
-`Submit` inserts the job, one transfer per destination, and enqueues the job's `ReplicateJob` workflow, all in one transaction on the primary. The commit waits for a quorum standby in another region. Either everything exists, durably, or nothing does: there is no job without a workflow, and no workflow without its job.
+`Submit` inserts the job, one row per destination of its policy, and enqueues the job's `ReplicateJob` workflow, all in one transaction on the primary. The commit waits for a quorum standby in another region. Either everything exists, durably, or nothing does: there is no job without a workflow, and no workflow without its job.
 
 ## The workflows
 
-`ReplicateJob` resolves the source (its size and version, and the part size of the job), then starts one `Transfer` child workflow per destination on the `transfer` queue, and waits for them: for their results, then, in a durable step that survives a database failover, until every transfer is terminal. `Transfer` copies one object to one destination:
+`ReplicateJob` resolves the source into its objects (one, or every object under a prefix), records them with their sizes, versions and part sizes, and creates one transfer per object and destination, in one transaction. It then starts the `Transfer` child workflows on the `transfer` queue, and waits for them: for their results, then, in a durable step that survives a database failover, until every transfer is terminal. `Transfer` copies one object to one destination:
 
 ![A transfer, part by part.](transfer.pdf){width=100%}
 
@@ -18,6 +18,18 @@
 
 Each of these is a DBOS step: checkpointed, so that after a crash the workflow replays from the last completed step, not from the beginning.
 
+## Jobs of many objects
+
+A job's source path that ends in `/` is a **prefix**: the source driver lists the objects under it (its `Expander`), at most `max_objects_per_job` of them, within `engine.resolve_timeout`. Every key it returns is checked before anything is recorded: relative, `/`-separated, without empty, `.` or `..` segments or control characters. The objects are rows of `job_objects`, immutable but for their digest; a single object is the same thing with an empty key.
+
+**Phases.** Each object has a phase. At each destination, the transfers of a phase start only once every object of the lower phases has succeeded there. A source that gives phases (an OCI image: blobs, then manifests, then the tag) makes a destination usable only when it is complete; a failed destination never reaches its later phases. A plain prefix is all phase 0.
+
+**The scheduler.** `ReplicateJob` keeps at most `engine.job_window` transfers of the job in flight. Each round, a durable step picks the next transfers: at every destination not failed or cancelled, those of its lowest unfinished phase, the destinations served in turn. Each start is a child workflow with the transfer's deterministic ID, so a replay starts nothing twice. With nothing to start, it waits for the oldest running transfer, so one slow object can hold the window until it ends.
+
+**A destination's state.** `job_destinations` holds each destination's counters of objects succeeded, failed and cancelled, kept by a trigger on the transfers' state; its state follows from them: `SUCCEEDED` when every object succeeded, `FAILED` when one failed, `CANCELLED` when it was stopped and nothing is left running, else `RUNNING`. The job's rule (`min_copies`, the spread) is evaluated over these rows, at most 32, never over every transfer. A failed destination's open transfers are cancelled; the objects it already holds stay, so a prefix copy can be partial there.
+
+**What veho wrote.** A transfer that ends `SUCCEEDED` without writing records why: `content` when the destination already held the object's content (its sha256 checksum, or a content-addressed name and the same size), whatever the overwrite policy, and without reading the source; `overwrite` for the policy's `skip`. The objects veho wrote at a destination are the succeeded transfers not skipped.
+
 ## The digest
 
 An object's digest is computed from its parts, not over the whole object at once:
@@ -26,7 +38,7 @@ An object's digest is computed from its parts, not over the whole object at once
 SHA-256("veho-digest/v1" ‖ part size ‖ size ‖ SHA-256(part 0) ‖ … ‖ SHA-256(part n−1))
 ```
 
-The parts' hashes are recorded with the parts, so a transfer resumed on another node has every hash it needs: a restart never loses checksum state and never forces the copy to begin again. The first transfer to verify records the digest on the job; every other must match it. One part size per job makes the digests of its destinations comparable. The digest is not the `sha256sum` of the object.
+The parts' hashes are recorded with the parts, so a transfer resumed on another node has every hash it needs: a restart never loses checksum state and never forces the copy to begin again. The first transfer to verify an object records its digest on the object; every other copy of it must match. One part size per object makes the digests of its destinations comparable. The digest is not the `sha256sum` of the object.
 
 ## Leases, heartbeats and fences
 

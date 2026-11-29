@@ -313,6 +313,48 @@ components:
           description: The secret that signs the deliveries; shown once.
       title: CreatedWebhook
       additionalProperties: false
+    veho.v1.Destination:
+      type: object
+      properties:
+        endpoint:
+          type: string
+          title: endpoint
+        path:
+          type: string
+          title: path
+        position:
+          type: object
+          title: position
+          additionalProperties:
+            type: string
+            title: value
+        state:
+          type: string
+          title: state
+          description: PENDING (not resolved), RUNNING, SUCCEEDED, FAILED or CANCELLED.
+        phase:
+          type: integer
+          title: phase
+          format: int32
+          description: The lowest phase with an object not yet copied there.
+        objects:
+          title: objects
+          $ref: '#/components/schemas/veho.v1.Objects'
+        bytes_done:
+          type: string
+          title: bytes_done
+          format: int64
+        bytes_total:
+          type: string
+          title: bytes_total
+          format: int64
+        last_error:
+          title: last_error
+          description: The last error of its transfers.
+          $ref: '#/components/schemas/veho.v1.Problem'
+      title: Destination
+      additionalProperties: false
+      description: Destination is one destination of a job's policy and its progress.
     veho.v1.Empty:
       type: object
       title: Empty
@@ -601,11 +643,11 @@ components:
         last_error:
           title: last_error
           $ref: '#/components/schemas/veho.v1.Problem'
-        transfers:
+        destinations:
           type: array
           items:
-            $ref: '#/components/schemas/veho.v1.Transfer'
-          title: transfers
+            $ref: '#/components/schemas/veho.v1.Destination'
+          title: destinations
       title: Job
       additionalProperties: false
     veho.v1.ListEndpointChecksResponse:
@@ -661,6 +703,19 @@ components:
           title: keys
       title: ListKeysResponse
       additionalProperties: false
+    veho.v1.ListObjectsResponse:
+      type: object
+      properties:
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/veho.v1.Object'
+          title: objects
+        next_cursor:
+          type: string
+          title: next_cursor
+      title: ListObjectsResponse
+      additionalProperties: false
     veho.v1.ListPoliciesResponse:
       type: object
       properties:
@@ -709,6 +764,9 @@ components:
           items:
             $ref: '#/components/schemas/veho.v1.Transfer'
           title: transfers
+        next_cursor:
+          type: string
+          title: next_cursor
       title: ListTransfersResponse
       additionalProperties: false
     veho.v1.ListWebhooksResponse:
@@ -743,6 +801,37 @@ components:
           title: results
       title: NodeCheck
       additionalProperties: false
+    veho.v1.Object:
+      type: object
+      properties:
+        key:
+          type: string
+          title: key
+        phase:
+          type: integer
+          title: phase
+          format: int32
+        size:
+          type: string
+          title: size
+          format: int64
+        version:
+          type: string
+          title: version
+        content_type:
+          type: string
+          title: content_type
+        sha256:
+          type: string
+          title: sha256
+          description: The content's SHA-256, when the source knows it.
+        digest:
+          type: string
+          title: digest
+          description: veho's digest of its parts, once copied and verified.
+      title: Object
+      additionalProperties: false
+      description: Object is one object of a job.
     veho.v1.ObjectRef:
       type: object
       properties:
@@ -755,6 +844,24 @@ components:
       title: ObjectRef
       additionalProperties: false
       description: ObjectRef is an object on one of the tenant's endpoints.
+    veho.v1.Objects:
+      type: object
+      properties:
+        done:
+          type: integer
+          title: done
+          format: int32
+        failed:
+          type: integer
+          title: failed
+          format: int32
+        total:
+          type: integer
+          title: total
+          format: int32
+      title: Objects
+      additionalProperties: false
+      description: Objects counts a destination's objects.
     veho.v1.Policy:
       type: object
       properties:
@@ -906,9 +1013,20 @@ components:
           type: string
           title: size
           format: int64
+          description: The total size of the objects, once resolved.
         version:
           type: string
           title: version
+          description: The version of a single object.
+        pinned:
+          type: string
+          title: pinned
+          description: What the path resolved to (a tag pinned to a digest), once resolved.
+        objects:
+          type: integer
+          title: objects
+          format: int32
+          description: The number of objects, once resolved.
       title: Source
       additionalProperties: false
     veho.v1.Tenant:
@@ -994,6 +1112,23 @@ components:
         finished_at:
           title: finished_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        destination:
+          type: integer
+          title: destination
+          format: int32
+          description: The destination's index in the policy.
+        object:
+          type: string
+          title: object
+          description: |-
+            The object's key under the source and the destination paths; empty for
+             a job of one object.
+        skipped:
+          type: string
+          title: skipped
+          description: |-
+            Why a SUCCEEDED transfer wrote nothing: content (the destination held
+             it) or overwrite (the policy's skip); empty when veho wrote the object.
       title: Transfer
       additionalProperties: false
     veho.v1.ValidatePolicyRequest:
@@ -1789,11 +1924,53 @@ paths:
           $ref: '#/components/responses/Problem'
         "5XX":
           $ref: '#/components/responses/Problem'
+  /v1/jobs/{id}/objects:
+    get:
+      tags:
+        - veho.v1.JobService
+      summary: ListObjects
+      description: |-
+        ListObjects pages through the objects a job copies, as its source
+         resolved them (veho-multi-object.md §5).
+      operationId: veho.v1.JobService.ListObjects
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: id
+        - name: limit
+          in: query
+          description: At most 1000; unset is 100.
+          schema:
+            type: integer
+            title: limit
+            format: int32
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            title: cursor
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ListObjectsResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
   /v1/jobs/{id}/transfers:
     get:
       tags:
         - veho.v1.JobService
       summary: ListTransfers
+      description: |-
+        ListTransfers pages through a job's transfers, one per object and
+         destination, by destination then object.
       operationId: veho.v1.JobService.ListTransfers
       parameters:
         - name: id
@@ -1802,6 +1979,38 @@ paths:
           schema:
             type: string
             title: id
+        - name: destination
+          in: query
+          description: A destination's index in the policy, or its endpoint's name.
+          schema:
+            type: string
+            title: destination
+        - name: state
+          in: query
+          description: A transfer state, or empty for all.
+          schema:
+            type: string
+            title: state
+        - name: written
+          in: query
+          description: |-
+            true: only the objects veho wrote (SUCCEEDED, not skipped); false:
+             only those skipped.
+          schema:
+            type: boolean
+            title: written
+        - name: limit
+          in: query
+          description: At most 1000; unset is 100.
+          schema:
+            type: integer
+            title: limit
+            format: int32
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            title: cursor
       responses:
         "200":
           description: Success
