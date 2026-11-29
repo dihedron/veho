@@ -54,20 +54,27 @@ func (s *statusful) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	rec := httptest.NewRecorder()
-	s.next.ServeHTTP(rec, r)
-	if rg := rec.Header().Get("Range"); rg != "" && strings.Contains(r.URL.Path, "/blobs/uploads/") {
-		if u, err := url.Parse(rec.Header().Get("Location")); err == nil {
-			s.mu.Lock()
-			s.ranges[u.Path] = rg
-			s.mu.Unlock()
+	s.next.ServeHTTP(&recording{ResponseWriter: w, s: s, upload: strings.Contains(r.URL.Path, "/blobs/uploads/")}, r)
+}
+
+// recording notes an upload session's Range as the registry answers,
+// writing through to the client.
+type recording struct {
+	http.ResponseWriter
+	s      *statusful
+	upload bool
+}
+
+func (w *recording) WriteHeader(code int) {
+	h := w.Header()
+	if rg := h.Get("Range"); w.upload && rg != "" {
+		if u, err := url.Parse(h.Get("Location")); err == nil {
+			w.s.mu.Lock()
+			w.s.ranges[u.Path] = rg
+			w.s.mu.Unlock()
 		}
 	}
-	for k, v := range rec.Header() {
-		w.Header()[k] = v
-	}
-	w.WriteHeader(rec.Code)
-	_, _ = w.Write(rec.Body.Bytes())
+	w.ResponseWriter.WriteHeader(code)
 }
 
 // Push writes a two-platform index (linux/amd64, linux/arm64) tagged tag,
