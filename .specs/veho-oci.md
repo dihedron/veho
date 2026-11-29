@@ -85,6 +85,28 @@ Status: approved, 2026-11-29, with the decisions of §11 (decisions 6 to 8). In 
 - **Layout to registry, or layout to layout with chosen platforms:** the job's source gains `format: "oci-layout"` (API: `ObjectRef.format`; CLI: `veho job submit --source-format oci-layout`). The engine then expands the source itself, with the graph code shared with the driver (`pkg/oci`): it reads the layout's `index.json` and manifests through the source driver's `ReadRange`, at most 4 MiB each, and gives the same items as §3.2 with the same options (§3.1). The layout's `index.json` must name one image manifest or index, or the one with the `ref_name` given; its cosign artifacts are its entries whose `ref.name` is `sha256-<hex>.sig`, `.att` or `.sbom` of a copied digest. Layouts made by other tools (`skopeo`, `docker buildx --output type=oci`, `oras`) are read.
 - **Layout to layout** without chosen platforms needs no format: it is a prefix copy.
 
+### 4.4 Compatibility: where an image can go
+
+An image is a set of objects keyed `blobs/sha256/<hex>`, `oci-layout` and `index.json` (§3.2), so it can go wherever a set can (`veho-multi-object.md` §2.2), in one of two forms: **natively**, into a registry, which keeps the manifests and tags; or **as an OCI image layout**, plain files under a path, which a registry or a tool can read back.
+
+| Destination | Endpoint | Form | Status |
+| :--- | :--- | :--- | :--- |
+| A registry: distribution, zot, Harbor, GitLab, GHCR, ECR, ACR, Artifactory | `oci` | native | built (lab: zot, distribution) |
+| **Nexus, `docker` hosted repository** | `oci`, its URL the repository's registry address (a connector port, or the path-based route of Nexus 3.71 and later) | native: Nexus implements the registry API | planned in the lab; Nexus has no Referrers API, so referrers use the fallback tags |
+| Nexus, `raw` hosted repository (or no format) | `nexus` | layout | built |
+| Nexus, `maven2`, `npm`, `pypi` | `nexus` | none: keys are coordinates, one object each | refused at submission |
+| `file` (disks, NFS, SMB, CephFS), `s3`, `swift`, `sftp` | the driver | layout | built (`file`, `s3`) |
+| Glance | `glance` | none: one object per image | refused at submission |
+| `ftp`, `http` | — | none: no destination | refused at submission |
+
+| Source | Endpoint | How it is read | Status |
+| :--- | :--- | :--- | :--- |
+| A registry, Nexus `docker` included | `oci` | its graph, by the registry API (§3.2) | built |
+| A layout on `file`, `s3`, `swift`, `sftp`, `ftp`, raw Nexus | the driver, with `format: oci-layout` | its `index.json` and manifests, by range (§4.3) | built |
+| A layout on `http` | — | it would only need `Stat` and ranges by key | not built: `http`'s keys are single objects |
+
+A copy from any source to any destination of the first table works; a layout copied to a layout without chosen platforms needs no format (a prefix copy). The `nexus` driver never takes `format: docker`: a Docker repository is a registry, served by `oci`.
+
 ## 5. Threat model
 
 | ID | Threat | Mitigation |
