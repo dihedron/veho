@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"uuid"
@@ -392,28 +393,47 @@ func TestJobRetrySet(t *testing.T) {
 	src := f.fileEndpoint(t, "source", "sets", "lab-a")
 	f.fileEndpoint(t, "d", "sets", "lab-b")
 	tree(t, src, map[string]int{"set/0/a": 10, "set/0/b": 10, "set/1/c": 10})
+	var job atomic.Value // the job's ID, once submitted
+	// 0/a succeeded, so not cancelled with the destination when 0/b fails
+	// (a cancel after its commit unpublishes it, and the retry copies it
+	// again: found by CI)
+	succeeded := func(key string) bool {
+		id, ok := job.Load().(uuid.UUID)
+		if !ok {
+			return false
+		}
+		var state string
+		_ = store.InTenant(context.Background(), f.api, f.tenant, func(tx pgx.Tx) error {
+			return tx.QueryRow(context.Background(), `select t.state from veho.transfers t join veho.job_objects o
+				on o.job_id = t.job_id and o.object_no = t.object_no where t.job_id = $1 and o.key = $2`, id, key).Scan(&state)
+		})
+		return state == "SUCCEEDED"
+	}
 	f.sets.set(func(s *sets) {
 		s.decorate = phaseOf
 		s.begin = func(key string) error {
 			if key == "copy/0/b" {
+				for deadline := time.Now().Add(30 * time.Second); !succeeded("0/a") && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+				}
 				return plugin.Wrapf(plugin.Permanent, "refused")
 			}
 			return nil
 		}
 	})
 	f.launch(t)
-	job := f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "copy"}], `+fastRetry+`}`)
-	if s := f.wait(t, job, isSettled); s.State != "FAILED" {
+	id := f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "copy"}], `+fastRetry+`}`)
+	job.Store(id)
+	if s := f.wait(t, id, isSettled); s.State != "FAILED" {
 		t.Fatalf("job: %+v", s)
 	}
 	if ts := f.sets.committed("copy/1/c"); len(ts) > 0 {
 		t.Fatal("phase 1 written after phase 0 failed")
 	}
 	f.sets.set(func(s *sets) { s.begin = nil })
-	if err := f.e.Retry(context.Background(), f.tenant, job); err != nil {
+	if err := f.e.Retry(context.Background(), f.tenant, id); err != nil {
 		t.Fatal(err)
 	}
-	if s := f.wait(t, job, func(s JobStatus) bool { return s.State == "SUCCEEDED" && s.SettledAt != nil }); s.Copies != 1 {
+	if s := f.wait(t, id, func(s JobStatus) bool { return s.State == "SUCCEEDED" && s.SettledAt != nil }); s.Copies != 1 {
 		t.Fatalf("after retry: %+v", s)
 	}
 	for k, n := range map[string]int{"copy/0/a": 1, "copy/0/b": 1, "copy/1/c": 1} {
@@ -421,7 +441,7 @@ func TestJobRetrySet(t *testing.T) {
 			t.Errorf("%s committed %d times, want %d", k, got, n)
 		}
 	}
-	for _, tr := range f.setTransfers(t, job) {
+	for _, tr := range f.setTransfers(t, id) {
 		if tr.Key == "0/a" && tr.Attempt != 1 {
 			t.Errorf("the object that succeeded ran again: %+v", tr)
 		}
