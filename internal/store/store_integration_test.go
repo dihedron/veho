@@ -95,8 +95,16 @@ func insertJob(ctx context.Context, tx pgx.Tx, tenant, ep uuid.UUID) (job, trans
 		values ($1, $2, $3, 'a/b', '{"min_copies": 1}', 'key:test')`, job, tenant, ep); err != nil {
 		return
 	}
-	_, err = tx.Exec(ctx, `insert into veho.transfers (id, tenant_id, job_id, destination_endpoint_id, position, dest_path)
-		values ($1, $2, $3, $4, '{"region": "lab-a"}', 'a/b')`, transfer, tenant, job, ep)
+	if _, err = tx.Exec(ctx, `insert into veho.job_destinations (tenant_id, job_id, dest_no, endpoint_id, path, position)
+		values ($1, $2, 0, $3, 'a/b', '{"region": "lab-a"}')`, tenant, job, ep); err != nil {
+		return
+	}
+	if _, err = tx.Exec(ctx, `insert into veho.job_objects (tenant_id, job_id, object_no, key, size, part_size)
+		values ($1, $2, 0, '', 1, 1)`, tenant, job); err != nil {
+		return
+	}
+	_, err = tx.Exec(ctx, `insert into veho.transfers (id, tenant_id, job_id, dest_no, object_no, destination_endpoint_id, position, dest_path)
+		values ($1, $2, $3, 0, 0, $4, '{"region": "lab-a"}', 'a/b')`, transfer, tenant, job, ep)
 	return
 }
 

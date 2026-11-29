@@ -53,6 +53,16 @@ func (f fixture) wait(t *testing.T, job uuid.UUID, settled func(JobStatus) bool)
 	}
 }
 
+// transfers is the first 1000 transfers of the job.
+func (f fixture) transfers(t *testing.T, job uuid.UUID) []TransferStatus {
+	t.Helper()
+	trs, _, err := f.e.ListTransfers(context.Background(), f.tenant, job, TransferFilter{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trs
+}
+
 func isSettled(s JobStatus) bool { return s.SettledAt != nil }
 
 // ENG-2 end to end: ReplicateJob resolves, starts the transfers and waits.
@@ -64,10 +74,10 @@ func TestJob(t *testing.T) {
 	f.launch(t)
 	job, name := f.submitRun(t, srcDir, 11*mib, destPolicy(2, "", "a", "b"))
 	s := f.wait(t, job, isSettled)
-	if s.State != "SUCCEEDED" || s.Copies != 2 || s.CompletedAt == nil || len(s.Transfers) != 2 {
+	if s.State != "SUCCEEDED" || s.Copies != 2 || s.CompletedAt == nil || len(f.transfers(t, job)) != 2 {
 		t.Fatalf("job: %+v", s)
 	}
-	for _, tr := range s.Transfers {
+	for _, tr := range f.transfers(t, job) {
 		if tr.State != "SUCCEEDED" || tr.BytesDone != 11*mib || tr.Attempt != 1 {
 			t.Errorf("transfer: %+v", tr)
 		}
@@ -92,7 +102,7 @@ func TestJob(t *testing.T) {
 	}
 }
 
-// A missing source fails the job and cancels its transfers.
+// A missing source fails the job before any transfer is made.
 func TestJobNoSource(t *testing.T) {
 	f := setup(t)
 	srcDir := f.fileEndpoint(t, "source", "file", "lab-a")
@@ -102,7 +112,8 @@ func TestJobNoSource(t *testing.T) {
 	job, name := f.submitRun(t, srcDir, 1, destPolicy(2, "", "a", "b"))
 	_ = os.Remove(filepath.Join(srcDir, name))
 	s := f.wait(t, job, isSettled)
-	if s.State != "FAILED" || s.Transfers[0].State != "CANCELLED" || !strings.Contains(string(s.LastError), "Permanent") {
+	// unresolved: no transfer was made
+	if s.State != "FAILED" || len(f.transfers(t, job)) != 0 || !strings.Contains(string(s.LastError), "Permanent") {
 		t.Errorf("job: %+v, %s", s, s.LastError)
 	}
 }
@@ -129,7 +140,7 @@ func TestCancelRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := f.wait(t, job, func(s JobStatus) bool { return s.State == "CANCELLED" })
-	for _, tr := range s.Transfers {
+	for _, tr := range f.transfers(t, job) {
 		if tr.Endpoint == "fl" && tr.State != "CANCELLED" {
 			t.Errorf("the slow transfer: %+v", tr)
 		}
@@ -160,5 +171,44 @@ func TestCancelRetry(t *testing.T) {
 	same(t, filepath.Join(srcDir, name), filepath.Join(slow, "copy", name))
 	if _, err := f.e.Status(ctx, uuid.New(), job); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another tenant's job: %v", err)
+	}
+}
+
+// MO-T4 (a first part): a prefix of nested files to two destinations; every
+// object at both, under the destination's path, one transfer each.
+func TestJobPrefix(t *testing.T) {
+	f := setup(t)
+	srcDir := f.fileEndpoint(t, "source", "file", "lab-a")
+	dirs := map[string]string{"a": f.fileEndpoint(t, "a", "file", "lab-a"), "b": f.fileEndpoint(t, "b", "file", "lab-b")}
+	files := map[string]int{"set/x": 1, "set/d/y": 70 << 10, "set/d/e/z": 0}
+	for name, n := range files {
+		p := filepath.Join(srcDir, filepath.FromSlash(name))
+		data := make([]byte, n)
+		_, _ = rand.Read(data)
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.launch(t)
+	pol := `{"destinations": [{"endpoint": "a", "path": "copy"}, {"endpoint": "b", "path": "copy/"}], "completion": {"min_copies": 2}}`
+	id, _, err := f.e.Submit(context.Background(), f.tenant, Request{CreatedBy: "key:test", SourceEndpoint: "source", SourcePath: "set/", Policy: []byte(pol)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.wait(t, id, isSettled)
+	if s.State != "SUCCEEDED" || s.Copies != 2 || len(f.transfers(t, id)) != 2*len(files) {
+		t.Fatalf("job: %+v", s)
+	}
+	for d, dir := range dirs {
+		for name, n := range files {
+			got, err := os.ReadFile(filepath.Join(dir, "copy", filepath.FromSlash(strings.TrimPrefix(name, "set/"))))
+			want, _ := os.ReadFile(filepath.Join(srcDir, filepath.FromSlash(name)))
+			if err != nil || len(got) != n || string(got) != string(want) {
+				t.Errorf("%s: %s: %d bytes, %v", d, name, len(got), err)
+			}
+		}
 	}
 }

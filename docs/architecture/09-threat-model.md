@@ -35,6 +35,11 @@ The threats veho is designed against, how it meets them in this version, and wha
 | A tenant aims a webhook at an internal service (SSRF), or uses it to flood a victim | `https` only, no redirects; the dialled address is checked after resolution against loopback, private, link-local, multicast and metadata ranges; at most 10 webhooks per tenant, one request in flight per webhook, backoff, a cap on pending events; the tenant sees only a class of failure |
 | A webhook receiver is fooled by a forged event, or a secret leaks | HMAC-SHA256 with a per-webhook secret and the timestamp inside the signature; event IDs for replay detection; secrets in the secret store, shown once, rotated with an overlap, and unreadable through the secrets API |
 | Abuse of the API or its streams | Size limits, strict decoding, pagination, rate limits, a cap on open streams, no gRPC reflection, keepalive enforcement |
+| A source's listing names keys outside the destination's path (`../`, absolute, NUL) | Every key validated at resolve before any row is written; each destination driver still confines keys to its root |
+| A huge listing exhausts rows, memory or workflows | `max_objects_per_job`, `max_transfers_per_job`, `engine.resolve_timeout`, the listing streamed and cut at the quota, at most `engine.job_window` transfers of a job in flight |
+| A partial set taken for a complete one | Phases: the last phase (a tag, `index.json`) is written only after every earlier object at that destination; a plain prefix at a failed destination is partial, and the destination is `FAILED` |
+| A source that changes between objects | Each object is pinned at resolve and read at its version; a change fails as `SourceChanged` instead of mixing versions |
+| An object skipped as present that is not the same content | A skip needs the destination's sha256 checksum, or a content-addressed name and the same size |
 
 :::
 
@@ -44,6 +49,7 @@ The threats veho is designed against, how it meets them in this version, and wha
 - A compromise of an application database role can alter mutable state across tenants within that role's privileges; accepted jobs stay immutable, and the audit trail lives outside the database.
 - A tenant's storage credential is as powerful as the tenant made it.
 - A zombie can finish one part after a takeover: bandwidth spent twice, the object unaffected.
+- A content-addressed object on a `file` destination, corrupted on disk without a change of size, is skipped as present, since `file` does not hash on `Stat` (R-21); it is found when it is next read and verified.
 - A partitioned region cannot accept jobs, by design.
 - The built-in drivers share the core's memory: a malicious one would be a full compromise, so only drivers from this repository that use Go's standard library alone are linked. A plugin runs as the same user as veho until its confinement comes with the packaging, so a malicious one reads what that user reads.
 - A plugin is as trustworthy as the custody of its publisher's signing key, as releases are of the packaging key. A publisher's plugin can be put back within the range of veho versions it was signed for.

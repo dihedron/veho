@@ -69,7 +69,11 @@ CREATE TABLE veho.jobs (
 	idempotency_key    text,
 	source_endpoint_id uuid NOT NULL,
 	source_path        text NOT NULL,
-	source_info        jsonb NOT NULL DEFAULT '{}',
+	-- the base of every read of the source once resolved: the source path,
+	-- or what the source's expansion pinned it to (veho-multi-object.md §2.1)
+	source_pinned      text,
+	objects_total      int NOT NULL DEFAULT 0 CHECK (objects_total >= 0),
+	bytes_total        bigint NOT NULL DEFAULT 0 CHECK (bytes_total >= 0),
 	policy             jsonb NOT NULL,
 	policy_ref         uuid,
 	state              text NOT NULL DEFAULT 'ACCEPTED'
@@ -95,13 +99,65 @@ CREATE TABLE veho.jobs (
 );
 CREATE INDEX jobs_tenant_state ON veho.jobs (tenant_id, state, created_at);
 
+-- The objects of a job (veho-multi-object.md §3): one for a single object,
+-- with an empty key; set by resolve, immutable but for the digest.
+CREATE TABLE veho.job_objects (
+	tenant_id    uuid NOT NULL,
+	job_id       uuid NOT NULL,
+	object_no    int NOT NULL CHECK (object_no >= 0),
+	key          text NOT NULL CHECK (length(key) <= 1024),
+	phase        int NOT NULL DEFAULT 0 CHECK (phase >= 0),
+	size         bigint NOT NULL CHECK (size >= 0),
+	version      text NOT NULL DEFAULT '',
+	part_size    bigint NOT NULL CHECK (part_size > 0),
+	content_type text NOT NULL DEFAULT '',
+	sha256       text NOT NULL DEFAULT '' CHECK (sha256 ~ '^([0-9a-f]{64})?$'),
+	-- the veho digest of the parts, set by the first verified copy (§4.4)
+	digest       text,
+	PRIMARY KEY (job_id, object_no),
+	UNIQUE (job_id, key),
+	FOREIGN KEY (tenant_id, job_id) REFERENCES veho.jobs (tenant_id, id) ON DELETE CASCADE
+);
+
+-- The destinations of a job (veho-multi-object.md §3), one per entry of its
+-- policy, made at submission: the counters are kept by transfers_count, the
+-- state follows from them, and the job's rule is evaluated over these rows.
+CREATE TABLE veho.job_destinations (
+	tenant_id         uuid NOT NULL,
+	job_id            uuid NOT NULL,
+	dest_no           int NOT NULL CHECK (dest_no >= 0),
+	endpoint_id       uuid NOT NULL,
+	path              text NOT NULL,
+	position          jsonb NOT NULL,
+	objects_total     int NOT NULL DEFAULT 0 CHECK (objects_total >= 0),
+	objects_succeeded int NOT NULL DEFAULT 0 CHECK (objects_succeeded >= 0),
+	objects_failed    int NOT NULL DEFAULT 0 CHECK (objects_failed >= 0),
+	objects_cancelled int NOT NULL DEFAULT 0 CHECK (objects_cancelled >= 0),
+	-- stopped by a cancel, a deadline or the rule: what is not done is cancelled
+	stopped           boolean NOT NULL DEFAULT false,
+	state             text NOT NULL GENERATED ALWAYS AS (CASE
+		WHEN objects_failed > 0 THEN 'FAILED'
+		WHEN objects_total > 0 AND objects_succeeded = objects_total THEN 'SUCCEEDED'
+		WHEN stopped AND objects_succeeded + objects_failed + objects_cancelled = objects_total THEN 'CANCELLED'
+		WHEN objects_total = 0 THEN 'PENDING'
+		ELSE 'RUNNING' END) STORED,
+	PRIMARY KEY (job_id, dest_no),
+	FOREIGN KEY (tenant_id, job_id) REFERENCES veho.jobs (tenant_id, id) ON DELETE CASCADE,
+	FOREIGN KEY (tenant_id, endpoint_id) REFERENCES veho.endpoints (tenant_id, id)
+);
+
 CREATE TABLE veho.transfers (
 	id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	tenant_id               uuid NOT NULL,
 	job_id                  uuid NOT NULL,
+	dest_no                 int NOT NULL,
+	object_no               int NOT NULL,
 	destination_endpoint_id uuid NOT NULL,
 	position                jsonb NOT NULL,
+	-- the destination's path: the object's own, or the base of its key
 	dest_path               text NOT NULL,
+	-- '' when veho wrote the object, else why it did not (§2.3)
+	skipped                 text NOT NULL DEFAULT '' CHECK (skipped IN ('', 'content', 'overwrite')),
 	state                   text NOT NULL DEFAULT 'PENDING'
 		CHECK (state IN ('PENDING', 'COPYING', 'VERIFYING', 'RETRY_WAIT', 'SUCCEEDED', 'FAILED', 'CANCELLED')),
 	attempt                 int NOT NULL DEFAULT 0 CHECK (attempt >= 0),
@@ -116,11 +172,14 @@ CREATE TABLE veho.transfers (
 	started_at              timestamptz,
 	finished_at             timestamptz,
 	UNIQUE (tenant_id, id),
-	UNIQUE (job_id, destination_endpoint_id),
+	UNIQUE (job_id, dest_no, object_no),
 	FOREIGN KEY (tenant_id, job_id) REFERENCES veho.jobs (tenant_id, id) ON DELETE CASCADE,
+	FOREIGN KEY (job_id, dest_no) REFERENCES veho.job_destinations (job_id, dest_no) ON DELETE CASCADE,
+	FOREIGN KEY (job_id, object_no) REFERENCES veho.job_objects (job_id, object_no) ON DELETE CASCADE,
 	FOREIGN KEY (tenant_id, destination_endpoint_id) REFERENCES veho.endpoints (tenant_id, id)
 );
 CREATE INDEX transfers_tenant_state ON veho.transfers (tenant_id, state);
+CREATE INDEX transfers_job_dest_state ON veho.transfers (job_id, dest_no, state);
 CREATE INDEX transfers_lease ON veho.transfers (lease_expires_at) WHERE state IN ('COPYING', 'VERIFYING');
 
 CREATE TABLE veho.parts (
@@ -169,14 +228,58 @@ CREATE FUNCTION veho.transfers_immutable() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-	IF (NEW.id, NEW.tenant_id, NEW.job_id, NEW.destination_endpoint_id, NEW.position, NEW.dest_path)
+	IF (NEW.id, NEW.tenant_id, NEW.job_id, NEW.dest_no, NEW.object_no, NEW.destination_endpoint_id, NEW.position, NEW.dest_path)
 		IS DISTINCT FROM
-		(OLD.id, OLD.tenant_id, OLD.job_id, OLD.destination_endpoint_id, OLD.position, OLD.dest_path) THEN
+		(OLD.id, OLD.tenant_id, OLD.job_id, OLD.dest_no, OLD.object_no, OLD.destination_endpoint_id, OLD.position, OLD.dest_path) THEN
 		RAISE EXCEPTION 'transfers: identity, destination and position are immutable' USING ERRCODE = 'integrity_constraint_violation';
 	END IF;
 	RETURN NEW;
 END $$;
 CREATE TRIGGER transfers_immutable BEFORE UPDATE ON veho.transfers FOR EACH ROW EXECUTE FUNCTION veho.transfers_immutable();
+
+CREATE FUNCTION veho.job_objects_immutable() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	IF (NEW.tenant_id, NEW.job_id, NEW.object_no, NEW.key, NEW.phase, NEW.size, NEW.version, NEW.part_size, NEW.content_type, NEW.sha256)
+		IS DISTINCT FROM
+		(OLD.tenant_id, OLD.job_id, OLD.object_no, OLD.key, OLD.phase, OLD.size, OLD.version, OLD.part_size, OLD.content_type, OLD.sha256)
+		OR (OLD.digest IS NOT NULL AND NEW.digest IS DISTINCT FROM OLD.digest) THEN
+		RAISE EXCEPTION 'job_objects: an object is immutable, and its digest is set once' USING ERRCODE = 'integrity_constraint_violation';
+	END IF;
+	RETURN NEW;
+END $$;
+CREATE TRIGGER job_objects_immutable BEFORE UPDATE ON veho.job_objects FOR EACH ROW EXECUTE FUNCTION veho.job_objects_immutable();
+
+CREATE FUNCTION veho.job_destinations_immutable() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	IF (NEW.tenant_id, NEW.job_id, NEW.dest_no, NEW.endpoint_id, NEW.path, NEW.position)
+		IS DISTINCT FROM
+		(OLD.tenant_id, OLD.job_id, OLD.dest_no, OLD.endpoint_id, OLD.path, OLD.position) THEN
+		RAISE EXCEPTION 'job_destinations: a destination is immutable' USING ERRCODE = 'integrity_constraint_violation';
+	END IF;
+	RETURN NEW;
+END $$;
+CREATE TRIGGER job_destinations_immutable BEFORE UPDATE ON veho.job_destinations FOR EACH ROW EXECUTE FUNCTION veho.job_destinations_immutable();
+
+-- The destination's counters follow its transfers' terminal states, whoever
+-- moves them (an end, a cancel, a retry, housekeeping): decide reads at most
+-- one row per destination, never every transfer (veho-multi-object.md §3).
+CREATE FUNCTION veho.transfers_count() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	UPDATE veho.job_destinations SET
+		objects_succeeded = objects_succeeded + (NEW.state = 'SUCCEEDED')::int - (OLD.state = 'SUCCEEDED')::int,
+		objects_failed    = objects_failed    + (NEW.state = 'FAILED')::int    - (OLD.state = 'FAILED')::int,
+		objects_cancelled = objects_cancelled + (NEW.state = 'CANCELLED')::int - (OLD.state = 'CANCELLED')::int
+	 WHERE job_id = NEW.job_id AND dest_no = NEW.dest_no;
+	RETURN NULL;
+END $$;
+CREATE TRIGGER transfers_count AFTER UPDATE OF state ON veho.transfers
+	FOR EACH ROW WHEN (OLD.state IS DISTINCT FROM NEW.state) EXECUTE FUNCTION veho.transfers_count();
 
 -- Row-level security (§4.2). The owner, veho_migrator, is exempt (no FORCE):
 -- that is what lets the SECURITY DEFINER functions below cross tenants, and
@@ -189,6 +292,8 @@ ALTER TABLE veho.endpoints ENABLE ROW LEVEL SECURITY;
 ALTER TABLE veho.policies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE veho.jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE veho.transfers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE veho.job_objects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE veho.job_destinations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE veho.parts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON veho.endpoints
 	USING (tenant_id = veho.current_tenant()) WITH CHECK (tenant_id = veho.current_tenant());
@@ -199,6 +304,10 @@ CREATE POLICY tenant_isolation ON veho.jobs
 CREATE POLICY tenant_isolation ON veho.transfers
 	USING (tenant_id = veho.current_tenant()) WITH CHECK (tenant_id = veho.current_tenant());
 CREATE POLICY tenant_isolation ON veho.parts
+	USING (tenant_id = veho.current_tenant()) WITH CHECK (tenant_id = veho.current_tenant());
+CREATE POLICY tenant_isolation ON veho.job_objects
+	USING (tenant_id = veho.current_tenant()) WITH CHECK (tenant_id = veho.current_tenant());
+CREATE POLICY tenant_isolation ON veho.job_destinations
 	USING (tenant_id = veho.current_tenant()) WITH CHECK (tenant_id = veho.current_tenant());
 
 -- Platform operations (§4.2), for the API's platform-admin calls.
@@ -240,10 +349,10 @@ GRANT EXECUTE ON FUNCTION veho.expired_transfers(int), veho.settled_jobs_before(
 -- Privileges (§2).
 GRANT SELECT ON veho.tenants, veho.locations TO veho_api, veho_worker;
 GRANT SELECT, INSERT, UPDATE, DELETE ON veho.endpoints, veho.policies TO veho_api;
-GRANT SELECT, INSERT, UPDATE ON veho.jobs, veho.transfers, veho.parts TO veho_api;
+GRANT SELECT, INSERT, UPDATE ON veho.jobs, veho.transfers, veho.parts, veho.job_objects, veho.job_destinations TO veho_api;
 GRANT SELECT ON veho.executors TO veho_api;
 GRANT SELECT ON veho.endpoints, veho.policies TO veho_worker;
-GRANT SELECT, INSERT, UPDATE, DELETE ON veho.jobs, veho.transfers, veho.parts, veho.executors TO veho_worker;
+GRANT SELECT, INSERT, UPDATE, DELETE ON veho.jobs, veho.transfers, veho.parts, veho.job_objects, veho.job_destinations, veho.executors TO veho_worker;
 
 -- ---------------------------------------------------------------------------
 -- the tables of .specs/veho-secrets.md §2. The KEKs are stored
@@ -663,8 +772,8 @@ BEGIN
 	IF NOT EXISTS (SELECT 1 FROM veho.webhooks w WHERE w.tenant_id = NEW.tenant_id AND w.enabled AND ev = ANY (w.events)) THEN
 		RETURN NEW;
 	END IF;
-	SELECT count(*) FILTER (WHERE t.state = 'SUCCEEDED'), count(*) FILTER (WHERE t.state = 'FAILED')
-	  INTO done, failed FROM veho.transfers t WHERE t.job_id = NEW.id;
+	SELECT count(*) FILTER (WHERE d.state = 'SUCCEEDED'), count(*) FILTER (WHERE d.state = 'FAILED')
+	  INTO done, failed FROM veho.job_destinations d WHERE d.job_id = NEW.id;
 	INSERT INTO veho.webhook_outbox (tenant_id, webhook_id, event_type, payload)
 	SELECT w.tenant_id, w.id, ev, jsonb_build_object(
 		'tenant_id', NEW.tenant_id,

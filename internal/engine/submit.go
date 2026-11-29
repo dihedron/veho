@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 	"uuid"
 
@@ -64,6 +65,13 @@ const (
 	defaultMaxRetryInterval = time.Hour
 	policyRetryInitial      = 2 * time.Second
 	policyRetryMaxInterval  = 15 * time.Minute
+	// the sets of objects (veho-multi-object.md §4.5)
+	defaultMaxObjects     = 10000
+	platformMaxObjects    = 100000
+	defaultMaxTransfers   = 50000
+	platformMaxTransfers  = 500000
+	defaultMaxObjectSize  = 10 << 30
+	platformMaxObjectSize = 5 << 40
 )
 
 // Errors of Submit, for the API's status codes.
@@ -88,15 +96,8 @@ const (
 	maxLabelValue = 255
 )
 
-type quotas struct {
-	MaxDestinations  int             `json:"max_destinations"`
-	MaxActiveJobs    int             `json:"max_active_jobs"`
-	MinRetryInitial  policy.Duration `json:"min_retry_initial"`
-	MaxRetryInterval policy.Duration `json:"max_retry_interval"`
-}
-
 // env is the policy environment of the tenant's quotas.
-func (q quotas) env(topo *topology.Topology, resolve func(string) (topology.Position, bool)) policy.Env {
+func (q Quotas) env(topo *topology.Topology, resolve func(string) (topology.Position, bool)) policy.Env {
 	return policy.Env{Topology: topo, Resolve: resolve,
 		MaxDestinations:  min(cmpOr(q.MaxDestinations, defaultMaxDestinations), platformMaxDestinations),
 		MinRetryInitial:  cmp.Or(time.Duration(q.MinRetryInitial), defaultMinRetryInitial),
@@ -136,7 +137,7 @@ func (e *Engine) Submit(ctx context.Context, tenant uuid.UUID, r Request) (uuid.
 	)
 	err = store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
 		var state string
-		var q quotas
+		var q Quotas
 		if err := tx.QueryRow(ctx, "select state, quotas from veho.tenants where id = veho.current_tenant()").Scan(&state, &q); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
@@ -184,7 +185,7 @@ func (e *Engine) Submit(ctx context.Context, tenant uuid.UUID, r Request) (uuid.
 			}
 			return err
 		}
-		if err := e.checkCapabilities(r.SourceEndpoint, src, p.Destinations, &eps); err != nil {
+		if err := e.checkCapabilities(ctx, r.SourceEndpoint, r.SourcePath, src, p.Destinations, &eps); err != nil {
 			return err
 		}
 		// shortcut: the count is not serialised with concurrent submissions,
@@ -221,14 +222,15 @@ func (e *Engine) Submit(ctx context.Context, tenant uuid.UUID, r Request) (uuid.
 			_, err := sameRequest(ctx, tx, r, sum, &job)
 			return err
 		}
-		for _, d := range p.Destinations {
+		// the destinations; their transfers come with the objects, at resolve
+		for i, d := range p.Destinations {
 			ep, _ := eps.get(d.Endpoint)
 			pos, err := json.Marshal(ep.position)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `insert into veho.transfers (id, tenant_id, job_id, destination_endpoint_id, position, dest_path)
-				values ($1, veho.current_tenant(), $2, $3, $4, $5)`, uuid.NewV7(), job, ep.id, pos, d.Path); err != nil {
+			if _, err := tx.Exec(ctx, `insert into veho.job_destinations (tenant_id, job_id, dest_no, endpoint_id, path, position)
+				values (veho.current_tenant(), $1, $2, $3, $4, $5)`, job, i, ep.id, d.Path, pos); err != nil {
 				return err
 			}
 		}
@@ -268,7 +270,7 @@ func (e *Engine) Submit(ctx context.Context, tenant uuid.UUID, r Request) (uuid.
 // checkCapabilities refuses a source whose driver cannot be a source that
 // reads ranges, and a destination whose driver cannot be a sink, on this
 // node (veho-sources.md §2, decision 1).
-func (e *Engine) checkCapabilities(srcName string, src endpoint, dests []policy.Destination, eps *endpoints) error {
+func (e *Engine) checkCapabilities(ctx context.Context, srcName, srcPath string, src endpoint, dests []policy.Destination, eps *endpoints) error {
 	refuse := func(name, driver, why string) error {
 		return &policy.Error{Code: policy.CodeInvalidEndpoint, Message: fmt.Sprintf("endpoint %q (driver %s): %s", name, driver, why)}
 	}
@@ -286,6 +288,8 @@ func (e *Engine) checkCapabilities(srcName string, src endpoint, dests []policy.
 	if !c.Source || !c.RangeRead {
 		return refuse(srcName, src.driver, "the driver cannot be a source (it must read ranges)")
 	}
+	// a set of objects: a prefix, or a source that only ever gives sets
+	set := strings.HasSuffix(srcPath, "/") || c.Keys == plugin.KeysOCI
 	for _, d := range dests {
 		ep, _ := eps.get(d.Endpoint) // Validate found it
 		c, err := caps(d.Endpoint, ep)
@@ -294,6 +298,17 @@ func (e *Engine) checkCapabilities(srcName string, src endpoint, dests []policy.
 		}
 		if !c.Sink {
 			return refuse(d.Endpoint, ep.driver, "the driver cannot be a destination")
+		}
+		if !set {
+			continue
+		}
+		keys, err := e.keysOf(ctx, ep.driver, ep.config)
+		if err != nil {
+			return err
+		}
+		if keys != plugin.KeysPaths && keys != plugin.KeysOCI {
+			return fmt.Errorf("%w: the destination %q (driver %s) holds one object per path, not the set %q (veho-multi-object.md §2.2)",
+				ErrInvalid, d.Endpoint, ep.driver, srcPath)
 		}
 	}
 	return nil
@@ -310,6 +325,7 @@ func cmpOr(v, def int) int {
 type endpoint struct {
 	id       uuid.UUID
 	driver   string
+	config   []byte
 	position topology.Position
 }
 
@@ -333,8 +349,9 @@ func (s *endpoints) get(name string) (endpoint, bool) {
 	var (
 		id          uuid.UUID
 		loc, driver string
+		cfg         []byte
 	)
-	err := s.tx.QueryRow(s.ctx, "select id, location_id, driver from veho.endpoints where name = $1", name).Scan(&id, &loc, &driver)
+	err := s.tx.QueryRow(s.ctx, "select id, location_id, driver, config from veho.endpoints where name = $1", name).Scan(&id, &loc, &driver, &cfg)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) && s.err == nil {
 			s.err = err
@@ -348,7 +365,7 @@ func (s *endpoints) get(name string) (endpoint, bool) {
 		s.cache[name] = nil
 		return endpoint{}, false
 	}
-	s.cache[name] = &endpoint{id: id, driver: driver, position: pos}
+	s.cache[name] = &endpoint{id: id, driver: driver, config: cfg, position: pos}
 	return *s.cache[name], true
 }
 

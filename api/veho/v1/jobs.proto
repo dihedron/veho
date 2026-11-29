@@ -25,8 +25,15 @@ service JobService {
   rpc GetJob(GetJobRequest) returns (Job) {
     option (google.api.http) = {get: "/v1/jobs/{id}"};
   }
-  rpc ListTransfers(JobRef) returns (ListTransfersResponse) {
+  // ListTransfers pages through a job's transfers, one per object and
+  // destination, by destination then object.
+  rpc ListTransfers(ListTransfersRequest) returns (ListTransfersResponse) {
     option (google.api.http) = {get: "/v1/jobs/{id}/transfers"};
+  }
+  // ListObjects pages through the objects a job copies, as its source
+  // resolved them (veho-multi-object.md §5).
+  rpc ListObjects(ListObjectsRequest) returns (ListObjectsResponse) {
+    option (google.api.http) = {get: "/v1/jobs/{id}/objects"};
   }
   rpc ListJobs(ListJobsRequest) returns (ListJobsResponse) {
     option (google.api.http) = {get: "/v1/jobs"};
@@ -79,8 +86,14 @@ message GetJobRequest {
 message Source {
   string endpoint = 1;
   string path = 2;
+  // The total size of the objects, once resolved.
   int64 size = 3;
+  // The version of a single object.
   string version = 4;
+  // What the path resolved to (a tag pinned to a digest), once resolved.
+  string pinned = 5;
+  // The number of objects, once resolved.
+  int32 objects = 6;
 }
 
 // Problem is a job's or a transfer's last error.
@@ -100,6 +113,37 @@ message Transfer {
   int32 attempt = 8;
   Problem last_error = 9;
   google.protobuf.Timestamp finished_at = 10;
+  // The destination's index in the policy.
+  int32 destination = 11;
+  // The object's key under the source and the destination paths; empty for
+  // a job of one object.
+  string object = 12;
+  // Why a SUCCEEDED transfer wrote nothing: content (the destination held
+  // it) or overwrite (the policy's skip); empty when veho wrote the object.
+  string skipped = 13;
+}
+
+// Objects counts a destination's objects.
+message Objects {
+  int32 done = 1;
+  int32 failed = 2;
+  int32 total = 3;
+}
+
+// Destination is one destination of a job's policy and its progress.
+message Destination {
+  string endpoint = 1;
+  string path = 2;
+  map<string, string> position = 3;
+  // PENDING (not resolved), RUNNING, SUCCEEDED, FAILED or CANCELLED.
+  string state = 4;
+  // The lowest phase with an object not yet copied there.
+  int32 phase = 5;
+  Objects objects = 6;
+  int64 bytes_done = 7;
+  int64 bytes_total = 8;
+  // The last error of its transfers.
+  Problem last_error = 9;
 }
 
 message Copies {
@@ -123,11 +167,52 @@ message Job {
   Copies copies = 11;
   double progress = 12;
   Problem last_error = 13;
-  repeated Transfer transfers = 14;
+  reserved 14;
+  repeated Destination destinations = 16;
+}
+
+message ListTransfersRequest {
+  string id = 1;
+  // A destination's index in the policy, or its endpoint's name.
+  string destination = 2;
+  // A transfer state, or empty for all.
+  string state = 3;
+  // true: only the objects veho wrote (SUCCEEDED, not skipped); false:
+  // only those skipped.
+  optional bool written = 4;
+  // At most 1000; unset is 100.
+  int32 limit = 5;
+  string cursor = 6;
 }
 
 message ListTransfersResponse {
   repeated Transfer transfers = 1;
+  string next_cursor = 2;
+}
+
+message ListObjectsRequest {
+  string id = 1;
+  // At most 1000; unset is 100.
+  int32 limit = 2;
+  string cursor = 3;
+}
+
+// Object is one object of a job.
+message Object {
+  string key = 1;
+  int32 phase = 2;
+  int64 size = 3;
+  string version = 4;
+  string content_type = 5;
+  // The content's SHA-256, when the source knows it.
+  string sha256 = 6;
+  // veho's digest of its parts, once copied and verified.
+  string digest = 7;
+}
+
+message ListObjectsResponse {
+  repeated Object objects = 1;
+  string next_cursor = 2;
 }
 
 message ListJobsRequest {

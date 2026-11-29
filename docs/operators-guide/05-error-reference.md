@@ -30,7 +30,7 @@ The gRPC API answers errors with a status and an `ErrorInfo` detail (domain `veh
 | `in_use` | `FAILED_PRECONDITION` | 409 | no | The endpoint, secret or policy is referenced and cannot be deleted |
 | `too_many_keys` | `FAILED_PRECONDITION` | 409 | no | The service account has 3 active keys: revoke one first |
 | `not_modified` | `ABORTED` | 304 | no | A long poll with `If-None-Match`: the job has not changed |
-| `quota_exceeded` | `RESOURCE_EXHAUSTED` | 429 | yes | The tenant has `max_active_jobs` jobs not yet settled |
+| `quota_exceeded` | `RESOURCE_EXHAUSTED` | 429 | yes | The tenant has `max_active_jobs` jobs not yet settled. In a failed job's `last_error`: the job is beyond `max_objects_per_job`, `max_transfers_per_job` or `max_object_size`, named in the message |
 | `rate_limited` | `RESOURCE_EXHAUSTED` | 429 | yes | Too many calls from the tenant or principal, or too many refused credentials from the client's address |
 | `too_many_watches` | `RESOURCE_EXHAUSTED` | 429 | yes | The node has `api.max_watches` streams open |
 | `unavailable` | `UNAVAILABLE` | 503 | yes | The node cannot reach the state store, or is fenced: try another node; or the token's OIDC issuer cannot be reached |

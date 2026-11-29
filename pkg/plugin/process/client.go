@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -45,6 +46,16 @@ func (d *remote) CheckConfig(ctx context.Context, cfg plugin.Config) error {
 		return nil
 	}
 	return fromStatus(ctx, err, md)
+}
+
+// KeysOf asks the plugin.
+func (d *remote) KeysOf(ctx context.Context, cfg plugin.Config) (string, error) {
+	var md metadata.MD
+	r, err := d.rpc.KeysOf(ctx, &pb.ConfigRequest{Config: cfg}, trailerOf(&md))
+	if err != nil {
+		return "", fromStatus(ctx, err, md)
+	}
+	return r.GetKeys(), nil
 }
 
 // checkConfigAnswer is nil for success and for a plugin without the
@@ -168,6 +179,34 @@ type remoteUpload struct {
 	id      string
 	token   []byte
 	pullTTL time.Duration
+}
+
+// Expand asks the plugin; a driver without an Expander answers ErrSingle.
+// The items are received one by one, and more than max of them end the
+// stream with ErrTooMany (MO-2).
+func (c *remoteClient) Expand(ctx context.Context, ref plugin.Ref, max int) (plugin.Expansion, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := c.rpc.Expand(ctx, &pb.ExpandRequest{Client: c.id, Ref: toRef(ref), Max: int64(max)})
+	if err != nil {
+		return plugin.Expansion{}, fromStatus(ctx, err, nil)
+	}
+	var e plugin.Expansion
+	for {
+		it, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return e, nil
+		}
+		if err != nil {
+			return plugin.Expansion{}, fromStatus(ctx, err, stream.Trailer())
+		}
+		if len(e.Items) == max {
+			return plugin.Expansion{}, fmt.Errorf("%w: more than %d", plugin.ErrTooMany, max)
+		}
+		e.Pinned = it.GetPinned()
+		e.Items = append(e.Items, plugin.Item{Key: it.GetKey(), Size: it.GetSize(), Version: it.GetVersion(), Phase: int(it.GetPhase()),
+			ContentType: it.GetContentType(), SHA256: it.GetSha256()})
+	}
 }
 
 // Flows asks the plugin; a driver without flows answers none.

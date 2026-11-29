@@ -127,12 +127,51 @@ func (s *Server) GetJob(ctx context.Context, r *vehov1.GetJobRequest) (*vehov1.J
 }
 
 // ListTransfers implements JobService.
-func (s *Server) ListTransfers(ctx context.Context, r *vehov1.JobRef) (*vehov1.ListTransfersResponse, error) {
-	j, err := s.GetJob(ctx, &vehov1.GetJobRequest{Id: r.GetId()})
+func (s *Server) ListTransfers(ctx context.Context, r *vehov1.ListTransfersRequest) (*vehov1.ListTransfersResponse, error) {
+	t, err := tenant(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &vehov1.ListTransfersResponse{Transfers: j.GetTransfers()}, nil
+	id, err := jobID(r.GetId())
+	if err != nil {
+		return nil, err
+	}
+	f := engine.TransferFilter{Destination: r.GetDestination(), State: r.GetState(), Limit: int(r.GetLimit()), Cursor: r.GetCursor()}
+	if r.Written != nil {
+		w := r.GetWritten()
+		f.Written = &w
+	}
+	trs, next, err := s.engine.ListTransfers(ctx, t, id, f)
+	if err != nil {
+		return nil, err
+	}
+	out := &vehov1.ListTransfersResponse{NextCursor: next}
+	for _, tr := range trs {
+		out.Transfers = append(out.Transfers, toTransfer(tr))
+	}
+	return out, nil
+}
+
+// ListObjects implements JobService.
+func (s *Server) ListObjects(ctx context.Context, r *vehov1.ListObjectsRequest) (*vehov1.ListObjectsResponse, error) {
+	t, err := tenant(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := jobID(r.GetId())
+	if err != nil {
+		return nil, err
+	}
+	objs, next, err := s.engine.ListObjects(ctx, t, id, int(r.GetLimit()), r.GetCursor())
+	if err != nil {
+		return nil, err
+	}
+	out := &vehov1.ListObjectsResponse{NextCursor: next}
+	for _, o := range objs {
+		out.Objects = append(out.Objects, &vehov1.Object{Key: o.Key, Phase: int32(o.Phase), Size: o.Size, Version: o.Version, //nolint:gosec // small
+			ContentType: o.ContentType, Sha256: o.SHA256, Digest: o.Digest})
+	}
+	return out, nil
 }
 
 // ListJobs implements JobService.
@@ -244,6 +283,16 @@ func toProblem(raw json.RawMessage) *vehov1.Problem {
 	return &vehov1.Problem{Code: strings.ToLower(e.Class), Message: e.Message}
 }
 
+func toTransfer(t engine.TransferStatus) *vehov1.Transfer {
+	tr := &vehov1.Transfer{Id: t.ID.String(), Endpoint: t.Endpoint, Path: t.Path, Position: t.Position, State: t.State,
+		BytesDone: t.BytesDone, Attempt: int32(t.Attempt), LastError: toProblem(t.LastError), FinishedAt: ts(t.FinishedAt), //nolint:gosec // small counts
+		Destination: int32(t.Destination), Object: t.Object, Skipped: t.Skipped} //nolint:gosec // small counts
+	if t.BytesTotal != nil {
+		tr.BytesTotal = *t.BytesTotal
+	}
+	return tr
+}
+
 func toJob(s engine.JobStatus) *vehov1.Job {
 	j := &vehov1.Job{
 		Id: s.ID.String(), State: s.State, Labels: s.Labels,
@@ -259,15 +308,13 @@ func toJob(s engine.JobStatus) *vehov1.Job {
 	if s.PolicyName != nil && s.PolicyVersion != nil {
 		j.PolicyRef = &vehov1.PolicyRef{Name: *s.PolicyName, Version: int32(*s.PolicyVersion)} //nolint:gosec // small
 	}
+	j.Source.Pinned, j.Source.Objects = s.SourcePinned, int32(s.Objects) //nolint:gosec // capped by the quota
 	var done, total int64
-	for _, t := range s.Transfers {
-		tr := &vehov1.Transfer{Id: t.ID.String(), Endpoint: t.Endpoint, Path: t.Path, Position: t.Position, State: t.State,
-			BytesDone: t.BytesDone, Attempt: int32(t.Attempt), LastError: toProblem(t.LastError), FinishedAt: ts(t.FinishedAt)} //nolint:gosec // small counts
-		if t.BytesTotal != nil {
-			tr.BytesTotal = *t.BytesTotal
-		}
-		done, total = done+tr.BytesDone, total+tr.BytesTotal
-		j.Transfers = append(j.Transfers, tr)
+	for _, d := range s.Dests {
+		j.Destinations = append(j.Destinations, &vehov1.Destination{Endpoint: d.Endpoint, Path: d.Path, Position: d.Position, State: d.State,
+			Phase: int32(d.Phase), BytesDone: d.BytesDone, BytesTotal: d.BytesTotal, LastError: toProblem(d.LastError), //nolint:gosec // small counts
+			Objects: &vehov1.Objects{Done: int32(d.Succeeded), Failed: int32(d.Failed), Total: int32(d.Total)}}) //nolint:gosec // small counts
+		done, total = done+d.BytesDone, total+d.BytesTotal
 	}
 	if total > 0 {
 		j.Progress = float64(done) / float64(total)

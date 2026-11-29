@@ -13,10 +13,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/spiffe/go-spiffe/v2/bundle/x509bundle"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 )
 
 // FW-T1: the peer to forward to.
@@ -115,4 +117,22 @@ func TestForwardKeepsLocal(t *testing.T) {
 
 func count(outcome string) float64 {
 	return testutil.ToFloat64(forwardedTotal.WithLabelValues(outcome))
+}
+
+// AC-6: a forwarded call cut by the server's limit answers unavailable; one
+// cut by the client's own deadline keeps the client's error.
+func TestUnanswered(t *testing.T) {
+	cut, cancel := context.WithTimeoutCause(context.Background(), 0, errServerTimeout)
+	defer cancel()
+	<-cut.Done()
+	lost := status.Error(codes.DeadlineExceeded, "context deadline exceeded")
+	if err := unanswered(cut, lost); status.Code(err) != codes.Unavailable {
+		t.Errorf("cut by the server: %v", err)
+	}
+	mine, cancel2 := context.WithTimeout(context.Background(), 0)
+	defer cancel2()
+	<-mine.Done()
+	if err := unanswered(mine, lost); status.Code(err) != codes.DeadlineExceeded {
+		t.Errorf("cut by the client: %v", err)
+	}
 }

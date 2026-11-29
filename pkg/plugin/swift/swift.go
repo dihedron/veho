@@ -75,6 +75,7 @@ func (d Driver) Capabilities() plugin.Capabilities {
 	return plugin.Capabilities{
 		Source: true, Sink: true, RangeRead: true, ResumableUpload: true, ParallelParts: true,
 		NativeChecksum: []string{"md5"}, MaxParts: d.segments, MinPartSize: 1, MaxPartSize: maxPartSize,
+		Keys: plugin.KeysPaths,
 	}
 }
 
@@ -290,6 +291,57 @@ func (c *client) Stat(ctx context.Context, ref plugin.Ref) (plugin.ObjectInfo, e
 		}
 	}
 	return info(resp.Header, size), nil
+}
+
+// Expand lists the objects under a key ending in '/' (the whole container
+// for "/"), skipping pseudo-directories (names that end in '/'); each is
+// Stat, since a listing's hash is not the version Stat gives (an SLO's is
+// its manifest's). Any other key is ErrSingle (veho-multi-object.md §2.1).
+func (c *client) Expand(ctx context.Context, ref plugin.Ref, maxItems int) (plugin.Expansion, error) {
+	if !strings.HasSuffix(ref.Key, "/") {
+		return plugin.Expansion{}, plugin.ErrSingle
+	}
+	container, _, err := c.where(plugin.Ref{Container: ref.Container, Key: "x"})
+	if err != nil {
+		return plugin.Expansion{}, err
+	}
+	prefix := strings.TrimPrefix(ref.Key, "/")
+	e := plugin.Expansion{Pinned: strings.TrimSuffix(prefix, "/")}
+	marker := ""
+	for {
+		q := url.Values{"format": {"json"}, "prefix": {prefix}, "marker": {marker}, "limit": {"10000"}}
+		resp, err := c.do(ctx, http.MethodGet, c.sc.ServiceURL(url.PathEscape(container))+"?"+q.Encode(), nil, nil, http.StatusOK, http.StatusNoContent)
+		if err != nil {
+			return plugin.Expansion{}, classify(ctx, "list "+prefix, err)
+		}
+		var page []struct {
+			Name string `json:"name"`
+		}
+		if resp.StatusCode == http.StatusOK {
+			err = json.NewDecoder(resp.Body).Decode(&page)
+		}
+		_ = resp.Body.Close()
+		if err != nil {
+			return plugin.Expansion{}, plugin.Wrap(fmt.Errorf("swift: list %s: %w", prefix, err), plugin.Transient)
+		}
+		if len(page) == 0 {
+			return e, nil
+		}
+		for _, o := range page {
+			if strings.HasSuffix(o.Name, "/") {
+				continue
+			}
+			if len(e.Items) == maxItems {
+				return plugin.Expansion{}, fmt.Errorf("swift: %w: more than %d under %s", plugin.ErrTooMany, maxItems, ref.Key)
+			}
+			info, err := c.Stat(ctx, plugin.Ref{Container: ref.Container, Key: o.Name})
+			if err != nil {
+				return plugin.Expansion{}, err
+			}
+			e.Items = append(e.Items, plugin.Item{Key: strings.TrimPrefix(o.Name, prefix), Size: info.Size, Version: info.Version})
+		}
+		marker = page[len(page)-1].Name
+	}
 }
 
 // listedSize is the object's size in its container's listing.

@@ -16,8 +16,8 @@ import (
 
 func failedJob() *vehov1.Job {
 	return &vehov1.Job{Id: "j1", State: "FAILED", Source: &vehov1.Source{Endpoint: "a-source", Path: "demo/big.bin"},
-		Labels:    map[string]string{"try": "1"},
-		Transfers: []*vehov1.Transfer{{Id: "t1", Endpoint: "b-dest-1", State: "SUCCEEDED", Position: map[string]string{"region": "region-b"}}, {Id: "t2", Endpoint: "c-dest-1", State: "FAILED"}}}
+		Labels:       map[string]string{"try": "1"},
+		Destinations: []*vehov1.Destination{{Endpoint: "b-dest-1", State: "SUCCEEDED", Position: map[string]string{"region": "region-b"}}, {Endpoint: "c-dest-1", State: "FAILED"}}}
 }
 
 func printed(t *testing.T, format string, colours bool, msg proto.Message, columns ...string) string {
@@ -47,14 +47,14 @@ func TestFormatTable(t *testing.T) {
 		t.Errorf("colours without a terminal:\n%q", list)
 	}
 	obj := printed(t, "table", false, failedJob())
-	for _, want := range []string{"FIELD", "VALUE", "a-source", "demo/big.bin", "try", "transfers", "b-dest-1", "c-dest-1", "region-b"} {
+	for _, want := range []string{"FIELD", "VALUE", "a-source", "demo/big.bin", "try", "destinations", "b-dest-1", "c-dest-1", "region-b"} {
 		if !strings.Contains(obj, want) {
 			t.Errorf("the object lacks %q:\n%s", want, obj)
 		}
 	}
 	// the transfers: a table with a row per transfer under its header
-	if !strings.Contains(obj, "│ ID │ STATE") || strings.Count(obj, "├") < 5 {
-		t.Errorf("no table of the transfers, or no line between rows:\n%s", obj)
+	if !strings.Contains(obj, "│ STATE     │ ENDPOINT") || strings.Count(obj, "├") < 5 {
+		t.Errorf("no table of the destinations, or no line between rows:\n%s", obj)
 	}
 	// nested values are tables in the value's cell, and so on within them
 	if strings.Contains(obj, "endpoint=a-source") || strings.Contains(obj, "region=region-b") {
@@ -74,7 +74,7 @@ func TestFormatTable(t *testing.T) {
 	if err := o.print(&vehov1.ListJobsResponse{Jobs: []*vehov1.Job{failedJob()}}, "id", "state"); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ID", "STATE", "SOURCE", "LABELS", "TRANSFERS", "│ endpoint │ a-source"} {
+	for _, want := range []string{"ID", "STATE", "SOURCE", "LABELS", "DESTINATIONS", "│ endpoint │ a-source"} {
 		if !strings.Contains(wide.String(), want) {
 			t.Errorf("--wide lacks %q:\n%s", want, wide.String())
 		}

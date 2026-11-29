@@ -13,19 +13,29 @@ tenants(id, name, state, quotas jsonb, created_at)
 endpoints(id, tenant_id, name, region, driver, config jsonb,
           credential_ref, created_at)            -- no secrets stored inline
 jobs(id uuid, tenant_id, idempotency_key, source_endpoint_id, source_path,
-     source_info jsonb,            -- size, etag/version, sha256 once known
+     source_pinned, objects_total, bytes_total,   -- set by resolve
      policy jsonb,                 -- immutable snapshot (veho-distribution-policy.md)
      policy_ref, satisfied_at, completed_at, settled_at, copies_done int,
      state, deadline_at, cancel_requested bool,
      created_at, updated_at, finished_at, last_error jsonb)
-transfers(id uuid, job_id, tenant_id, destination_endpoint_id, position jsonb, dest_path,
+job_objects(tenant_id, job_id, object_no, key, phase, size, version, part_size,
+            content_type, sha256, digest)        -- veho-multi-object.md §3
+job_destinations(tenant_id, job_id, dest_no, endpoint_id, path, position,
+                 objects_total, objects_succeeded, objects_failed,
+                 objects_cancelled, stopped, state)  -- state derived
+transfers(id uuid, job_id, tenant_id, dest_no, object_no, skipped,
+          destination_endpoint_id, position jsonb, dest_path,
           state, attempt int, bytes_done bigint, bytes_total bigint,
           resume_token jsonb,        -- driver-specific (e.g. multipart upload id)
           lease_owner, lease_expires_at, fence bigint,
           last_error jsonb, started_at, finished_at)
 parts(transfer_id, part_no, offset, length, sha256, etag, state)  -- committed parts
 UNIQUE (tenant_id, idempotency_key)
+UNIQUE (job_id, dest_no, object_no)
 ```
+
+A transfer is one object to one destination; a job of one object has one
+object with an empty key (`veho-multi-object.md`).
 
 `transfers.fence` is a monotonically increasing integer incremented each time
 a node takes the lease (see §6).
@@ -36,10 +46,15 @@ Job: `ACCEPTED → RUNNING → SUCCEEDED | FAILED | CANCELLED`
 
 - `ACCEPTED`: committed, no transfer started yet.
 - `RUNNING`: at least one transfer started and not all terminal.
-- `SUCCEEDED`: the policy is met (`min_copies` of N transfers `SUCCEEDED`, with
-  the spread statements). Other transfers may still run (`on_satisfied:
-  complete`); `completed_at` (all N have a copy) and `settled_at` (all transfers
-  terminal) are set separately.
+- `SUCCEEDED`: the policy is met (`min_copies` of N destinations `SUCCEEDED`,
+  with the spread statements). Other destinations may still run
+  (`on_satisfied: complete`); `completed_at` (all N have a copy) and
+  `settled_at` (all transfers terminal) are set separately.
+
+Destination (`job_destinations.state`, derived from its counters):
+`PENDING` (not resolved) `→ RUNNING → SUCCEEDED | FAILED | CANCELLED`;
+`SUCCEEDED` when every object succeeded there, `FAILED` when one failed,
+`CANCELLED` when stopped with nothing running (`veho-multi-object.md` §4.3).
 - `FAILED`: the rule can no longer be met, or the deadline passed with the rule
   not met (per-transfer detail is authoritative). Retryable via API (FR-15).
 - The rule is evaluated by `internal/policy` in the transaction that ends a
@@ -80,11 +95,13 @@ enqueue), but this is not an expected path.
 ## 4. Workflows
 
 ### `ReplicateJob(jobID)`  (queue: `jobs`)
-1. Step `resolve`: load job, `Stat` the source, record `source_info`
-   (size, version/ETag). Transient failure → retried (§7). `NOT_FOUND` after
-   grace period → job `FAILED`.
-2. Start one child `Transfer` workflow per destination, ID
-   `"{jobID}/{transferID}"`, on queue `transfers`. Run in parallel.
+1. Step `resolve`: load job, expand the source (or `Stat` it), check the
+   quotas and the destinations' keys, record the objects and one transfer per
+   object and destination. Transient failure → retried (§7). `NOT_FOUND` →
+   job `FAILED`.
+2. Start the child `Transfer` workflows, ID `"transfer/{transferID}"`, on
+   queue `transfers`, at most `engine.job_window` at once, phase by phase at
+   each destination (`veho-multi-object.md` §4.2).
 3. As each child ends, the policy is evaluated in the transaction that ends the
    transfer (`veho-distribution-policy.md` §5.2), which sets the job state and
    the milestones `satisfied_at`, `completed_at` and `settled_at`. Wait for all

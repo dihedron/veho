@@ -394,12 +394,43 @@ func TestJobs(t *testing.T) {
 		t.Fatalf("watched: %v", last)
 	}
 	g := f.rest(t, "GET", "/v1/jobs/"+id, f.keys["a-viewer"], nil)
-	if g.code != http.StatusOK || g.body["state"] != "SUCCEEDED" || g.header.Get("ETag") == "" || len(g.body["transfers"].([]any)) != 2 {
+	if g.code != http.StatusOK || g.body["state"] != "SUCCEEDED" || g.header.Get("ETag") == "" || len(g.body["destinations"].([]any)) != 2 {
 		t.Errorf("get: %d %v", g.code, g.body)
 	}
-	tr := f.rest(t, "GET", "/v1/jobs/"+id+"/transfers", f.keys["a-viewer"], nil)
-	if tr.code != http.StatusOK || len(tr.body["transfers"].([]any)) != 2 {
-		t.Errorf("transfers: %d %v", tr.code, tr.body)
+	// MO-T12: the destinations, the transfers paged and filtered, the objects
+	for _, d := range last.GetDestinations() {
+		if d.GetState() != "SUCCEEDED" || d.GetObjects().GetDone() != 1 || d.GetObjects().GetTotal() != 1 || d.GetBytesDone() != d.GetBytesTotal() {
+			t.Errorf("destination: %v", d)
+		}
+	}
+	if last.GetSource().GetObjects() != 1 || last.GetSource().GetPinned() != "obj" {
+		t.Errorf("source: %v", last.GetSource())
+	}
+	tr := f.rest(t, "GET", "/v1/jobs/"+id+"/transfers?limit=1", f.keys["a-viewer"], nil)
+	if tr.code != http.StatusOK || len(tr.body["transfers"].([]any)) != 1 || tr.body["next_cursor"] == nil {
+		t.Fatalf("transfers: %d %v", tr.code, tr.body)
+	}
+	tr = f.rest(t, "GET", "/v1/jobs/"+id+"/transfers?limit=1&cursor="+tr.body["next_cursor"].(string), f.keys["a-viewer"], nil)
+	if tr.code != http.StatusOK || len(tr.body["transfers"].([]any)) != 1 || tr.body["next_cursor"] != nil ||
+		tr.body["transfers"].([]any)[0].(map[string]any)["destination"] != float64(1) {
+		t.Errorf("the second page: %d %v", tr.code, tr.body)
+	}
+	for q, n := range map[string]int{"destination=d2": 1, "destination=0": 1, "written=true": 2, "written=false": 0, "state=FAILED": 0} {
+		r := f.rest(t, "GET", "/v1/jobs/"+id+"/transfers?"+q, f.keys["a-viewer"], nil)
+		got, _ := r.body["transfers"].([]any)
+		if r.code != http.StatusOK || len(got) != n {
+			t.Errorf("transfers?%s: %d %v, want %d", q, r.code, r.body, n)
+		}
+	}
+	if r := f.rest(t, "GET", "/v1/jobs/"+id+"/transfers?cursor=x", f.keys["a-viewer"], nil); r.code != http.StatusBadRequest {
+		t.Errorf("a bad cursor: %d %v", r.code, r.body)
+	}
+	objs, err := c.ListObjects(as(f.keys["a-viewer"]), &vehov1.ListObjectsRequest{Id: id})
+	if err != nil || len(objs.GetObjects()) != 1 || objs.GetObjects()[0].GetKey() != "" || len(objs.GetObjects()[0].GetDigest()) != 64 {
+		t.Errorf("objects: %v, %v", objs, err)
+	}
+	if r := f.rest(t, "GET", "/v1/jobs/"+uuid.New().String()+"/objects", f.keys["a-viewer"], nil); r.code != http.StatusNotFound {
+		t.Errorf("objects of no job: %d %v", r.code, r.body)
 	}
 	l, err := c.ListJobs(as(f.keys["a-viewer"]), &vehov1.ListJobsRequest{Label: map[string]string{"ticket": "OPS-1"}, State: "SUCCEEDED"})
 	if err != nil || len(l.GetJobs()) == 0 || l.GetJobs()[0].GetId() != id {

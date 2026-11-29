@@ -1,7 +1,7 @@
 //go:build integration
 
 // Package dbos is the regression suite of the DBOS behaviours veho relies
-// on (AC-21, .specs/veho-dbos-spike.md EXT-1 to EXT-6), promoted from the
+// on (AC-21, .specs/veho-dbos-spike.md EXT-1 to EXT-7), promoted from the
 // spike. Run it on every DBOS version bump: test/lab/lab.sh test ./test/dbos.
 // The tests start real executors by running this test binary again as a
 // worker process, so that they can stop and kill them.
@@ -10,6 +10,7 @@ package dbos
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -75,10 +76,37 @@ func Parts(ctx dbos.Context, in Job) (string, error) {
 	return "ok", nil
 }
 
+// Wait is a workflow that receives Want messages on the topic "ended",
+// waiting at most a second each time (EXT-7).
+type Wait struct {
+	ID   string
+	Want int
+}
+
+// Waiter is the workflow of EXT-7: it logs each timeout, and returns the
+// messages received, in order.
+func Waiter(ctx dbos.Context, in Wait) (string, error) {
+	var got []string
+	for len(got) < in.Want {
+		m, err := dbos.Recv[string](ctx, "ended", time.Second)
+		if errors.Is(err, dbos.ErrTimeout) { // also when replayed
+			event("%s timeout", in.ID)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		event("%s got %s", in.ID, m)
+		got = append(got, m)
+	}
+	return strings.Join(got, ","), nil
+}
+
 var quiet = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 
 func register(ctx dbos.Context) error {
 	dbos.RegisterWorkflow(ctx, Parts, dbos.WithWorkflowName("Parts"))
+	dbos.RegisterWorkflow(ctx, Waiter, dbos.WithWorkflowName("Waiter"))
 	if _, err := dbos.RegisterQueue(ctx, qParts); err != nil {
 		return err
 	}
@@ -418,5 +446,42 @@ func TestFailover(t *testing.T) {
 		if n := s.count(fmt.Sprintf("%s part %d end", wf, i)); n != 1 {
 			t.Errorf("part %d ended %d times", i, n)
 		}
+	}
+}
+
+// EXT-7 (veho-multi-object.md §4.2): Recv with a timeout fails with
+// ErrTimeout when nothing came, recorded so that a replay fails the same way; a message sent before the Recv, or
+// while the executor is down, is delivered once, in order, across a
+// recovery; Send to a workflow that does not exist fails with
+// ErrNonExistentWorkflow.
+func TestSendRecv(t *testing.T) {
+	s := newSuite(t)
+	w := id("sr")
+	p := s.start(w, "")
+	wf := id("waiter")
+	h, err := dbos.Enqueue[string](s.client, qParts, "Waiter", Wait{ID: wf, Want: 3},
+		dbos.WithEnqueueWorkflowID(wf), dbos.WithEnqueueApplicationVersion(version))
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(m string) {
+		t.Helper()
+		if err := dbos.Send(s.client, wf, m, "ended"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send("m1")
+	s.waitFor(w + " " + wf + " got m1")
+	s.waitFor(w + " " + wf + " timeout")
+	_ = p.Process.Kill()
+	_ = p.Wait()
+	send("m2")
+	s.start(w, "") // the same executor recovers the waiter
+	send("m3")
+	if r, err := h.GetResult(dbos.WithHandleTimeout(120 * time.Second)); err != nil || r != "m1,m2,m3" {
+		t.Fatalf("%q, %v\n%s", r, err, strings.Join(s.lines(), "\n"))
+	}
+	if err := dbos.Send(s.client, id("nobody"), "x", "ended"); !errors.Is(err, dbos.ErrNonExistentWorkflow) {
+		t.Errorf("send to no workflow: %v", err)
 	}
 }

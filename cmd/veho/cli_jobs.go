@@ -25,6 +25,9 @@ type JobCommand struct {
 	Watch  JobWatchCommand  `command:"watch" description:"Print a job each time it changes, until it settles"`
 	Cancel JobCancelCommand `command:"cancel" description:"Cancel a job"`
 	Retry  JobRetryCommand  `command:"retry" description:"Retry the failed transfers of a failed job"`
+	// a job of many objects (veho-multi-object.md §5)
+	Objects   JobObjectsCommand   `command:"objects" description:"List the objects a job copies"`
+	Transfers JobTransfersCommand `command:"transfers" description:"List a job's transfers, one per object and destination"`
 }
 
 // jobArg is a job's ID as the command's argument.
@@ -37,7 +40,7 @@ type jobArg struct {
 // JobSubmitCommand is "veho job submit".
 type JobSubmitCommand struct {
 	apiOptions
-	Source         string   `long:"source" required:"true" description:"The source: <endpoint>:<path>"`
+	Source         string   `long:"source" required:"true" description:"The source: <endpoint>:<path>, or <endpoint>:<prefix>/ for every object under the prefix"`
 	PolicyFile     string   `long:"policy-file" description:"An inline policy document (- for standard input)"`
 	Policy         string   `long:"policy" description:"A named policy: <name>[@<version>]"`
 	Labels         []string `long:"label" description:"A label key=value (repeatable)"`
@@ -245,4 +248,39 @@ type JobRetryCommand struct {
 // Execute retries the job.
 func (cmd *JobRetryCommand) Execute([]string) error {
 	return cmd.show("veho.v1.JobService.RetryJob", &vehov1.JobRef{Id: cmd.Args.ID}, &vehov1.Job{})
+}
+
+// JobObjectsCommand is "veho job objects".
+type JobObjectsCommand struct {
+	apiOptions
+	jobArg
+	Limit  int32  `long:"limit" description:"At most this many (default 100, at most 1000)"`
+	Cursor string `long:"cursor" description:"The next page, from a previous list"`
+}
+
+// Execute prints a page of the job's objects.
+func (cmd *JobObjectsCommand) Execute([]string) error {
+	return cmd.show("veho.v1.JobService.ListObjects", &vehov1.ListObjectsRequest{Id: cmd.Args.ID, Limit: cmd.Limit, Cursor: cmd.Cursor},
+		&vehov1.ListObjectsResponse{}, "key", "phase", "size", "sha256", "digest")
+}
+
+// JobTransfersCommand is "veho job transfers".
+type JobTransfersCommand struct {
+	apiOptions
+	jobArg
+	Destination string `long:"destination" description:"Only this destination: its index in the policy, or its endpoint"`
+	State       string `long:"state" description:"Only transfers in this state"`
+	Written     bool   `long:"written" description:"Only the objects veho wrote (succeeded, not skipped)"`
+	Limit       int32  `long:"limit" description:"At most this many (default 100, at most 1000)"`
+	Cursor      string `long:"cursor" description:"The next page, from a previous list"`
+}
+
+// Execute prints a page of the job's transfers.
+func (cmd *JobTransfersCommand) Execute([]string) error {
+	req := &vehov1.ListTransfersRequest{Id: cmd.Args.ID, Destination: cmd.Destination, State: cmd.State, Limit: cmd.Limit, Cursor: cmd.Cursor}
+	if cmd.Written {
+		req.Written = proto.Bool(true)
+	}
+	return cmd.show("veho.v1.JobService.ListTransfers", req, &vehov1.ListTransfersResponse{},
+		"destination", "endpoint", "object", "state", "skipped", "bytes_done", "attempt")
 }

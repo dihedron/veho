@@ -10,7 +10,8 @@ veho tenant list
 veho tenant update <id> --state suspended            # submissions refused; running jobs go on
 veho tenant update <id> --state active
 veho tenant update <id> --max-destinations 16 --max-active-jobs 200 \
-                        --min-retry-initial 1s --max-retry-interval 1h
+                        --min-retry-initial 1s --max-retry-interval 1h \
+                        --max-objects-per-job 10000 --max-object-size 10737418240
 ```
 
 Quotas, with their defaults:
@@ -21,6 +22,9 @@ Quotas, with their defaults:
 | `max_active_jobs` | 1000 | Jobs not yet settled; beyond it a submission is refused with `quota_exceeded` |
 | `min_retry_initial` | 1 s | The shortest first retry delay a policy may set; at most 2 s |
 | `max_retry_interval` | 1 h | The longest retry delay a policy may set; at least 15 min |
+| `max_objects_per_job` | 10 000 | Objects of one job (a prefix); at most 100 000. Beyond it the job fails with `quota_exceeded` |
+| `max_transfers_per_job` | 50 000 | Objects times destinations of one job; at most 500 000 |
+| `max_object_size` | 10 GiB | The largest object a job copies, in bytes (`--max-object-size`); at most 5 TiB |
 
 The two retry bounds keep a tenant's policies from hammering a shared storage system; the policy defaults (2 s, then up to 15 min) are always within them. `tenant update` replaces all the quotas at once: give every one you want to keep.
 
@@ -159,6 +163,25 @@ The storage class of the copies is a property of the endpoint: the `s3` driver's
 - Garage accepts the header and ignores it: on Garage, leave `storage_class` unset or use `STANDARD`.
 - A transfer that meets a different class fails permanently, and the copy is left in place under its final name: deleting it is the client's choice.
 - Lifecycle rules of the bucket can move copies to another class later; veho does not watch them.
+
+## Copying a prefix
+
+A source path ending in `/` copies every object under it, each to its key under the destination's path:
+
+```bash
+veho job submit --source eu1-images:releases/2026.11/ --policy-file two-regions.json
+veho job show <id>                     # each destination: state, phase, objects done/failed/total, bytes
+veho job objects <id>                  # the objects found, with their sizes and digests
+veho job transfers <id> --destination eu2-images --state FAILED
+veho job transfers <id> --written      # only the objects veho wrote (not those already there)
+```
+
+The lists are paged: `--limit`, then `--cursor` with the `next_cursor` printed. A destination succeeds when every object succeeds there; the job's rule (`min_copies`, the spread) counts destinations, as for one object.
+
+- **Where a prefix can go:** to `file`, `s3`, `swift`, `sftp` and raw Nexus repositories. A prefix to Glance or to a Maven, npm or PyPI repository is refused at submission; an `http` source has no listing, so no prefix.
+- **A failed destination is partial:** the objects copied before the failure stay. `veho job retry` copies only the failed and cancelled ones; the others are not copied again.
+- **Objects already there:** an object whose content the destination already holds (by its sha256, or by a content-addressed name and size) is skipped unread, whatever `overwrite` says; with `overwrite: skip`, an object of the same size is skipped too. Both show in `job transfers` as `skipped`.
+- **Limits:** the tenant's `max_objects_per_job`, `max_transfers_per_job` and `max_object_size` (above); `engine.resolve_timeout` for the listing; at most `engine.job_window` transfers of one job at once.
 
 ## Rotating the key-encryption key
 

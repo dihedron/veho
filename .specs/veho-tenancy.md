@@ -102,6 +102,11 @@ bandwidth ceiling (token bucket). Defaults come from platform config; tenant
 overrides are bounded by platform maximum. Metrics are labelled by tenant
 (bounded cardinality).
 
+A job of many objects (`veho-multi-object.md` §4.5) adds `max_objects_per_job`
+(10 000, at most 100 000) and `max_transfers_per_job` (50 000, at most
+500 000), and builds `max_object_size` (10 GiB, at most 5 TiB); all three are
+checked at `resolve`.
+
 ## 5. SSRF and URL safety
 
 Because clients submit URLs, the system could be abused to read internal

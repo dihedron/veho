@@ -116,6 +116,19 @@ func (s *server) CheckConfig(ctx context.Context, r *pb.ConfigRequest) (*pb.Empt
 	return &pb.Empty{}, nil
 }
 
+// KeysOf is the driver's, or its capabilities' keys.
+func (s *server) KeysOf(ctx context.Context, r *pb.ConfigRequest) (*pb.Keys, error) {
+	k, ok := s.d.(plugin.Keyer)
+	if !ok {
+		return &pb.Keys{Keys: s.d.Capabilities().Keys}, nil
+	}
+	keys, err := k.KeysOf(ctx, r.GetConfig())
+	if err != nil {
+		return nil, unary(ctx, err)
+	}
+	return &pb.Keys{Keys: keys}, nil
+}
+
 func (s *server) ParseRef(ctx context.Context, r *pb.ParseRefRequest) (*pb.Ref, error) {
 	ref, err := s.d.ParseRef(r.GetUrl())
 	if err != nil {
@@ -250,6 +263,31 @@ func (s *server) Flows(ctx context.Context, r *pb.Handle) (*pb.FlowList, error) 
 			ServerName: f.ServerName, Handshake: f.Handshake, CaCert: f.CACert, Unprobed: f.Unprobed})
 	}
 	return out, nil
+}
+
+// Expand streams the client's expansion of the reference, one item per
+// message; a driver without an Expander answers ErrSingle.
+func (s *server) Expand(r *pb.ExpandRequest, stream pb.Driver_ExpandServer) error {
+	ctx := stream.Context()
+	c, err := s.client(r.GetClient())
+	if err != nil {
+		return err
+	}
+	x, ok := c.(plugin.Expander)
+	if !ok {
+		return toStatus(plugin.ErrSingle, stream.SetTrailer)
+	}
+	e, err := x.Expand(ctx, fromRef(r.GetRef()), int(r.GetMax()))
+	if err != nil {
+		return toStatus(err, stream.SetTrailer)
+	}
+	for _, it := range e.Items {
+		if err := stream.Send(&pb.ExpandItem{Pinned: e.Pinned, Key: it.Key, Size: it.Size, Version: it.Version, Phase: int64(it.Phase),
+			ContentType: it.ContentType, Sha256: it.SHA256}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *server) Pull(ctx context.Context, r *pb.PullRequest) (*pb.Ref, error) {

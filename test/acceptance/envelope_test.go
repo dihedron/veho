@@ -208,14 +208,19 @@ func TestEnvelopeCell(t *testing.T) {
 	probing := true
 	go func() {
 		for n := 0; ctx.Err() == nil; n++ {
-			c := tn.Clients(l.Nodes()[r.IntN(6)])
+			node, region := l.Nodes()[r.IntN(6)], labtest.Regions[r.IntN(3)]
+			c := tn.Clients(node)
 			start := time.Now()
 			_, err := c.Jobs.CreateJob(ctx, &vehov1.CreateJobRequest{
 				Source: &vehov1.ObjectRef{Endpoint: "a-source", Path: tn.Prefix + "probe"},
-				Policy: tn.Policy("p-"+strconv.Itoa(n), []labtest.Dest{{Region: labtest.Regions[r.IntN(3)], Bucket: "dest-3"}}, nil)})
+				Policy: tn.Policy("p-"+strconv.Itoa(n), []labtest.Dest{{Region: region, Bucket: "dest-3"}}, nil)})
+			ms := int(time.Since(start).Milliseconds())
 			mu.Lock()
 			if err == nil && probing {
-				latencies = append(latencies, int(time.Since(start).Milliseconds()))
+				latencies = append(latencies, ms)
+				if ms > 300 { // the outliers that make the p99, to be traced in the nodes' logs
+					t.Logf("slow probe: %d ms through %s to %s at %s", ms, node, region, start.UTC().Format(time.RFC3339Nano))
+				}
 			}
 			mu.Unlock()
 			select {

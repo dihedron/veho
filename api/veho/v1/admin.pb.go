@@ -1142,8 +1142,17 @@ type Quotas struct {
 	// The longest retry.max_interval a policy may set (FR-12); at least 15m, so
 	// that the policy default stays valid; unset is 1h.
 	MaxRetryInterval *durationpb.Duration `protobuf:"bytes,4,opt,name=max_retry_interval,json=maxRetryInterval,proto3" json:"max_retry_interval,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The most objects of a job (veho-multi-object.md §4.5); unset is
+	// 10 000, at most 100 000.
+	MaxObjectsPerJob int32 `protobuf:"varint,5,opt,name=max_objects_per_job,json=maxObjectsPerJob,proto3" json:"max_objects_per_job,omitempty"`
+	// The most transfers of a job, objects times destinations; unset is
+	// 50 000, at most 500 000.
+	MaxTransfersPerJob int32 `protobuf:"varint,6,opt,name=max_transfers_per_job,json=maxTransfersPerJob,proto3" json:"max_transfers_per_job,omitempty"`
+	// The largest object a job copies, in bytes; unset is 10 GiB, at most
+	// 5 TiB.
+	MaxObjectSize int64 `protobuf:"varint,7,opt,name=max_object_size,json=maxObjectSize,proto3" json:"max_object_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Quotas) Reset() {
@@ -1202,6 +1211,27 @@ func (x *Quotas) GetMaxRetryInterval() *durationpb.Duration {
 		return x.MaxRetryInterval
 	}
 	return nil
+}
+
+func (x *Quotas) GetMaxObjectsPerJob() int32 {
+	if x != nil {
+		return x.MaxObjectsPerJob
+	}
+	return 0
+}
+
+func (x *Quotas) GetMaxTransfersPerJob() int32 {
+	if x != nil {
+		return x.MaxTransfersPerJob
+	}
+	return 0
+}
+
+func (x *Quotas) GetMaxObjectSize() int64 {
+	if x != nil {
+		return x.MaxObjectSize
+	}
+	return 0
 }
 
 type TenantSettings struct {
@@ -2419,12 +2449,15 @@ const file_veho_v1_admin_proto_rawDesc = "" +
 	"\x06quotas\x18\x04 \x01(\v2\x0f.veho.v1.QuotasR\x06quotas\x123\n" +
 	"\bsettings\x18\x05 \x01(\v2\x17.veho.v1.TenantSettingsR\bsettings\x129\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xeb\x01\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xf5\x02\n" +
 	"\x06Quotas\x12)\n" +
 	"\x10max_destinations\x18\x01 \x01(\x05R\x0fmaxDestinations\x12&\n" +
 	"\x0fmax_active_jobs\x18\x02 \x01(\x05R\rmaxActiveJobs\x12E\n" +
 	"\x11min_retry_initial\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x0fminRetryInitial\x12G\n" +
-	"\x12max_retry_interval\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\x10maxRetryInterval\"9\n" +
+	"\x12max_retry_interval\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\x10maxRetryInterval\x12-\n" +
+	"\x13max_objects_per_job\x18\x05 \x01(\x05R\x10maxObjectsPerJob\x121\n" +
+	"\x15max_transfers_per_job\x18\x06 \x01(\x05R\x12maxTransfersPerJob\x12&\n" +
+	"\x0fmax_object_size\x18\a \x01(\x03R\rmaxObjectSize\"9\n" +
 	"\x0eTenantSettings\x12'\n" +
 	"\x0finline_policies\x18\x01 \x01(\tR\x0einlinePolicies\")\n" +
 	"\x13CreateTenantRequest\x12\x12\n" +

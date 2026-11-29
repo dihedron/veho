@@ -51,7 +51,7 @@ func (Driver) Schemes() []string { return []string{"glance"} }
 // Capabilities: Glance has no resumable upload, and the bytes of an attempt
 // go in order into one request.
 func (Driver) Capabilities() plugin.Capabilities {
-	return plugin.Capabilities{Source: true, Sink: true, RangeRead: true}
+	return plugin.Capabilities{Source: true, Sink: true, RangeRead: true, Keys: plugin.KeysSingle}
 }
 
 //go:embed schema.json

@@ -220,6 +220,15 @@ message Quotas {
   // The longest retry.max_interval a policy may set (FR-12); at least 15m, so
   // that the policy default stays valid; unset is 1h.
   google.protobuf.Duration max_retry_interval = 4;
+  // The most objects of a job (veho-multi-object.md §4.5); unset is
+  // 10 000, at most 100 000.
+  int32 max_objects_per_job = 5;
+  // The most transfers of a job, objects times destinations; unset is
+  // 50 000, at most 500 000.
+  int32 max_transfers_per_job = 6;
+  // The largest object a job copies, in bytes; unset is 10 GiB, at most
+  // 5 TiB.
+  int64 max_object_size = 7;
 }
 
 message TenantSettings {

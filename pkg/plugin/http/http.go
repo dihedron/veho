@@ -64,7 +64,7 @@ func (Driver) Name() string      { return "http" }
 func (Driver) Schemes() []string { return []string{"http", "https"} }
 
 func (Driver) Capabilities() plugin.Capabilities {
-	return plugin.Capabilities{Source: true, RangeRead: true}
+	return plugin.Capabilities{Source: true, RangeRead: true, Keys: plugin.KeysSingle}
 }
 
 // schema is the endpoint configuration's JSON Schema (PLG-10).
