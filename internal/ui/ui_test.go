@@ -97,6 +97,7 @@ func escaped(t *testing.T, p *pages, h string) {
 			Checks: []*vehov1.EndpointCheck{{State: h, Error: h, Nodes: []*vehov1.NodeCheck{{Node: h, Region: h, Results: []*vehov1.FlowResult{{Purpose: h, Host: h, Address: h, Status: h, Reason: h}}}}}}},
 		"endpoint-edit": endpointForm{Name: h, Driver: h, Location: h, CredentialRef: h, New: true, Drivers: []string{h},
 			Fields: []configField{{Name: h, Kind: "enum", Options: []string{h}, Value: h, Description: h}, {Name: h, Kind: "json", Value: h}, {Name: h, Kind: "integer", Value: h}}},
+		"secrets": []*vehov1.Secret{{Name: h, Version: 1}},
 		"submit": submitPage{Editor: editor{Tab: "form", JSON: h, JSONError: h, FormError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h},
 			Form: policyForm{Destinations: []destRow{{Endpoint: h, Path: h}}, MinCopies: h, Spread: []spreadRow{{Level: h, MinDistinct: h}},
 				OnSatisfied: h, Verify: h, Overwrite: h, Deadline: h, RetryInitial: h, RetryMax: h, Errors: map[string]string{h: h}}}, Endpoints: []*vehov1.Endpoint{{Name: h, Driver: h}}, Policies: []*vehov1.Policy{{Name: h, Version: 2}},

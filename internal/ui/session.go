@@ -262,6 +262,9 @@ func (s *Server) frame(r *http.Request, title, path string) Page {
 	if sess.tenant != "" {
 		nav = append([]NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}, {Path: "/ui/endpoints", Label: "Endpoints"}}, nav...)
 	}
+	if p.Role == "admin" {
+		nav = append(nav[:len(nav)-1], NavItem{Path: "/ui/secrets", Label: "Secrets"}, nav[len(nav)-1])
+	}
 	for _, n := range nav {
 		n.Current = n.Path == path
 		p.Nav = append(p.Nav, n)

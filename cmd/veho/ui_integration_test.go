@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -782,5 +783,62 @@ func TestUIEndpoints(t *testing.T) {
 	}
 	if p := bob.post("/ui/endpoints/e2/test", url.Values{}, vp); p.code != http.StatusForbidden {
 		t.Errorf("a viewer tests: %d", p.code)
+	}
+}
+
+// UI-T6 for the secrets: set, replaced and deleted by an admin, the value
+// in no response, every response no-store; a viewer is refused.
+func TestUISecrets(t *testing.T) {
+	l := setupUI(t)
+	l.corp.Set("alice", "2", time.Hour)
+	b := l.browser(t)
+	home := b.login("/ui/login/corp?next=/ui/")
+	if !strings.Contains(home.body, `href="/ui/secrets"`) {
+		t.Errorf("an admin has no Secrets: %s", home.body)
+	}
+	canary := "canary-" + uuid.New().String()
+	var seen []page
+	pg := b.get(uiOrigin + "/ui/secrets")
+	seen = append(seen, pg)
+	for i, v := range []string{canary + "\r\nsecond line", canary + "-2"} {
+		p := b.post("/ui/secrets", url.Values{"name": {"s1"}, "value": {v}}, pg)
+		if p.code != http.StatusOK || p.header.Get("HX-Redirect") != "/ui/secrets" {
+			t.Fatalf("set %d: %d %s", i, p.code, p.body)
+		}
+		pg = b.get(uiOrigin + "/ui/secrets")
+		seen = append(seen, p, pg)
+	}
+	if !strings.Contains(pg.body, `<td class="mono">s1</td><td>2</td>`) {
+		t.Errorf("the secret, version 2: %s", pg.body)
+	}
+	var stored int
+	if err := l.db.QueryRow(context.Background(), "select count(*) from veho.secrets where name = 's1'").Scan(&stored); err != nil || stored != 1 {
+		t.Errorf("stored: %v %d", err, stored)
+	}
+	if p := b.post("/ui/secrets", url.Values{"name": {"s2"}}, pg); p.code != http.StatusUnprocessableEntity {
+		t.Errorf("no value: %d", p.code)
+	}
+	if p := b.post("/ui/secrets/s1/delete", url.Values{}, pg); p.code != http.StatusOK {
+		t.Errorf("delete: %d %s", p.code, p.body)
+	}
+	pg = b.get(uiOrigin + "/ui/secrets")
+	seen = append(seen, pg)
+	if strings.Contains(pg.body, ">s1<") {
+		t.Errorf("deleted, still listed: %s", pg.body)
+	}
+	for _, p := range seen {
+		if strings.Contains(p.body, canary) || strings.Contains(fmt.Sprint(p.header), canary) || p.header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: the value, or not no-store: %v", p.url, p.header)
+		}
+	}
+
+	l.corp.Set("bob", "1", time.Hour)
+	bob := l.browser(t)
+	tp := bob.login("/ui/login/corp?next=/ui/")
+	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+		t.Fatalf("pick a tenant: %d", got.code)
+	}
+	if p := bob.get(uiOrigin + "/ui/secrets"); p.code != http.StatusForbidden || strings.Contains(p.body, `href="/ui/secrets"`) {
+		t.Errorf("a viewer's secrets: %d %s", p.code, p.body)
 	}
 }
