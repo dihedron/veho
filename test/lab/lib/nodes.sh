@@ -112,6 +112,8 @@ drivers:
   - {name: file}
   # the regions' Garage, on the lab's private network (the dial guard)
   - {name: s3, path: /usr/libexec/veho/plugins/veho-plugin-s3, sha256: $2, settings: {allow_cidrs: [10.60.0.0/16]$(proxy_settings)}}
+  # the OCI registries of the lab (lab.sh oci up) and public ones (Docker Hub)
+  - {name: oci, path: /usr/libexec/veho/plugins/veho-plugin-oci, sha256: $3, settings: {allow_cidrs: [10.60.0.0/16]}}
 api:
   listen: "$(inner_ip "$name"):$NODE_API_PORT"
   tls: {cert_file: /etc/veho/tls/server.crt, key_file: /etc/veho/tls/server.key}
@@ -141,7 +143,7 @@ nodes_down() {
 nodes_deploy() {
 	section "Deploy"
 	[[ "$(env_get '.nodes // ""')" == "$(node_names)" ]] || die "no nodes: run lab.sh nodes up"
-	local bin="$LAB_STATE_DIR/bin" name x wf="" binary s3sum targets=()
+	local bin="$LAB_STATE_DIR/bin" name x wf="" binary s3sum ocisum targets=()
 	while (($#)); do
 		case "$1" in
 		--workflow-version) wf="${2:?--workflow-version: a version}" && shift 2 ;;
@@ -153,7 +155,9 @@ nodes_deploy() {
 	make -C "$REPO_DIR" compile >"$LAB_STATE_DIR/build.log" 2>&1 || die "make compile failed: see $LAB_STATE_DIR/build.log"
 	cp "$REPO_DIR/dist/veho_linux_amd64_v1/veho" "$bin/veho"
 	cp "$REPO_DIR/dist/veho-plugin-s3_linux_amd64_v1/veho-plugin-s3" "$bin/veho-plugin-s3"
+	cp "$REPO_DIR/dist/veho-plugin-oci_linux_amd64_v1/veho-plugin-oci" "$bin/veho-plugin-oci"
 	s3sum="$(sha256sum "$bin/veho-plugin-s3" | cut -d' ' -f1)"
+	ocisum="$(sha256sum "$bin/veho-plugin-oci" | cut -d' ' -f1)"
 	binary="$bin/veho"
 	if [[ -n "$wf" ]]; then
 		# AC-20: a build whose workflows DBOS takes for another version
@@ -170,6 +174,7 @@ nodes_deploy() {
 		inner_push "$binary" "$name" /usr/bin/veho 0755
 		inner_exec "$name" install -d -o root -g root -m 0755 /usr/libexec/veho/plugins
 		inner_push "$bin/veho-plugin-s3" "$name" /usr/libexec/veho/plugins/veho-plugin-s3 0755
+		inner_push "$bin/veho-plugin-oci" "$name" /usr/libexec/veho/plugins/veho-plugin-oci 0755
 		# the lab CA in the system's roots: S3 has no ca_cert (the outside S3)
 		inner_push "$LAB_STATE_DIR/pki/ca.crt" "$name" /usr/local/share/ca-certificates/veho-lab.crt 0644
 		inner_exec "$name" update-ca-certificates >/dev/null 2>&1
@@ -179,7 +184,7 @@ nodes_deploy() {
 		inner_push "$LAB_STATE_DIR/pki/$name.crt" "$name" /etc/veho/tls/server.crt 0644
 		inner_push "$LAB_STATE_DIR/pki/$name.key" "$name" /etc/veho/tls/server.key 0640
 		inner_exec "$name" chgrp veho /etc/veho/tls/server.key
-		node_yaml "$name" "$s3sum"
+		node_yaml "$name" "$s3sum" "$ocisum"
 		inner_push "$REPO_DIR/packaging/veho.service" "$name" /usr/lib/systemd/system/veho.service 0644
 		# the AppArmor profiles, enforced, as the deb's postinstall loads them
 		# (.specs/veho-packaging.md, PK-T3)

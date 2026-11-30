@@ -2,7 +2,7 @@
 
 This file specifies the `oci` driver: OCI images and artifacts copied between registries, and between registries and object storage or files, as OCI image layouts. It is part of `veho_specification.md` (backlog 49); it builds on multi-object jobs (`veho-multi-object.md`: the `Expander`, phases, `Keys: oci`, the content-addressed skip), the driver contract (`veho-plugins.md`), the source rules (`veho-sources.md`) and the plugin distribution (`veho-plugin-distribution.md`). It follows the `nexus` driver (`veho-nexus.md`), whose patterns it reuses.
 
-Status: approved, 2026-11-29, with the decisions of §11 (decisions 6 to 8). Steps 1 to 5 and 7 of §10 done (OCI-T1 to OCI-T7, OCI-T9 passing); step 6, the lab (OCI-T8, AC-28), not yet.
+Status: approved, 2026-11-29, with the decisions of §11 (decisions 6 to 8). All the steps of §10 done; OCI-T1 to OCI-T9 pass, OCI-T8 (AC-28) on the lab since 2026-11-30: Ubuntu 26.04 from Docker Hub to zot and run from there with podman, signed with cosign 3 (a referrer), copied to distribution (the fallback tag) and verified there, to Garage as a layout and back with the same digest. Nexus `docker` repositories (§4.4) not yet in the lab.
 
 ## 1. Decisions (2026-11-29, the maintainer)
 

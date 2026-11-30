@@ -36,7 +36,7 @@ Known limits of this version (numbers of `.specs/veho-backlog.md`):
 - Streams (`WatchJob`) and X.509-SVID callers are not forwarded and pay every round trip to the primary (47).
 - A tenant runs at most `engine.tenant_concurrency` (default 4) transfers at once across the cluster, so a prefix copy moves 4 objects at a time.
 - A prefix copy is partial at a failed destination: the objects copied before the failure stay (`veho job retry` copies the rest).
-- The `oci` driver is tested against go-containerregistry's registry, not yet against real registries in the lab (zot, distribution, Nexus; AC-28); it needs chunked uploads and does not mount blobs across repositories.
+- The `oci` driver is tested on the lab with zot, CNCF distribution and Docker Hub (AC-28), not yet with Nexus or Harbor; it needs chunked uploads and does not mount blobs across repositories.
 - The latency envelope is measured from 25 to 200 ms; 400 and 800 ms, and phase B, are still to be run; the state store's 24-hour stability over the real WAN and an eight-hour chaos soak are still to be run (3, 18, 28).
 - Packaging for Rocky/Alma has no SELinux policy yet (42).
 

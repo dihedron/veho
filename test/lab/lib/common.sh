@@ -103,6 +103,8 @@ inner_ip() {
 	s3-?) region="${name#s3-}" host=20 ;;
 	nexus-?) region="${name#nexus-}" host=40 ;;
 	proxy-?) region="${name#proxy-}" host=50 ;;
+	zot-?) region="${name#zot-}" host=60 ;;
+	dist-?) region="${name#dist-}" host=61 ;;
 	veho-??) region="${name:5:1}" host="3${name:6:1}" ;;
 	*) die "no address for $name" ;;
 	esac
