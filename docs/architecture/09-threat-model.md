@@ -42,6 +42,11 @@ The threats veho is designed against, how it meets them in this version, and wha
 | An object skipped as present that is not the same content | A skip needs the destination's sha256 checksum, or a content-addressed name and the same size |
 | A registry or its token service makes a node reach an internal address, or collects the credentials | `https` only; the dial guard on every connection, redirects included; credentials only to the registry and its listed `token_realms`, dropped on a redirect; redirects followed only for blob reads |
 | A tampered blob or manifest, or a crafted graph | Digests checked by the destination registry and by veho for manifests; manifests at most 4 MiB, referrers at most 3 deep and 64 a manifest, every object counted against the quotas; keys made from digests only |
+| Script injected into the Web UI (XSS) | Contextual escaping of every value (`html/template`), no inline script or style, a Content-Security-Policy with a per-response nonce and no `unsafe-inline` or `unsafe-eval`; HTMX's CSP extension drops any htmx attribute without the response's nonce |
+| A forged request from another site (CSRF), or the UI framed (clickjacking) | `SameSite=Strict` session cookie; a CSRF token derived from the cookie on every change, and the request's `Sec-Fetch-Site` or `Origin` checked, before the session is read; `frame-ancestors 'none'` and `X-Frame-Options: DENY` |
+| A Web UI session stolen or kept alive | Cookies `__Host-`, `Secure`, `HttpOnly`; only their SHA-256 stored; tokens encrypted under the KEK; idle and absolute timeouts; sign-out revokes the refresh token; back-channel logout; the platform administrator can end any session |
+| A login redirected to another site, or a login injected | The destination after login is a path under `/ui/` only; state, nonce and PKCE verifier sealed in a short-lived cookie; the issuer's `iss` checked on the callback; the ID token's subject must be the access token's |
+| A credential shown on screen leaks | A secret's value never shown; an API key or a webhook's secret shown once, in a response that is never cached (`no-store` on every page) |
 | A tag moved without consent | The tag is set last, and a tag already pointing elsewhere follows the job's `overwrite` (refused by default) |
 
 :::

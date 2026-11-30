@@ -35,6 +35,7 @@ type uiLab struct {
 	tenants     [2]string
 	roots       *x509.CertPool
 	ca          string // the node's certificate
+	src         string // the root of the endpoint src, once seeded
 	db          *pgx.Conn
 }
 
@@ -473,6 +474,7 @@ func (l *uiLab) seed(t *testing.T) (*cli, func(name, content string) string) {
 	t.Setenv("VEHO_TOKEN", stdout(t, func() error { return ba.Execute(nil) }))
 	c := &cli{t: t, url: uiOrigin, ca: l.ca, api: "grpc"}
 	src, dst, files := t.TempDir(), t.TempDir(), t.TempDir()
+	l.src = src
 	if err := os.WriteFile(filepath.Join(src, "obj"), []byte(strings.Repeat("v", 1<<20)), 0o600); err != nil {
 		t.Fatal(err)
 	}

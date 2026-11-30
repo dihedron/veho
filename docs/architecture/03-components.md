@@ -15,6 +15,7 @@ One process, `veho serve`, holds every component.
 | Endpoint checks | Each executor answers, at its heartbeat, the network checks of the endpoints: it probes the flows the driver reported (resolved here, each address through the driver's dial guard, or through its forward proxy) with netcheck, and records its results |
 | Audit | One JSON event per change of state, to the system log |
 | Metrics | Prometheus, on a separate listener |
+| Web UI | Pages under `/ui/` on the API's listener, rendered on the server with HTMX; each action a call of the API in process, as the signed-in person; sessions in the state store (off by default) |
 
 ## Queues and concurrency
 
@@ -44,3 +45,11 @@ The event is written to an **outbox** table by a trigger, in the very transactio
 A webhook's secret is in the secret store, under a reserved name, and shown once. Each request carries `Veho-Signature: t=<seconds>,v1=<HMAC-SHA256 of "t.body">`; during a rotation the old secret signs too, for 24 hours.
 
 The URL is the tenant's, so it is guarded (SEC-12, SEC-13): `https` only, no user information, no redirect, no proxy, and the address actually dialled is checked after the name is resolved, so a name that resolves to, or is rebound to, a loopback, private, link-local, multicast or metadata address is refused, unless the operator listed its range (`notifications.allow_cidrs`; the metadata addresses never). A tenant sees only a class of failure (`status`, `forbidden`, `timeout`, `connect`, `tls`), never an address or a body.
+
+## The Web UI
+
+The UI (`internal/ui`) is a client of the API that happens to live in the same process. Its handlers render Go templates, embedded in the binary with a vendored HTMX 4 whose SHA-256 a test checks, and call the API through an in-memory gRPC connection with the session's access token as the bearer, its tenant, and the browser's address: the API's interceptors authenticate, authorise, limit and audit those calls as any other, and the UI has no database access of its own but its sessions. A browser never calls `/v1`; the API refuses cookies, and the UI refuses bearer tokens.
+
+People sign in with the authorisation code flow and PKCE against an issuer the API trusts. The login's state, nonce and verifier travel in a short-lived cookie sealed with a cluster key (stored wrapped by the KEK), so any node can complete a login another started. A session is a random cookie (`__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`) whose SHA-256 keys a row holding the tokens, encrypted under the KEK; the access token is refreshed under the row's lock shortly before it expires, so two nodes never refresh at once. Every change carries a CSRF token derived from the cookie and must come from the UI's own origin, checked before the session is read.
+
+A running job's page polls its live part every 2 seconds with the job's ETag, answered `304` while nothing changed, and stops when the job settles: no stream is held open. The policy editor keeps the policy as decoded JSON on the server, which renders the form and the canonical JSON from it as the person types, so that the browser has no second parser and a field the form does not know is never dropped.
