@@ -86,7 +86,9 @@ func escaped(t *testing.T, p *pages, h string) {
 		"dashboard": dashboard{Running: count{N: 2, More: true}, Failures: []*vehov1.Job{hostileJob(h, false)},
 			Unreachable: []endpointProblem{{Name: h, Problem: h}}},
 		"jobs": jobsPage{Jobs: []*vehov1.Job{hostileJob(h, true)}, Filter: jobFilter{State: h, Source: h, Label: h, Since: h}, Next: "/ui/jobs?cursor=" + h, States: jobStates},
-		"job": jobPage{Live: live(hostileJob(h, true)), Filter: transferFilter{Destination: h, State: h, Written: h},
+		"submit": submitPage{Endpoints: []*vehov1.Endpoint{{Name: h, Driver: h}}, Policies: []*vehov1.Policy{{Name: h, Version: 2}},
+			Form: url.Values{"endpoint": {h}, "path": {h}, "policy": {h}, "document": {h}, "labels": {h}, "platforms": {h}, "ref_name": {h}}, Key: h},
+		"job": jobPage{Live: liveJob{Job: hostileJob(h, true), Operate: true, ETag: h, Poll: true}, Filter: transferFilter{Destination: h, State: h, Written: h},
 			Transfers: []*vehov1.Transfer{{Id: h, Endpoint: h, Path: h, State: h, Object: h, Skipped: h, LastError: &vehov1.Problem{Code: h, Message: h}}},
 			Objects:   []*vehov1.Object{{Key: h, Version: h, ContentType: h, Sha256: h, Digest: h}}, NextTransfers: "/ui/?" + h, NextObjects: "/ui/?" + h},
 		"tenant":   map[string]any{"Tenants": []*vehov1.TenantRole{{Tenant: h, Role: h}}, "Next": h},
@@ -130,7 +132,8 @@ func hostileJob(h string, running bool) *vehov1.Job {
 }
 
 // UI-T5, the page's half: a job's live part polls with its ETag while the
-// job is not settled, and stops when it is.
+// job is not settled, and stops when it is; it offers Cancel to an
+// operator while the job runs. Cancel to an operator while it runs.
 func TestJobLive(t *testing.T) {
 	p, err := parse()
 	if err != nil {
@@ -138,11 +141,28 @@ func TestJobLive(t *testing.T) {
 	}
 	for _, running := range []bool{true, false} {
 		j := hostileJob("x", running)
+		if j.State = "FAILED"; running {
+			j.State = "RUNNING"
+		}
 		var buf bytes.Buffer
 		if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "job-live", live(j)); err != nil {
 			t.Fatal(err)
 		}
 		out := buf.String()
+		for _, operate := range []bool{true, false} {
+			l := live(j)
+			l.Operate = operate
+			var buf bytes.Buffer
+			if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "job-live", l); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(buf.String(), `hx-post="/ui/jobs/x/cancel"`); got != (operate && running) {
+				t.Errorf("running %v, operate %v: cancel offered %v", running, operate, got)
+			}
+			if got := strings.Contains(buf.String(), `hx-post="/ui/jobs/x/retry"`); got != (operate && !running) {
+				t.Errorf("running %v, operate %v: retry offered %v", running, operate, got)
+			}
+		}
 		polls := strings.Contains(out, `hx-trigger="every 2s"`) && strings.Contains(out, `data-etag="`+template.HTMLEscapeString(vehov1.ETag(j))+`"`)
 		if polls != running {
 			t.Errorf("running %v: polls %v: %s", running, polls, out)

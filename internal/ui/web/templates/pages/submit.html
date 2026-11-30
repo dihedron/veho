@@ -1,0 +1,34 @@
+{{define "content"}}{{with .Content}}{{$f := .Form}}<h1>Submit a job</h1>
+<form class="card" method="post" action="/ui/jobs" hx-post="/ui/jobs" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" {{hxnonce}}>
+  <input type="hidden" name="idempotency_key" value="{{.Key}}">
+  <fieldset>
+    <legend>Source</legend>
+    <label>Endpoint <select name="endpoint" required>
+      <option value="">choose one</option>{{range .Endpoints}}<option value="{{.Name}}"{{if eq .Name ($f.Get "endpoint")}} selected{{end}}>{{.Name}} ({{.Driver}})</option>{{end}}
+    </select></label>
+    <label>Path <input name="path" required value="{{$f.Get "path"}}" aria-describedby="path-hint"></label>
+    <p id="path-hint" class="hint">An object's path, or a prefix ending in <span class="mono">/</span> for every object under it.</p>
+    <details>
+      <summary>OCI images</summary>
+      <label>Format <select name="format"><option value="">the endpoint's driver</option><option value="oci-layout"{{if eq ($f.Get "format") "oci-layout"}} selected{{end}}>an OCI image layout under the path</option></select></label>
+      <label>Platforms <input name="platforms" value="{{$f.Get "platforms"}}" placeholder="linux/amd64, linux/arm64" aria-describedby="platforms-hint"></label>
+      <p id="platforms-hint" class="hint">os/arch[/variant], separated by commas; empty copies every platform.</p>
+      <label>Referrers <select name="referrers"><option value="">all (the default)</option><option value="all">all</option><option value="none">none</option></select></label>
+      <label>Reference name <input name="ref_name" value="{{$f.Get "ref_name"}}" aria-describedby="ref-hint"></label>
+      <p id="ref-hint" class="hint">A layout's manifest, by its org.opencontainers.image.ref.name.</p>
+    </details>
+  </fieldset>
+  <fieldset>
+    <legend>Policy</legend>
+    <label class="field-radio"><input type="radio" name="policy_kind" value="named"{{if eq ($f.Get "policy_kind") "named"}} checked{{end}}> A named policy</label>
+    <label>Policy <select name="policy"><option value="">choose one</option>{{range .Policies}}<option value="{{.Name}}"{{if eq .Name ($f.Get "policy")}} selected{{end}}>{{.Name}} (latest: version {{.Version}})</option>{{end}}</select></label>
+    <label>Version <input name="version" inputmode="numeric" value="{{$f.Get "version"}}" placeholder="latest"></label>
+    <label class="field-radio"><input type="radio" name="policy_kind" value="inline"{{if eq ($f.Get "policy_kind") "inline"}} checked{{end}}> A policy of this job, in JSON</label>
+    <label>Policy document <textarea name="document" rows="10" class="mono" spellcheck="false">{{$f.Get "document"}}</textarea></label>
+  </fieldset>
+  <label>Labels <textarea name="labels" rows="3" class="mono" aria-describedby="labels-hint">{{$f.Get "labels"}}</textarea></label>
+  <p id="labels-hint" class="hint">One key=value a line.</p>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Submit</button>
+</form>
+{{end}}{{end}}

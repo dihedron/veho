@@ -232,19 +232,32 @@ func (s *Server) setTenant(ctx context.Context, h []byte, tenant string) error {
 	return err
 }
 
+// role is the person's role in the session's tenant, as the API says, and
+// how many tenants the person may enter; "" and 0 when the API cannot say.
+func (s *Server) role(r *http.Request) (string, int) {
+	sess := current(r)
+	who, err := vehov1.NewIdentityServiceClient(s.conn).WhoAmI(call(r, sess), &vehov1.WhoAmIRequest{})
+	if err != nil {
+		return "", 0
+	}
+	role := ""
+	for _, t := range who.GetTenants() { // an OIDC identity's, everywhere
+		if t.GetTenant() == sess.tenant {
+			role = t.GetRole()
+		}
+	}
+	return role, len(who.GetTenants())
+}
+
+// operates: role may act on jobs (the API's RoleOperator and above).
+func operates(role string) bool { return role == "operator" || role == "admin" }
+
 // frame is the layout's data for a signed-in page: the person's role in
 // the session's tenant as the API says, the navigation.
 func (s *Server) frame(r *http.Request, title, path string) Page {
 	sess := current(r)
 	p := Page{Title: title, CSRF: sess.csrf, User: sess.identity, Tenant: sess.tenant}
-	if who, err := vehov1.NewIdentityServiceClient(s.conn).WhoAmI(call(r, sess), &vehov1.WhoAmIRequest{}); err == nil {
-		for _, t := range who.GetTenants() { // an OIDC identity's, everywhere
-			if t.GetTenant() == sess.tenant {
-				p.Role = t.GetRole()
-			}
-		}
-		p.Tenants = len(who.GetTenants())
-	}
+	p.Role, p.Tenants = s.role(r)
 	nav := []NavItem{{Path: "/ui/sessions", Label: "Sessions"}}
 	if sess.tenant != "" {
 		nav = append([]NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}}, nav...)

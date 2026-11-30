@@ -3,10 +3,14 @@ package ui
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -119,6 +123,7 @@ type jobFilter struct {
 var sinces = map[string]time.Duration{"1h": time.Hour, "24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour}
 
 type jobsPage struct {
+	Submit bool // the person may submit a job
 	Jobs   []*vehov1.Job
 	Filter jobFilter
 	Next   string // the next page's URL, or ""
@@ -151,6 +156,7 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 		jp.Next = "/ui/jobs?" + with(q, "cursor", c)
 	}
 	p := s.frame(r, "Jobs", "/ui/jobs")
+	jp.Submit = operates(p.Role)
 	p.Content = jp
 	s.page(w, r, http.StatusOK, "jobs", p)
 }
@@ -168,9 +174,10 @@ func with(q url.Values, key, value string) string {
 // liveJob is a job's live part: its state and destinations, polled while
 // it is not settled (veho-webui.md §3).
 type liveJob struct {
-	Job  *vehov1.Job
-	ETag string
-	Poll bool
+	Job     *vehov1.Job
+	ETag    string
+	Poll    bool
+	Operate bool // the person may cancel and retry
 }
 
 func live(j *vehov1.Job) liveJob {
@@ -229,6 +236,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := s.frame(r, "Job "+id, "/ui/jobs")
+	jp.Live.Operate = operates(p.Role)
 	p.Content = jp
 	s.page(w, r, http.StatusOK, "job", p)
 }
@@ -247,5 +255,149 @@ func (s *Server) jobLive(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	role, _ := s.role(r)
+	l.Operate = operates(role)
 	s.fragment(w, r, http.StatusOK, "job-live", l)
+}
+
+// jobAction is POST /ui/jobs/{id}/cancel and /retry: the job's page again,
+// or the API's refusal in place.
+func (s *Server) jobAction(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	jobs, ctx := vehov1.NewJobServiceClient(s.conn), call(r, current(r))
+	var err error
+	if strings.HasSuffix(r.URL.Path, "/cancel") {
+		_, err = jobs.CancelJob(ctx, &vehov1.JobRef{Id: id})
+	} else {
+		_, err = jobs.RetryJob(ctx, &vehov1.JobRef{Id: id})
+	}
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	go2(w, r, "/ui/jobs/"+url.PathEscape(id))
+}
+
+// submitPage is the submission form's content.
+type submitPage struct {
+	Endpoints []*vehov1.Endpoint
+	Policies  []*vehov1.Policy
+	Form      url.Values // the values to show again
+	Key       string     // the idempotency key of this form
+}
+
+// submitPage is GET /ui/jobs/new: the submission form, with a fresh
+// idempotency key, so that a form sent twice makes one job.
+func (s *Server) submitPage(w http.ResponseWriter, r *http.Request) {
+	ctx := call(r, current(r))
+	eps, err := vehov1.NewEndpointServiceClient(s.conn).ListEndpoints(ctx, &vehov1.ListEndpointsRequest{})
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	pols, err := vehov1.NewPolicyServiceClient(s.conn).ListPolicies(ctx, &vehov1.ListPoliciesRequest{})
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	p := s.frame(r, "Submit a job", "/ui/jobs")
+	p.Content = submitPage{Endpoints: eps.GetEndpoints(), Policies: pols.GetPolicies(), Form: url.Values{"policy_kind": {"named"}}, Key: uuid.NewV7().String()}
+	s.page(w, r, http.StatusOK, "submit", p)
+}
+
+// submit is POST /ui/jobs: an inline policy validated first, then the job;
+// the job's page, or the refusal in the form.
+func (s *Server) submit(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		s.message(w, r, http.StatusUnprocessableEntity, "Submit", "The form cannot be read.")
+		return
+	}
+	req, err := submitRequest(r.PostForm)
+	if err != nil {
+		s.message(w, r, http.StatusUnprocessableEntity, "Submit", err.Error())
+		return
+	}
+	ctx := call(r, current(r))
+	if req.GetPolicy() != nil {
+		v, err := vehov1.NewPolicyServiceClient(s.conn).ValidatePolicy(ctx, &vehov1.ValidatePolicyRequest{Policy: req.GetPolicy()})
+		if err != nil {
+			s.apiError(w, r, err)
+			return
+		}
+		if !v.GetValid() {
+			s.message(w, r, http.StatusUnprocessableEntity, "Submit", "The policy is not valid: "+v.GetMessage())
+			return
+		}
+	}
+	j, err := vehov1.NewJobServiceClient(s.conn).CreateJob(ctx, req)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	go2(w, r, "/ui/jobs/"+url.PathEscape(j.GetId()))
+}
+
+// refusal is an error written for the person: a sentence.
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
+// submitRequest is the job the submission form f asks for; its error is
+// for the person.
+func submitRequest(f url.Values) (*vehov1.CreateJobRequest, error) {
+	get := func(k string) string { return strings.TrimSpace(f.Get(k)) }
+	req := &vehov1.CreateJobRequest{IdempotencyKey: get("idempotency_key"), Source: &vehov1.ObjectRef{Endpoint: get("endpoint"), Path: get("path")}}
+	if req.Source.Endpoint == "" || req.Source.Path == "" {
+		return nil, refusal("Choose the source's endpoint and give its path.")
+	}
+	switch req.Source.Format = get("format"); req.Source.Format {
+	case "", "oci-layout":
+	default:
+		return nil, refusal("The source's format is the driver's or oci-layout.")
+	}
+	oci := &vehov1.OCIOptions{Referrers: get("referrers"), RefName: get("ref_name")}
+	if oci.Referrers != "" && oci.Referrers != "all" && oci.Referrers != "none" {
+		return nil, refusal("The referrers are all or none.")
+	}
+	oci.Platforms = strings.FieldsFunc(get("platforms"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' || c == '\r' || c == '\t' })
+	if len(oci.Platforms) > 0 || oci.Referrers != "" || oci.RefName != "" {
+		req.Source.Oci = oci
+	}
+	for line := range strings.Lines(f.Get("labels")) {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if k = strings.TrimSpace(k); !ok || k == "" {
+			return nil, refusal("Each label is a line key=value.")
+		}
+		if req.Labels == nil {
+			req.Labels = map[string]string{}
+		}
+		req.Labels[k] = strings.TrimSpace(v)
+	}
+	switch get("policy_kind") {
+	case "named":
+		ref := &vehov1.PolicyRef{Name: get("policy")}
+		if ref.Name == "" {
+			return nil, refusal("Choose a policy.")
+		}
+		if v := get("version"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 32)
+			if err != nil || n < 0 {
+				return nil, refusal("A policy's version is a number; empty is the latest.")
+			}
+			ref.Version = int32(n)
+		}
+		req.PolicyRef = ref
+	case "inline":
+		st := &structpb.Struct{}
+		if err := protojson.Unmarshal([]byte(f.Get("document")), st); err != nil {
+			return nil, refusal("The policy is not a JSON object: " + err.Error())
+		}
+		req.Policy = st
+	default:
+		return nil, refusal("Choose a named policy or write one.")
+	}
+	return req, nil
 }

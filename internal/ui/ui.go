@@ -132,6 +132,10 @@ func (s *Server) Handler() http.Handler {
 	signedIn.HandleFunc("GET /ui/jobs", s.jobs)
 	signedIn.HandleFunc("GET /ui/jobs/{id}", s.job)
 	signedIn.HandleFunc("GET /ui/jobs/{id}/live", s.jobLive)
+	signedIn.HandleFunc("GET /ui/jobs/new", s.submitPage)
+	signedIn.HandleFunc("POST /ui/jobs", s.submit)
+	signedIn.HandleFunc("POST /ui/jobs/{id}/cancel", s.jobAction)
+	signedIn.HandleFunc("POST /ui/jobs/{id}/retry", s.jobAction)
 	signedIn.HandleFunc("GET /ui/tenant", s.tenantPage)
 	signedIn.HandleFunc("POST /ui/tenant", s.tenantPick)
 	signedIn.HandleFunc("POST /ui/logout", s.logout)
@@ -348,7 +352,17 @@ func (s *Server) fragment(w http.ResponseWriter, r *http.Request, status int, na
 }
 
 // message answers status with the message page: an error, or a notice.
+// An htmx request gets an alert instead: in the form's error container for
+// 409 and 422 (its hx-status), else in the page's (as ligo's).
 func (s *Server) message(w http.ResponseWriter, r *http.Request, status int, title, text string) {
+	if r.Header.Get("HX-Request") != "" {
+		if status != http.StatusConflict && status != http.StatusUnprocessableEntity {
+			w.Header().Set("HX-Retarget", "#page-errors")
+			w.Header().Set("HX-Reswap", "innerHTML")
+		}
+		s.fragment(w, r, status, "alert", map[string]string{"Message": text, "RequestID": w.Header().Get("X-Request-Id")})
+		return
+	}
 	p := Page{Title: title, Content: map[string]string{"Text": text, "RequestID": w.Header().Get("X-Request-Id")}}
 	if sess := current(r); sess != nil {
 		p = s.frame(r, title, "")
@@ -369,8 +383,10 @@ func (s *Server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 		s.message(w, r, http.StatusForbidden, "Refused", st.Message())
 	case codes.NotFound:
 		s.message(w, r, http.StatusNotFound, "Not found", st.Message())
-	case codes.InvalidArgument, codes.FailedPrecondition, codes.AlreadyExists:
+	case codes.InvalidArgument:
 		s.message(w, r, http.StatusUnprocessableEntity, "Refused", st.Message())
+	case codes.FailedPrecondition, codes.AlreadyExists:
+		s.message(w, r, http.StatusConflict, "Refused", st.Message())
 	case codes.ResourceExhausted:
 		w.Header().Set("Retry-After", "5")
 		s.message(w, r, http.StatusTooManyRequests, "Slow down", st.Message())

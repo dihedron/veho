@@ -1,4 +1,5 @@
 {{define "content"}}{{with .Content}}<h1>Jobs</h1>
+{{if .Submit}}<p><a class="button" href="/ui/jobs/new">Submit a job</a></p>{{end}}
 <form class="filters" method="get" action="/ui/jobs" hx-get="/ui/jobs" hx-select="#jobs" hx-target="#jobs" hx-swap="outerHTML" hx-push-url="true" {{hxnonce}}>
   <label>State <select name="state"><option value="">any</option>{{$state := .Filter.State}}{{range .States}}<option{{if eq . $state}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label>Source endpoint <input name="source" value="{{.Filter.Source}}"></label>

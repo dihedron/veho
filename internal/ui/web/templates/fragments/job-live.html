@@ -1,4 +1,9 @@
 {{define "job-live"}}<section id="job-live" aria-live="polite"{{if .Poll}} data-etag="{{.ETag}}" hx-get="/ui/jobs/{{.Job.Id}}/live" hx-trigger="every 2s" hx-swap="outerHTML" {{hxnonce}}{{end}}>{{with .Job}}
+{{if $.Operate}}<div class="actions">
+  {{if or (eq .State "ACCEPTED") (eq .State "RUNNING")}}<button class="button-danger" hx-post="/ui/jobs/{{.Id}}/cancel" hx-confirm="Cancel job {{.Id}}?" hx-status:409="target:#job-errors swap:innerHTML" {{hxnonce}}>Cancel</button>{{end}}
+  {{if eq .State "FAILED"}}<button hx-post="/ui/jobs/{{.Id}}/retry" hx-status:409="target:#job-errors swap:innerHTML" {{hxnonce}}>Retry</button>{{end}}
+</div>
+<div id="job-errors" class="errors"></div>{{end}}
 <div class="card">
   <dl class="facts">
     <dt>State</dt><dd><span class="{{badge .State}}">{{.State}}</span>{{if $.Poll}} <span class="muted">(refreshed every 2 seconds)</span>{{end}}</dd>

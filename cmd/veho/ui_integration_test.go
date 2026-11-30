@@ -536,10 +536,69 @@ func TestUIJobs(t *testing.T) {
 		t.Errorf("no such job: %d", p.code)
 	}
 
-	// bob, in the other tenant, does not see the job
+	// step 3: submission, with a named policy and inline; retry and cancel
+	pc := &PolicyCreateCommand{apiOptions: c.opts("json"), File: pol}
+	pc.Args.Name = "to-dst"
+	c.must(pc)
+	if p := b.get(uiOrigin + "/ui/jobs"); !strings.Contains(p.body, `href="/ui/jobs/new"`) {
+		t.Errorf("an admin is not offered a submission: %s", p.body)
+	}
+	form := b.get(uiOrigin + "/ui/jobs/new")
+	key := regexp.MustCompile(`name="idempotency_key" value="([^"]+)"`).FindStringSubmatch(form.body)
+	if form.code != http.StatusOK || key == nil || !strings.Contains(form.body, `<option value="src">`) || !strings.Contains(form.body, `<option value="to-dst">`) {
+		t.Fatalf("the submission form: %d %s", form.code, form.body)
+	}
+	named := url.Values{"idempotency_key": {key[1]}, "endpoint": {"src"}, "path": {"obj"}, "policy_kind": {"named"}, "policy": {"to-dst"}, "labels": {"run=ui-form"}}
+	first := b.post("/ui/jobs", named, form)
+	if first.code != http.StatusOK || !strings.HasPrefix(first.header.Get("HX-Redirect"), "/ui/jobs/") {
+		t.Fatalf("submit, named: %d %v %s", first.code, first.header, first.body)
+	}
+	if again := b.post("/ui/jobs", named, form); again.header.Get("HX-Redirect") != first.header.Get("HX-Redirect") {
+		t.Errorf("the form sent twice made two jobs: %s, %s", first.header.Get("HX-Redirect"), again.header.Get("HX-Redirect"))
+	}
+	if p := b.get(uiOrigin + first.header.Get("HX-Redirect")); !strings.Contains(p.body, "to-dst") || !strings.Contains(p.body, "run=ui-form") {
+		t.Errorf("the job submitted: %s", p.body)
+	}
+	inline := url.Values{"idempotency_key": {uuid.NewV7().String()}, "endpoint": {"src"}, "path": {"obj"}, "policy_kind": {"inline"},
+		"document": {`{"destinations": [{"endpoint": "dst", "path": "inline/obj"}]}`}}
+	if p := b.post("/ui/jobs", inline, form); p.code != http.StatusOK || !strings.HasPrefix(p.header.Get("HX-Redirect"), "/ui/jobs/") {
+		t.Errorf("submit, inline: %d %s", p.code, p.body)
+	}
+	for doc, want := range map[string]string{`{"destinations": [`: "not a JSON object", `{"destinations": []}`: "not valid"} {
+		inline.Set("document", doc)
+		inline.Set("idempotency_key", uuid.NewV7().String())
+		if p := b.post("/ui/jobs", inline, form); p.code != http.StatusUnprocessableEntity || p.header.Get("HX-Retarget") != "" ||
+			!strings.Contains(p.body, `class="alert"`) || !strings.Contains(p.body, want) {
+			t.Errorf("submit %s: %d %v %s", doc, p.code, p.header, p.body)
+		}
+	}
+	jp := b.get(uiOrigin + "/ui/jobs/" + bad)
+	if !strings.Contains(jp.body, `hx-post="/ui/jobs/`+bad+`/retry"`) || strings.Contains(jp.body, "/cancel") {
+		t.Errorf("a failed job offers retry, not cancel: %s", jp.body)
+	}
+	if p := b.post("/ui/jobs/"+bad+"/retry", url.Values{}, jp); p.code != http.StatusOK || p.header.Get("HX-Redirect") != "/ui/jobs/"+bad {
+		t.Errorf("retry: %d %v %s", p.code, p.header, p.body)
+	}
+	if p := b.post("/ui/jobs/"+ok+"/cancel", url.Values{}, jp); p.code != http.StatusConflict || p.header.Get("HX-Retarget") != "" || !strings.Contains(p.body, `class="alert"`) {
+		t.Errorf("cancel a job that succeeded: %d %v %s", p.code, p.header, p.body)
+	}
+
+	// bob, a viewer here, is offered nothing, and refused when he forces it
 	l.corp.Set("bob", "1", time.Hour)
 	bob := l.browser(t)
 	tp := bob.login("/ui/login/corp?next=/ui/jobs")
+	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+		t.Fatalf("pick a tenant: %d", got.code)
+	}
+	vp := bob.get(uiOrigin + "/ui/jobs/" + bad)
+	if strings.Contains(vp.body, "/retry") || strings.Contains(vp.body, "/cancel") || strings.Contains(bob.get(uiOrigin+"/ui/jobs").body, "/ui/jobs/new") {
+		t.Errorf("a viewer is offered actions: %s", vp.body)
+	}
+	if p := bob.post("/ui/jobs/"+bad+"/cancel", url.Values{}, vp); p.code != http.StatusForbidden || p.header.Get("HX-Retarget") != "#page-errors" {
+		t.Errorf("a viewer cancels: %d %v %s", p.code, p.header, p.body)
+	}
+
+	// in the other tenant, bob does not see the job
 	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[1]}}, tp); got.code != http.StatusOK {
 		t.Fatalf("pick a tenant: %d", got.code)
 	}
