@@ -1,0 +1,99 @@
+# veho: the Web UI
+
+This file specifies veho's Web UI (backlog 19): pages for the platform administrator and the people of a tenant, served by every node. It is part of `veho_specification.md`; its login and sessions are `veho-authentication.md` §6 (step A5), its threats T-34 of `veho-threat-model.md`. It follows ligo's Web UI (`../ligo/internal/server/ui`, `../ligo/web`), whose patterns it copies.
+
+Status: **approved** (2026-11-30), with the decisions of §10.
+
+## 1. Decisions
+
+1. **Server-rendered, with HTMX.** Go's `html/template`, pages and fragments embedded in the binary (`go:embed`, as the other static text), HTMX 4 vendored and checked by its SHA-256 (as ligo's `web/static/VERSIONS`), no build step, no JavaScript framework, no external CDN. A page works without JavaScript for reading; HTMX swaps fragments (filters, paging, a job's progress, the forms' validation).
+2. **A client of the API, in process.** Each handler calls the API's own handlers with the session's access token as the bearer and the session's tenant (`veho-authentication.md` §6.2): authorisation, quotas, rate limits, validation and audit are the API's. The UI has no second authorisation path and no database access of its own but its sessions.
+3. **On every node, under `/ui/`**, on the API's listener (`api.listen`), off by default (`ui.enabled`). A forwarded node serves the UI too: its calls go through the in-process API, which forwards as any call (`veho-forwarding.md`). A browser reaches only `/ui/`: it never calls `/v1` itself, so a client of the UI needs no access to the API beyond that listener.
+4. **People sign in with OIDC** (authorisation code with PKCE, `veho-authentication.md` §6.1); API keys and SPIFFE are for applications, never for the UI. Local users and passwords are the development mode's (backlog 43), not this specification's.
+5. **The look:** ligo's stylesheet adapted (a light and a dark theme, the system's choice), veho's symbol. Accessible: labels on every control, keyboard navigation, focus visible, contrast at WCAG 2.2 AA.
+
+## 2. Pages
+
+Every page shows the person, the tenant (chosen at login, changed from the header) and the role, and offers only what the role allows; the API refuses the rest anyway.
+
+**A tenant's people** (`admin`, `operator`, `viewer`, `member`):
+
+| Page | What it shows and does | Calls |
+| :--- | :--- | :--- |
+| Dashboard | Jobs running, accepted, failed in the last 24 h; the last failures with their error; the destinations' endpoints whose last network check failed | `ListJobs`, `ListEndpoints` |
+| Jobs | The list: state, source, copies, progress, labels, age; filters (state, source endpoint, label, since), paging | `ListJobs` |
+| A job | Its source (path, pinned, objects, size, format, OCI options), its policy, each destination (state, phase, objects done/failed/total, bytes, last error), refreshed while it runs; its transfers (paged, filtered by destination, state, written) and its objects; Cancel and Retry | `GetJob` (long poll), `ListTransfers`, `ListObjects`, `CancelJob`, `RetryJob` |
+| Submit | Source endpoint and path (a prefix with a trailing `/`), the OCI options for an `oci` source or a layout, a named policy and version or an inline policy (where the tenant allows it, SEC-21) in the policy editor (§3a), labels; the policy validated before submission | `ValidatePolicy`, `CreateJob` |
+| Policies | The named policies and their versions, a version's document, a new version in the policy editor (§3a), who may use each (grants) | `ListPolicies`, `GetPolicy`, `CreatePolicy`, `ValidatePolicy`, `GetGrants`, `SetGrants` |
+| Endpoints | The list with their driver, location and last network check; one endpoint's configuration; create and update with a form built from the driver's configuration schema; check the network flows, test | `ListEndpoints`, `GetEndpoint`, `CreateEndpoint`, `UpdateEndpoint`, `CheckEndpoint`, `TestEndpoint` |
+| Secrets | Names, versions and dates, never values; set, replace, delete | `SecretService` |
+| Webhooks | The list, create, test, rotate (the new secret shown once), delete | `WebhookService` |
+| Service accounts | Accounts and their keys; create a key (shown once), revoke, disable | `AdminService` |
+| Entitlements and settings | Who may enter the tenant with which role; the tenant's settings | `AdminService` |
+| Sessions | The person's sessions; end one | the session store (§4) |
+
+**The platform administrator:** the tenants (create, suspend, quotas), their entitlements, everyone's sessions. A platform administrator does not see inside tenants (SEC-4).
+
+## 3. Live updates
+
+A running job's page refreshes its destinations with HTMX every 2 seconds, sending the job's `ETag` (`If-None-Match`): an unchanged job is a `304` and moves nothing, as the CLI's `job wait` does. Nothing streams: a page left open costs one conditional request every 2 seconds, which the API's rate limits already bound, and no stream counts against the API's cap. The refresh stops when the job settles.
+
+## 3a. The policy editor
+
+A policy (a new version, or an inline policy at submission) is edited in two tabs over one document:
+
+- **Form:** the destinations (endpoint chosen from the tenant's, path, location constraints), the completion (`min_copies`, `on_satisfied`), the spread and the other fields of the policy schema, each with its label, help and error.
+- **Advanced:** the policy's JSON in a text area, to paste, copy and edit inline.
+
+The two stay aligned both ways, and the server does the conversion, so there is no second parser in the browser: switching tab, or a change in either one (HTMX, debounced 500 ms), posts the current tab's content; the server parses it (`policy.Parse`), validates it (`ValidatePolicy`) and renders both the form and the canonical JSON, with errors on the field or the JSON's line. JSON that does not parse keeps the Advanced tab as typed, with the error, and leaves the form as it was until it parses. Fields the form cannot show (a schema field it does not know yet) are kept: the form shows them as a read-only note pointing to Advanced, and a form edit never drops them. Without JavaScript the Advanced tab alone works, validated on submission.
+
+## 4. Login and sessions
+
+As `veho-authentication.md` §6, which this specification implements (step A5): the sealed login cookie, the callback per issuer, the session row with its tokens envelope-encrypted, idle 30 minutes and absolute 8 hours, refresh under a row lock, logout and back-channel logout, cookies never on `/v1` nor bearers on `/ui`.
+
+## 5. Security (T-34)
+
+- **XSS:** every value through `html/template`'s contextual escaping; no `template.HTML` of data; JSON (policies, configurations, errors) shown escaped in `<pre>`; a Content-Security-Policy with a per-response nonce and no `unsafe-inline` or `unsafe-eval` (HTMX's CSP extension, as ligo); `X-Content-Type-Options: nosniff`.
+- **CSRF:** `X-CSRF-Token` on every non-`GET`, and `Sec-Fetch-Site: same-origin` or `Origin` equal to `ui.external_origin`, checked before the session is touched (`veho-authentication.md` §6.2); `SameSite=Strict` on the session.
+- **Clickjacking:** `frame-ancestors 'none'`, `X-Frame-Options: DENY`.
+- **Secrets on screen:** a secret's value is never shown; an API key or a webhook secret is shown once, on a page with `Cache-Control: no-store`; forms that carry secrets use `autocomplete="off"`.
+- **Open redirects:** a destination is a path under `/ui/` (no scheme, no `//`).
+- **Leaks:** no token, cookie or secret in a log, an error page or a URL (AU-T16); error pages show the API's problem, never a stack.
+- **Abuse:** the API's rate limits apply to the UI's calls; logins are rate-limited per address.
+
+## 6. Configuration
+
+`ui.enabled` (default `false`), `ui.external_origin` (the origin people use, required when enabled), `ui.issuers[]` (`name`, `issuer`, `client_id`, `client_secret_ref`, `scopes`; the API's issuers are not reused by default, since a confidential client is the UI's own), `ui.session.idle` (30m), `ui.session.absolute` (8h).
+
+## 7. Tests (written first)
+
+| ID | Test | Kind |
+| :--- | :--- | :--- |
+| UI-T1 | Every template renders with hostile data (tags, quotes, `javascript:` URLs, Unicode controls) escaped; fuzzed | unit, fuzz |
+| UI-T2 | The vendored files' SHA-256 match `VERSIONS` | unit |
+| UI-T3 | Login and sessions against the test identity provider: AU-T14, AU-T15 | integration |
+| UI-T4 | Each page against a test API with each role: what is offered and what is refused, the API's refusal shown when forced | integration |
+| UI-T9 | The policy editor: form to JSON and JSON to form give the same canonical document for every policy of the test corpus; unknown fields survive a form edit; invalid JSON keeps the text and the form; fuzzed round trip | unit, fuzz |
+| UI-T5 | A job's page refreshes while it runs and stops when it settles; an unchanged job is a `304` | integration |
+| UI-T6 | Secrets never in a response; a key shown once with `no-store`; CSRF refused without the token, with another origin, and before the session is touched | integration |
+| UI-T7 | In Chrome (chromedp): log in, submit a job with a named policy, watch it to the end, cancel and retry another; create an endpoint from its driver's schema; no CSP violation reported; keyboard-only navigation of the job page | browser |
+| UI-T8 | Lab: the UI on two nodes, a session used on both, a node killed between two pages | lab |
+
+## 8. Documentation
+
+The Operator's Guide gains a chapter on the Web UI (enabling it, its identity provider client, the pages); the Setup Guide its configuration; Architecture and Design 03 (components) and 09 (threats).
+
+## 9. Order of work
+
+1. Login and sessions (A5), with UI-T3.
+2. The layout, the dashboard, the jobs and a job (reading), UI-T1, UI-T2, UI-T5.
+3. A job's actions and submission.
+4. Policies (the editor, UI-T9), endpoints, secrets.
+5. Webhooks, service accounts, entitlements, settings, sessions; the platform pages.
+6. The browser tests (UI-T7), the lab (UI-T8), the documentation.
+
+## 10. Decisions taken (2026-11-30)
+
+1. **Live updates:** polling with `ETag` every 2 seconds (§3), not Server-Sent Events: no stream held against the API's cap.
+2. **Policies:** a structured form with an Advanced tab of JSON, aligned both ways by the server (§3a).
+3. **The listener:** the API's. A port of its own (to expose the UI without the API) is not needed now: the browser never calls `/v1`; it can be added later as `ui.listen`.
