@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -144,6 +145,7 @@ type login struct {
 	Nonce    string `json:"n"`
 	Verifier string `json:"v"`
 	Dest     string `json:"d"`
+	Prev     string `json:"p,omitempty"` // the session being stepped up, hex of its hash
 	Expires  int64  `json:"e"`
 }
 
@@ -337,6 +339,9 @@ func (s *Server) loginStart(w http.ResponseWriter, r *http.Request) {
 	}
 	l := login{Issuer: name, State: random(), Nonce: random(), Verifier: oauth2.GenerateVerifier(),
 		Dest: destination(r.URL.Query().Get("next")), Expires: time.Now().Add(loginTTL).Unix()}
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" { // a step-up, from the UI's own page
+		l.Prev = hex.EncodeToString(hash(c.Value))
+	}
 	sealed, err := sealLogin(key, l)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "ui: login", "error", err)
@@ -447,7 +452,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, sessionCookie, cookie, 0, http.SameSiteStrictMode)
 	setCookie(w, loginCookie, "", -1, http.SameSiteLaxMode)
 	dest := l.Dest
-	if len(who.GetTenants()) == 1 {
+	if tenant := s.handOver(ctx, l.Prev, who); tenant != "" {
+		if err := s.setTenant(ctx, hash(cookie), tenant); err != nil {
+			slog.ErrorContext(ctx, "ui: set the tenant", "error", err)
+		}
+	} else if len(who.GetTenants()) == 1 {
 		if err := s.setTenant(ctx, hash(cookie), who.GetTenants()[0].GetTenant()); err != nil {
 			slog.ErrorContext(ctx, "ui: set the tenant", "error", err)
 		}
@@ -543,4 +552,29 @@ func (s *Server) backchannelLogout(w http.ResponseWriter, r *http.Request) {
 	s.o.Audit.Emit(ctx, audit.Event{Action: "UI_SESSION_ENDED", Outcome: audit.Success, ResourceType: "session",
 		Details: map[string]any{"issuer": is.conf.Name, "reason": "back-channel logout", "sessions": n}})
 	w.WriteHeader(http.StatusOK)
+}
+
+// handOver ends the session a step-up replaces, the same person's, and
+// returns its tenant if the person may still enter it; "" otherwise.
+func (s *Server) handOver(ctx context.Context, prev string, who *vehov1.Identity) string {
+	h, err := hex.DecodeString(prev)
+	if prev == "" || err != nil {
+		return ""
+	}
+	ss := s.o.Config.Session
+	var identity string
+	var tenant *string
+	if err := s.pool.QueryRow(ctx, "select identity, tenant from veho.ui_session_use($1, $2, $3)", h, ss.Idle, ss.Absolute).Scan(&identity, &tenant); err != nil ||
+		identity != who.GetName() {
+		return ""
+	}
+	if _, err := s.pool.Exec(ctx, "select veho.ui_session_end($1, $2)", h, identity); err != nil {
+		slog.WarnContext(ctx, "ui: end the session stepped up", "error", err)
+	}
+	for _, t := range who.GetTenants() {
+		if tenant != nil && t.GetTenant() == *tenant {
+			return *tenant
+		}
+	}
+	return ""
 }

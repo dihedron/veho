@@ -18,7 +18,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,6 +32,7 @@ import (
 	"github.com/dihedron/veho/internal/ratelimit"
 	"github.com/dihedron/veho/internal/secrets"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -136,6 +139,14 @@ func (s *Server) Handler() http.Handler {
 	signedIn.HandleFunc("POST /ui/jobs", s.submit)
 	signedIn.HandleFunc("POST /ui/jobs/{id}/cancel", s.jobAction)
 	signedIn.HandleFunc("POST /ui/jobs/{id}/retry", s.jobAction)
+	signedIn.HandleFunc("POST /ui/policies/editor", s.editorPost)
+	signedIn.HandleFunc("POST /ui/policies/editor/sync", s.editorPost)
+	signedIn.HandleFunc("GET /ui/policies", s.policies)
+	signedIn.HandleFunc("GET /ui/policies/new", s.policyEdit)
+	signedIn.HandleFunc("POST /ui/policies", s.policyCreate)
+	signedIn.HandleFunc("GET /ui/policies/{name}", s.policyShow)
+	signedIn.HandleFunc("GET /ui/policies/{name}/edit", s.policyEdit)
+	signedIn.HandleFunc("POST /ui/policies/{name}/grants", s.policyGrants)
 	signedIn.HandleFunc("GET /ui/tenant", s.tenantPage)
 	signedIn.HandleFunc("POST /ui/tenant", s.tenantPick)
 	signedIn.HandleFunc("POST /ui/logout", s.logout)
@@ -161,9 +172,9 @@ func requestID(ctx context.Context) string {
 	return id
 }
 
-// policy is the Content-Security-Policy for nonce n (T-34): no inline
+// csp is the Content-Security-Policy for nonce n (T-34): no inline
 // script or style, no eval, no frames.
-func policy(n string) string {
+func csp(n string) string {
 	return "default-src 'none'; script-src 'self' 'nonce-" + n + "'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
 		"form-action 'self'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types htmx"
 }
@@ -177,7 +188,7 @@ func (s *Server) secure(next http.Handler) http.Handler {
 		_, _ = rand.Read(b) // never fails
 		n := base64.StdEncoding.EncodeToString(b)
 		h := w.Header()
-		h.Set("Content-Security-Policy", policy(n))
+		h.Set("Content-Security-Policy", csp(n))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -218,6 +229,8 @@ func funcs() template.FuncMap {
 		"bytes":      size,
 		"pct":        func(f float64) string { return strconv.FormatFloat(100*f, 'f', 0, 64) + "%" },
 		"badge":      badge,
+		"has":        slices.Contains[[]string],
+		"list":       func(v ...string) []string { return v },
 		"transferStates": func() []string {
 			return []string{"PENDING", "COPYING", "VERIFYING", "SUCCEEDED", "FAILED", "CANCELLED"}
 		},
@@ -346,6 +359,21 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request, status int, t *
 	_, _ = w.Write(buf.Bytes())
 }
 
+// stepUp sends the person to log in again at the session's issuer with
+// acr, back to the page they were on (veho-authentication.md §5): the
+// session's tenant is handed over to the new session.
+func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, acr string) {
+	next := r.URL.RequestURI()
+	if r.Method != http.MethodGet {
+		next = "/ui/"
+		if u, err := url.Parse(r.Header.Get("HX-Current-URL")); err == nil {
+			next = u.RequestURI()
+		}
+	}
+	target := "/ui/login/" + url.PathEscape(current(r).issuer) + "?" + url.Values{"next": {destination(next)}, "acr_values": {acr}}.Encode()
+	go2(w, r, target)
+}
+
 // fragment renders the fragment name alone, for htmx.
 func (s *Server) fragment(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
 	s.execute(w, r, status, template.Must(s.pages.fragment.Clone()), name, data)
@@ -378,6 +406,12 @@ func (s *Server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 	st, _ := status.FromError(err)
 	switch st.Code() {
 	case codes.Unauthenticated:
+		for _, d := range st.Details() {
+			if info, ok := d.(*errdetails.ErrorInfo); ok && info.GetReason() == "step_up_required" {
+				s.stepUp(w, r, info.GetMetadata()["acr_values"])
+				return
+			}
+		}
 		toLogin(w, r)
 	case codes.PermissionDenied:
 		s.message(w, r, http.StatusForbidden, "Refused", st.Message())

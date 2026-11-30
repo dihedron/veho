@@ -45,7 +45,7 @@ A cancel requested wins over an unsatisfiable verdict: the job ends `CANCELLED`,
 
 ## Validation
 
-A policy is checked when it is created and when a job is submitted, synchronously, with a stable code: no destination; more than the tenant's `max_destinations`; an unknown endpoint (another tenant's endpoint looks unknown too); two destinations with the same endpoint and path; a destination equal to the source; `min_copies` outside 1 to N; a spread that the destinations cannot satisfy; an option out of range; a retry outside the tenant's bounds.
+A policy is parsed strictly: a field it does not know, or a known field's name in another case (`"Path"`), is refused. It is checked when it is created and when a job is submitted, synchronously, with a stable code: no destination; more than the tenant's `max_destinations`; an unknown endpoint (another tenant's endpoint looks unknown too); two destinations with the same endpoint and path; a destination equal to the source; `min_copies` outside 1 to N; a spread that the destinations cannot satisfy; an option out of range; a retry outside the tenant's bounds.
 
 ## Every transfer reads the source
 

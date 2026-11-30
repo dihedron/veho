@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
+	"strings"
 	"time"
 )
 
@@ -89,6 +91,15 @@ func Parse(data []byte) (Policy, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Policy{}, errors.New("policy: unexpected data after the policy document")
 	}
+	// encoding/json matches a key to a field whatever its case: refuse
+	// any key that is not a field's name as written
+	var raw any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return Policy{}, fmt.Errorf("policy: %w", err)
+	}
+	if err := exactKeys(raw, reflect.TypeFor[Policy](), ""); err != nil {
+		return Policy{}, fmt.Errorf("policy: %w", err)
+	}
 	return p.Normalize(), nil
 }
 
@@ -122,4 +133,44 @@ func (p Policy) Normalize() Policy {
 		p.Retry.MaxInterval = Duration(15 * time.Minute)
 	}
 	return p
+}
+
+// exactKeys refuses a key of v that names a field of t in another case.
+func exactKeys(v any, t reflect.Type, at string) error {
+	switch v := v.(type) {
+	case map[string]any:
+		if t.Kind() != reflect.Struct {
+			return nil
+		}
+		for k, e := range v {
+			f, ok := field(t, k)
+			if !ok {
+				return fmt.Errorf("unknown field %q", at+k)
+			}
+			if err := exactKeys(e, f.Type, at+k+"."); err != nil {
+				return err
+			}
+		}
+	case []any:
+		if t.Kind() != reflect.Slice {
+			return nil
+		}
+		for i, e := range v {
+			if err := exactKeys(e, t.Elem(), fmt.Sprintf("%s%d.", at, i)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// field is t's field whose JSON name is k, exactly.
+func field(t reflect.Type, k string) (reflect.StructField, bool) {
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name == k {
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
 }

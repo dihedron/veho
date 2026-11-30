@@ -9,8 +9,6 @@ import (
 	"uuid"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -280,6 +278,7 @@ func (s *Server) jobAction(w http.ResponseWriter, r *http.Request) {
 
 // submitPage is the submission form's content.
 type submitPage struct {
+	Editor    editor // the inline policy's
 	Endpoints []*vehov1.Endpoint
 	Policies  []*vehov1.Policy
 	Form      url.Values // the values to show again
@@ -300,8 +299,13 @@ func (s *Server) submitPage(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
+	e, doc := edit(url.Values{"tab": {"json"}, "show": {"form"}, "document": {`{"destinations": []}`}})
+	if err := s.fill(ctx, &e, doc); err != nil {
+		s.apiError(w, r, err)
+		return
+	}
 	p := s.frame(r, "Submit a job", "/ui/jobs")
-	p.Content = submitPage{Endpoints: eps.GetEndpoints(), Policies: pols.GetPolicies(), Form: url.Values{"policy_kind": {"named"}}, Key: uuid.NewV7().String()}
+	p.Content = submitPage{Editor: e, Endpoints: eps.GetEndpoints(), Policies: pols.GetPolicies(), Form: url.Values{"policy_kind": {"named"}}, Key: uuid.NewV7().String()}
 	s.page(w, r, http.StatusOK, "submit", p)
 }
 
@@ -391,9 +395,9 @@ func submitRequest(f url.Values) (*vehov1.CreateJobRequest, error) {
 		}
 		req.PolicyRef = ref
 	case "inline":
-		st := &structpb.Struct{}
-		if err := protojson.Unmarshal([]byte(f.Get("document")), st); err != nil {
-			return nil, refusal("The policy is not a JSON object: " + err.Error())
+		st, err := editedPolicy(f)
+		if err != nil {
+			return nil, err
 		}
 		req.Policy = st
 	default:

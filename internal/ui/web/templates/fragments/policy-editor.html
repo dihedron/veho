@@ -1,0 +1,50 @@
+{{define "policy-editor"}}<div id="policy-editor" class="editor" hx-post="/ui/policies/editor/sync" hx-trigger="input delay:500ms" hx-include="#editor-form" hx-target="#editor-messages" hx-swap="innerHTML" {{hxnonce}}>
+  <input type="hidden" name="tab" value="{{.Tab}}">
+  <div class="tabs" role="tablist" aria-label="Policy editor">
+    <button type="button" role="tab" id="tab-form" aria-controls="editor-form-tab" aria-selected="{{eq .Tab "form"}}"{{if .FormError}} disabled{{end}}
+      hx-post="/ui/policies/editor" hx-include="#editor-form" hx-vals='{"show": "form"}' hx-target="#policy-editor" hx-swap="outerHTML" {{hxnonce}}>Form</button>
+    <button type="button" role="tab" id="tab-json" aria-controls="editor-json-tab" aria-selected="{{eq .Tab "json"}}"
+      hx-post="/ui/policies/editor" hx-include="#editor-form" hx-vals='{"show": "json"}' hx-target="#policy-editor" hx-swap="outerHTML" {{hxnonce}}>Advanced</button>
+  </div>
+  <div id="editor-messages" aria-live="polite">{{template "editor-messages" .}}</div>
+  {{template "editor-form-tab" .}}
+  {{template "editor-json-tab" .}}
+</div>{{end}}
+
+{{define "policy-editor-sync"}}{{template "editor-messages" .}}{{if eq .Tab "form"}}{{template "editor-json-tab" .}}{{else}}{{template "editor-form-tab" .}}{{end}}{{end}}
+
+{{define "editor-messages"}}{{with .JSONError}}<p class="alert">The JSON does not parse: {{.}}</p>{{end}}
+{{with .FormError}}<p class="alert alert-warning">{{.}}</p>{{end}}
+{{range $f, $e := .Form.Errors}}<p class="field-error">{{$f}}: {{$e}}</p>{{end}}
+{{if and (not .JSONError) (not .Form.Errors)}}{{with .Problem}}<p class="alert alert-warning">Not valid yet: {{.}}</p>{{else}}<p class="badge badge-success">The policy is valid.</p>{{end}}{{end}}
+{{with .Unknown}}<p class="hint">The form does not show {{range $i, $u := .}}{{if $i}}, {{end}}<span class="mono">{{$u}}</span>{{end}}: edit them in Advanced. A form edit keeps them.</p>{{end}}{{end}}
+
+{{define "editor-form-tab"}}<section id="editor-form-tab" role="tabpanel" aria-labelledby="tab-form"{{if .OOB}} hx-swap-oob="true"{{end}}{{if ne .Tab "form"}} hidden{{end}}>{{$eps := .Endpoints}}{{$errs := .Form.Errors}}
+  <fieldset><legend>Destinations</legend>
+    <p class="hint">An endpoint and a path on it, a row each; clear a row to remove it.</p>
+    {{range $i, $d := .Form.Destinations}}<div class="row">
+      <label>Endpoint <select name="d_endpoint"><option value="">none</option>{{range $eps}}<option{{if eq . $d.Endpoint}} selected{{end}}>{{.}}</option>{{end}}{{if and $d.Endpoint (not (has $eps $d.Endpoint))}}<option selected>{{$d.Endpoint}}</option>{{end}}</select></label>
+      <label>Path <input name="d_path" value="{{$d.Path}}"></label>
+    </div>{{end}}
+  </fieldset>
+  <fieldset><legend>Completion</legend>
+    <label>Minimum copies <input name="min_copies" inputmode="numeric" value="{{.Form.MinCopies}}" placeholder="all"{{with index $errs "min_copies"}} aria-invalid="true"{{end}}></label>
+    <p class="hint">How many destinations must hold a verified copy; empty is all.</p>
+    {{range $i, $sp := .Form.Spread}}<div class="row">
+      <label>Spread over the level <input name="s_level" value="{{$sp.Level}}" placeholder="region"></label>
+      <label>at least, distinct <input name="s_min" inputmode="numeric" value="{{$sp.MinDistinct}}"></label>
+    </div>{{end}}
+  </fieldset>
+  <fieldset><legend>Options</legend>
+    <label>When satisfied <select name="on_satisfied">{{$v := .Form.OnSatisfied}}<option value="">complete (the default)</option><option value="complete"{{if eq $v "complete"}} selected{{end}}>complete the other copies</option><option value="stop"{{if eq $v "stop"}} selected{{end}}>stop the other copies</option>{{if not (has (list "" "complete" "stop") $v)}}<option selected>{{$v}}</option>{{end}}</select></label>
+    <label>Verify <select name="verify">{{$v := .Form.Verify}}<option value="">sha256 (the default)</option><option value="sha256"{{if eq $v "sha256"}} selected{{end}}>sha256</option>{{if not (has (list "" "sha256") $v)}}<option selected>{{$v}}</option>{{end}}</select></label>
+    <label>An object already there <select name="overwrite">{{$v := .Form.Overwrite}}<option value="">fail (the default)</option><option value="fail"{{if eq $v "fail"}} selected{{end}}>fail</option><option value="replace"{{if eq $v "replace"}} selected{{end}}>replace</option><option value="skip"{{if eq $v "skip"}} selected{{end}}>skip</option>{{if not (has (list "" "fail" "replace" "skip") $v)}}<option selected>{{$v}}</option>{{end}}</select></label>
+    <label>Deadline <input name="deadline" value="{{.Form.Deadline}}" placeholder="168h"></label>
+    <label>First retry after <input name="retry_initial" value="{{.Form.RetryInitial}}" placeholder="2s"></label>
+    <label>Retries at most every <input name="retry_max" value="{{.Form.RetryMax}}" placeholder="15m"></label>
+  </fieldset>
+</section>{{end}}
+
+{{define "editor-json-tab"}}<section id="editor-json-tab" role="tabpanel" aria-labelledby="tab-json"{{if .OOB}} hx-swap-oob="true"{{end}}{{if ne .Tab "json"}} hidden{{end}}>
+  <label>Policy document (JSON) <textarea name="document" rows="16" class="mono" spellcheck="false"{{if .JSONError}} aria-invalid="true"{{end}}>{{.JSON}}</textarea></label>
+</section>{{end}}

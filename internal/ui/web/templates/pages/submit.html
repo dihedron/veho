@@ -1,5 +1,5 @@
 {{define "content"}}{{with .Content}}{{$f := .Form}}<h1>Submit a job</h1>
-<form class="card" method="post" action="/ui/jobs" hx-post="/ui/jobs" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" {{hxnonce}}>
+<form id="editor-form" class="card" method="post" action="/ui/jobs" hx-post="/ui/jobs" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" {{hxnonce}}>
   <input type="hidden" name="idempotency_key" value="{{.Key}}">
   <fieldset>
     <legend>Source</legend>
@@ -23,8 +23,8 @@
     <label class="field-radio"><input type="radio" name="policy_kind" value="named"{{if eq ($f.Get "policy_kind") "named"}} checked{{end}}> A named policy</label>
     <label>Policy <select name="policy"><option value="">choose one</option>{{range .Policies}}<option value="{{.Name}}"{{if eq .Name ($f.Get "policy")}} selected{{end}}>{{.Name}} (latest: version {{.Version}})</option>{{end}}</select></label>
     <label>Version <input name="version" inputmode="numeric" value="{{$f.Get "version"}}" placeholder="latest"></label>
-    <label class="field-radio"><input type="radio" name="policy_kind" value="inline"{{if eq ($f.Get "policy_kind") "inline"}} checked{{end}}> A policy of this job, in JSON</label>
-    <label>Policy document <textarea name="document" rows="10" class="mono" spellcheck="false">{{$f.Get "document"}}</textarea></label>
+    <label class="field-radio"><input type="radio" name="policy_kind" value="inline"{{if eq ($f.Get "policy_kind") "inline"}} checked{{end}}> A policy of this job</label>
+    {{template "policy-editor" .Editor}}
   </fieldset>
   <label>Labels <textarea name="labels" rows="3" class="mono" aria-describedby="labels-hint">{{$f.Get "labels"}}</textarea></label>
   <p id="labels-hint" class="hint">One key=value a line.</p>

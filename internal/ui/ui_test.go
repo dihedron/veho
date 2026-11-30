@@ -85,8 +85,16 @@ func escaped(t *testing.T, p *pages, h string) {
 		"message":  map[string]string{"Text": h, "RequestID": h},
 		"dashboard": dashboard{Running: count{N: 2, More: true}, Failures: []*vehov1.Job{hostileJob(h, false)},
 			Unreachable: []endpointProblem{{Name: h, Problem: h}}},
-		"jobs": jobsPage{Jobs: []*vehov1.Job{hostileJob(h, true)}, Filter: jobFilter{State: h, Source: h, Label: h, Since: h}, Next: "/ui/jobs?cursor=" + h, States: jobStates},
-		"submit": submitPage{Endpoints: []*vehov1.Endpoint{{Name: h, Driver: h}}, Policies: []*vehov1.Policy{{Name: h, Version: 2}},
+		"jobs":     jobsPage{Jobs: []*vehov1.Job{hostileJob(h, true)}, Filter: jobFilter{State: h, Source: h, Label: h, Since: h}, Next: "/ui/jobs?cursor=" + h, States: jobStates},
+		"policies": []*vehov1.Policy{{Name: h, Version: 1}},
+		"policy": policyPage{Policy: &vehov1.Policy{Name: h, Version: 2}, Latest: 3, Versions: []int32{3, 2, 1}, Document: h,
+			Grants: []*vehov1.Grant{{Grantee: h, Permission: h}, {}}},
+		"policy-edit": policyEditPage{Name: h, Editor: editor{Tab: "form", JSON: h, JSONError: h, FormError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h},
+			Form: policyForm{Destinations: []destRow{{Endpoint: h, Path: h}}, MinCopies: h, Spread: []spreadRow{{Level: h, MinDistinct: h}},
+				OnSatisfied: h, Verify: h, Overwrite: h, Deadline: h, RetryInitial: h, RetryMax: h, Errors: map[string]string{h: h}}}},
+		"submit": submitPage{Editor: editor{Tab: "form", JSON: h, JSONError: h, FormError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h},
+			Form: policyForm{Destinations: []destRow{{Endpoint: h, Path: h}}, MinCopies: h, Spread: []spreadRow{{Level: h, MinDistinct: h}},
+				OnSatisfied: h, Verify: h, Overwrite: h, Deadline: h, RetryInitial: h, RetryMax: h, Errors: map[string]string{h: h}}}, Endpoints: []*vehov1.Endpoint{{Name: h, Driver: h}}, Policies: []*vehov1.Policy{{Name: h, Version: 2}},
 			Form: url.Values{"endpoint": {h}, "path": {h}, "policy": {h}, "document": {h}, "labels": {h}, "platforms": {h}, "ref_name": {h}}, Key: h},
 		"job": jobPage{Live: liveJob{Job: hostileJob(h, true), Operate: true, ETag: h, Poll: true}, Filter: transferFilter{Destination: h, State: h, Written: h},
 			Transfers: []*vehov1.Transfer{{Id: h, Endpoint: h, Path: h, State: h, Object: h, Skipped: h, LastError: &vehov1.Problem{Code: h, Message: h}}},
@@ -112,6 +120,17 @@ func escaped(t *testing.T, p *pages, h string) {
 		}
 		if strings.Count(out, "<script ") != 3 || strings.Count(out, `nonce="n0nce"></script>`) != 3 {
 			t.Errorf("page %s: want the three scripts, with the nonce", name)
+		}
+	}
+	for _, oob := range []bool{false, true} {
+		e := editor{Tab: "json", JSON: h, JSONError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h}, OOB: oob,
+			Form: policyForm{Destinations: []destRow{{Endpoint: h, Path: h}}, Errors: map[string]string{h: h}}}
+		var buf bytes.Buffer
+		if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "policy-editor-sync", e); err != nil {
+			t.Fatal(err)
+		}
+		if out := buf.String(); strings.Contains(out, "<script>alert") || strings.Contains(out, "<img src=x") || strings.Contains(out, `hx-swap-oob`) != oob {
+			t.Errorf("the editor's sync with %q, oob %v: %s", h, oob, out)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -52,7 +53,7 @@ func setupUI(t *testing.T) *uiLab {
 		issuers = append(issuers, `{name: `+name+`, client_id: veho-web, client_secret_file: "`+secret+`"}`)
 	}
 	_, crt := nodeWith(t, `ui: {enabled: true, external_origin: "`+uiOrigin+`", issuers: [`+strings.Join(issuers, ", ")+`]}
-`, `oidc: [{name: corp, issuer: "`+l.corp.URL+`", audience: veho-api, ca_file: "`+l.corp.CAFile+`"},
+`, `oidc: [{name: corp, issuer: "`+l.corp.URL+`", audience: veho-api, ca_file: "`+l.corp.CAFile+`", step_up: {acr_values: ["2"], max_age: 10m}},
     {name: other, issuer: "`+l.other.URL+`", audience: veho-api, ca_file: "`+l.other.CAFile+`"}]`)
 	db := dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}
 	for i := range l.tenants {
@@ -462,11 +463,10 @@ func TestUISession(t *testing.T) {
 	}
 }
 
-// UI-T4 (reading) and UI-T5: the dashboard, the jobs and a job's page over
-// a job copied and one failed; a job's live part is a 304 while unchanged
-// and polls no more once settled; another tenant's job is not found.
-func TestUIJobs(t *testing.T) {
-	l := setupUI(t)
+// seed gives tenant 0 the file endpoints src (with obj, 1 MiB) and dst,
+// through the CLI with an admin's API key, and a writer of files.
+func (l *uiLab) seed(t *testing.T) (*cli, func(name, content string) string) {
+	t.Helper()
 	ba := &BootstrapAPIKeyCommand{dbOptions: dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}, auditOptions: auditOptions{auditor: &audit.Recorder{}},
 		Tenant: l.tenants[0], Role: "admin", Name: "ui-admin"}
 	t.Setenv("VEHO_TOKEN", stdout(t, func() error { return ba.Execute(nil) }))
@@ -488,6 +488,15 @@ func TestUIJobs(t *testing.T) {
 		ep.Args.Name = name
 		c.must(ep)
 	}
+	return c, write
+}
+
+// UI-T4 (reading) and UI-T5: the dashboard, the jobs and a job's page over
+// a job copied and one failed; a job's live part is a 304 while unchanged
+// and polls no more once settled; another tenant's job is not found.
+func TestUIJobs(t *testing.T) {
+	l := setupUI(t)
+	c, write := l.seed(t)
 	pol := write("policy.json", `{"destinations": [{"endpoint": "dst", "path": "out/obj"}]}`)
 	submit := func(path string) string {
 		sub := &JobSubmitCommand{apiOptions: c.opts("json"), Source: "src:" + path, PolicyFile: pol, Labels: []string{"run=ui"}}
@@ -564,7 +573,7 @@ func TestUIJobs(t *testing.T) {
 	if p := b.post("/ui/jobs", inline, form); p.code != http.StatusOK || !strings.HasPrefix(p.header.Get("HX-Redirect"), "/ui/jobs/") {
 		t.Errorf("submit, inline: %d %s", p.code, p.body)
 	}
-	for doc, want := range map[string]string{`{"destinations": [`: "not a JSON object", `{"destinations": []}`: "not valid"} {
+	for doc, want := range map[string]string{`{"destinations": [`: "not valid JSON", `{"destinations": []}`: "not valid"} {
 		inline.Set("document", doc)
 		inline.Set("idempotency_key", uuid.NewV7().String())
 		if p := b.post("/ui/jobs", inline, form); p.code != http.StatusUnprocessableEntity || p.header.Get("HX-Retarget") != "" ||
@@ -607,5 +616,102 @@ func TestUIJobs(t *testing.T) {
 	}
 	if p := bob.get(uiOrigin + "/ui/jobs"); p.code != http.StatusOK || strings.Contains(p.body, ok) || !strings.Contains(p.body, "No job matches") {
 		t.Errorf("another tenant's jobs: %d %s", p.code, p.body)
+	}
+}
+
+// UI-T9 through the node, and step-up from the UI: the policy editor's
+// sync and tab switch, policies created and versioned from the form and
+// from JSON, an unknown field refused by the API; grants need a stronger
+// login, which hands the session's tenant over and ends the old session.
+func TestUIPolicies(t *testing.T) {
+	l := setupUI(t)
+	l.seed(t)
+	l.corp.Set("alice", "1", time.Hour)
+	alice := "oidc:" + l.corp.URL + "#alice"
+	b := l.browser(t)
+	b.login("/ui/login/corp?next=/ui/")
+	edit := b.get(uiOrigin + "/ui/policies/new")
+	if edit.code != http.StatusOK || !strings.Contains(edit.body, `id="policy-editor"`) || !strings.Contains(edit.body, `aria-selected="true"`) {
+		t.Fatalf("the editor: %d %s", edit.code, edit.body)
+	}
+
+	// typing in Advanced: the form follows, out of band; and back
+	sync := b.post("/ui/policies/editor/sync", url.Values{"tab": {"json"}, "document": {`{"destinations": [{"endpoint": "dst", "path": "x"}]}`}}, edit)
+	if sync.code != http.StatusOK || !strings.Contains(sync.body, "The policy is valid.") || !strings.Contains(sync.body, `id="editor-form-tab" role="tabpanel" aria-labelledby="tab-form" hx-swap-oob="true"`) ||
+		!strings.Contains(sync.body, `<option selected>dst</option>`) || strings.Contains(sync.body, `id="editor-json-tab"`) {
+		t.Errorf("sync from Advanced: %d %v %s", sync.code, sync.header, sync.body)
+	}
+	if p := b.post("/ui/policies/editor/sync", url.Values{"tab": {"json"}, "document": {"{\n\"destinations\": ["}}, edit); !strings.Contains(p.body, "does not parse: line 2") {
+		t.Errorf("sync, JSON that does not parse: %s", p.body)
+	}
+	if p := b.post("/ui/policies/editor/sync", url.Values{"tab": {"json"}, "document": {`{"destinations": [{"endpoint": "nope", "path": "x"}]}`}}, edit); !strings.Contains(p.body, "Not valid yet") {
+		t.Errorf("sync, an unknown endpoint: %s", p.body)
+	}
+	form := url.Values{"tab": {"form"}, "document": {`{"destinations": []}`}, "d_endpoint": {"dst", ""}, "d_path": {"a/b", ""}, "min_copies": {"1"}, "overwrite": {"skip"}}
+	if p := b.post("/ui/policies/editor/sync", form, edit); !strings.Contains(p.body, `aria-labelledby="tab-json" hx-swap-oob="true" hidden`) || !strings.Contains(p.body, "&#34;overwrite&#34;: &#34;skip&#34;") {
+		t.Errorf("sync from the form: %v %s", p.header, p.body)
+	}
+	if p := b.post("/ui/policies/editor", func() url.Values { f := url.Values{}; maps.Copy(f, form); f.Set("show", "json"); return f }(), edit); !strings.Contains(p.body, `id="tab-json" aria-controls="editor-json-tab" aria-selected="true"`) ||
+		strings.Contains(p.body, "hx-swap-oob") {
+		t.Errorf("switch to Advanced: %s", p.body)
+	}
+
+	// created from the form, then a version from JSON; an unknown field refused
+	form.Set("name", "p1")
+	if p := b.post("/ui/policies", form, edit); p.code != http.StatusOK || p.header.Get("HX-Redirect") != "/ui/policies/p1" {
+		t.Fatalf("create from the form: %d %s", p.code, p.body)
+	}
+	v2 := url.Values{"name": {"p1"}, "tab": {"json"}, "document": {`{"destinations": [{"endpoint": "dst", "path": "c"}], "deadline": "1h"}`}}
+	if p := b.post("/ui/policies", v2, edit); p.code != http.StatusOK {
+		t.Fatalf("a version from JSON: %d %s", p.code, p.body)
+	}
+	v2.Set("document", `{"destinations": [{"endpoint": "dst", "path": "c"}], "future": 1}`)
+	if p := b.post("/ui/policies", v2, edit); p.code != http.StatusUnprocessableEntity || !strings.Contains(p.body, "future") {
+		t.Errorf("an unknown field: %d %s", p.code, p.body)
+	}
+	show := b.get(uiOrigin + "/ui/policies/p1")
+	if !strings.Contains(show.body, "Version 2 (the latest)") || !strings.Contains(show.body, "&#34;deadline&#34;: &#34;1h0m0s&#34;") {
+		t.Errorf("the policy: %s", show.body)
+	}
+	if p := b.get(uiOrigin + "/ui/policies/p1?version=1"); !strings.Contains(p.body, "Version 1</h2>") || !strings.Contains(p.body, "&#34;skip&#34;") {
+		t.Errorf("version 1: %s", p.body)
+	}
+	if p := b.get(uiOrigin + "/ui/policies"); !strings.Contains(p.body, `href="/ui/policies/p1"`) {
+		t.Errorf("the policies: %s", p.body)
+	}
+
+	// grants are sensitive: a login with acr 2 first, back to the page
+	grant := url.Values{"grantee": {"group:" + l.corp.URL + "#ops", ""}, "permission": {"submit", "submit"}}
+	p := b.do("POST", uiOrigin+"/ui/policies/p1/grants", grant, "X-CSRF-Token", csrfMeta.FindStringSubmatch(show.body)[1],
+		"HX-Request", "true", "Origin", uiOrigin, "HX-Current-URL", uiOrigin+"/ui/policies/p1")
+	target := p.header.Get("HX-Redirect")
+	if p.code != http.StatusOK || target != "/ui/login/corp?acr_values=2&next=%2Fui%2Fpolicies%2Fp1" {
+		t.Fatalf("grants without step-up: %d %q %s", p.code, target, p.body)
+	}
+	l.corp.Set("alice", "2", time.Hour)
+	again := b.login(target)
+	if again.url.Path != "/ui/policies/p1" || l.sessions(t, alice) != 1 {
+		t.Fatalf("after the step-up: %s, %d sessions", again.url, l.sessions(t, alice))
+	}
+	if p := b.post("/ui/policies/p1/grants", grant, again); p.code != http.StatusOK || p.header.Get("HX-Redirect") != "/ui/policies/p1" {
+		t.Errorf("grants after the step-up: %d %v %s", p.code, p.header, p.body)
+	}
+	if p := b.get(uiOrigin + "/ui/policies/p1"); !strings.Contains(p.body, `value="group:`+l.corp.URL+`#ops"`) {
+		t.Errorf("the grant: %s", p.body)
+	}
+
+	// bob, of two tenants: the step-up keeps the tenant he is in
+	l.corp.Set("bob", "1", time.Hour)
+	bob := l.browser(t)
+	tp := bob.login("/ui/login/corp?next=/ui/policies/p1")
+	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+		t.Fatalf("pick a tenant: %d", got.code)
+	}
+	bp := bob.get(uiOrigin + "/ui/policies/p1")
+	p = bob.do("POST", uiOrigin+"/ui/policies/p1/grants", grant, "X-CSRF-Token", csrfMeta.FindStringSubmatch(bp.body)[1],
+		"HX-Request", "true", "Origin", uiOrigin, "HX-Current-URL", uiOrigin+"/ui/policies/p1")
+	l.corp.Set("bob", "2", time.Hour)
+	if after := bob.login(p.header.Get("HX-Redirect")); after.url.Path != "/ui/policies/p1" || !strings.Contains(after.body, "Tenant: <strong>"+l.tenants[0]+"</strong>") {
+		t.Errorf("bob after the step-up: %s %s", after.url, after.body)
 	}
 }
