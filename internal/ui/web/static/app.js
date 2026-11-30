@@ -23,6 +23,11 @@
     if (token) {
       evt.detail.ctx.request.headers['X-CSRF-Token'] = token;
     }
+    // a polled part sends the ETag it shows: 304 when nothing changed (veho-webui.md §3)
+    var source = evt.detail.ctx.sourceElement;
+    if (source && source.dataset && source.dataset.etag) {
+      evt.detail.ctx.request.headers['If-None-Match'] = source.dataset.etag;
+    }
   });
 
   document.addEventListener('htmx:response:error', function (evt) {

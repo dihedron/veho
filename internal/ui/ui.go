@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 //go:embed web
@@ -127,6 +129,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /ui/backchannel-logout/{issuer}", s.backchannelLogout)
 	signedIn := http.NewServeMux()
 	signedIn.HandleFunc("GET /ui/{$}", s.home)
+	signedIn.HandleFunc("GET /ui/jobs", s.jobs)
+	signedIn.HandleFunc("GET /ui/jobs/{id}", s.job)
+	signedIn.HandleFunc("GET /ui/jobs/{id}/live", s.jobLive)
 	signedIn.HandleFunc("GET /ui/tenant", s.tenantPage)
 	signedIn.HandleFunc("POST /ui/tenant", s.tenantPick)
 	signedIn.HandleFunc("POST /ui/logout", s.logout)
@@ -205,6 +210,13 @@ func funcs() template.FuncMap {
 		"hxnonce":    func() template.HTMLAttr { return "" },
 		"htmxConfig": func() string { return htmxConfig },
 		"when":       when,
+		"ts":         ts,
+		"bytes":      size,
+		"pct":        func(f float64) string { return strconv.FormatFloat(100*f, 'f', 0, 64) + "%" },
+		"badge":      badge,
+		"transferStates": func() []string {
+			return []string{"PENDING", "COPYING", "VERIFYING", "SUCCEEDED", "FAILED", "CANCELLED"}
+		},
 	}
 }
 
@@ -224,6 +236,41 @@ func when(t time.Time) string {
 		return ""
 	}
 	return t.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+// ts is when of a timestamp, "" when it is unset.
+func ts(t *timestamppb.Timestamp) string {
+	if t == nil {
+		return ""
+	}
+	return when(t.AsTime())
+}
+
+// size is n bytes for people: B, KiB, MiB, GiB, TiB.
+func size(n int64) string {
+	f, unit := float64(n), 0
+	for f >= 1024 && unit < 4 {
+		f /= 1024
+		unit++
+	}
+	if unit == 0 {
+		return strconv.FormatInt(n, 10) + " B"
+	}
+	return strconv.FormatFloat(f, 'f', 1, 64) + " " + []string{"", "KiB", "MiB", "GiB", "TiB"}[unit]
+}
+
+// badge is the badge class of a job's, a destination's or a transfer's
+// state.
+func badge(state string) string {
+	switch state {
+	case "SUCCEEDED":
+		return "badge badge-success"
+	case "FAILED":
+		return "badge badge-danger"
+	case "CANCELLED":
+		return "badge badge-warning"
+	}
+	return "badge"
 }
 
 func parse() (*pages, error) {
@@ -293,6 +340,11 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request, status int, t *
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
+}
+
+// fragment renders the fragment name alone, for htmx.
+func (s *Server) fragment(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
+	s.execute(w, r, status, template.Must(s.pages.fragment.Clone()), name, data)
 }
 
 // message answers status with the message page: an error, or a notice.

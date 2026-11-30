@@ -1,0 +1,28 @@
+{{define "job-live"}}<section id="job-live" aria-live="polite"{{if .Poll}} data-etag="{{.ETag}}" hx-get="/ui/jobs/{{.Job.Id}}/live" hx-trigger="every 2s" hx-swap="outerHTML" {{hxnonce}}{{end}}>{{with .Job}}
+<div class="card">
+  <dl class="facts">
+    <dt>State</dt><dd><span class="{{badge .State}}">{{.State}}</span>{{if $.Poll}} <span class="muted">(refreshed every 2 seconds)</span>{{end}}</dd>
+    <dt>Copies</dt><dd>{{with .Copies}}{{.Done}} of {{.Total}}{{end}}</dd>
+    <dt>Progress</dt><dd><progress max="1" value="{{.Progress}}">{{pct .Progress}}</progress> {{pct .Progress}}</dd>
+    {{with .LastError}}<dt>Last error</dt><dd><span class="mono">{{.Code}}</span> {{.Message}}</dd>{{end}}
+    <dt>Created</dt><dd>{{ts .CreatedAt}}</dd>
+    {{with .SatisfiedAt}}<dt>Satisfied</dt><dd>{{ts .}}</dd>{{end}}
+    {{with .CompletedAt}}<dt>Completed</dt><dd>{{ts .}}</dd>{{end}}
+    {{with .SettledAt}}<dt>Settled</dt><dd>{{ts .}}</dd>{{end}}
+    {{with .DeadlineAt}}<dt>Deadline</dt><dd>{{ts .}}</dd>{{end}}
+  </dl>
+</div>
+<h2>Destinations</h2>
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">#</th><th scope="col">Endpoint</th><th scope="col">Path</th><th scope="col">State</th><th scope="col">Phase</th><th scope="col">Objects</th><th scope="col">Bytes</th><th scope="col">Last error</th></tr></thead>
+    <tbody>{{range $i, $d := .Destinations}}
+      <tr><td>{{$i}}</td><td class="mono">{{.Endpoint}}{{range $k, $v := .Position}} <span class="badge">{{$k}}: {{$v}}</span>{{end}}</td><td class="mono">{{.Path}}</td>
+        <td><span class="{{badge .State}}">{{.State}}</span></td><td>{{.Phase}}</td>
+        <td>{{with .Objects}}{{.Done}}/{{.Total}}{{if .Failed}}, {{.Failed}} failed{{end}}{{end}}</td>
+        <td>{{bytes .BytesDone}} of {{bytes .BytesTotal}}</td>
+        <td>{{with .LastError}}<span class="mono">{{.Code}}</span> {{.Message}}{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}</section>{{end}}

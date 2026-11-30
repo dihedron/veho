@@ -1,0 +1,45 @@
+{{define "content"}}{{with .Content}}{{$job := .Live.Job}}<h1>Job <span class="mono">{{$job.Id}}</span></h1>
+<div class="card">
+  <dl class="facts">{{with $job.Source}}
+    <dt>Source</dt><dd class="mono">{{.Endpoint}}:{{.Path}}</dd>
+    {{with .Pinned}}<dt>Pinned</dt><dd class="mono">{{.}}</dd>{{end}}
+    {{with .Version}}<dt>Version</dt><dd class="mono">{{.}}</dd>{{end}}
+    {{with .Format}}<dt>Format</dt><dd>{{.}}</dd>{{end}}
+    {{with .Oci}}{{with .Platforms}}<dt>Platforms</dt><dd class="mono">{{range .}}{{.}} {{end}}</dd>{{end}}{{with .Referrers}}<dt>Referrers</dt><dd>{{.}}</dd>{{end}}{{with .RefName}}<dt>Reference name</dt><dd class="mono">{{.}}</dd>{{end}}{{end}}
+    <dt>Objects</dt><dd>{{.Objects}}, {{bytes .Size}}</dd>{{end}}
+    <dt>Policy</dt><dd>{{with $job.PolicyRef}}<span class="mono">{{.Name}}</span>{{with .Version}} version {{.}}{{end}}{{else}}inline{{end}}</dd>
+    {{with $job.Labels}}<dt>Labels</dt><dd>{{template "labels" .}}</dd>{{end}}
+  </dl>
+</div>
+{{template "job-live" .Live}}
+<h2>Transfers</h2>
+<form class="filters" method="get" action="/ui/jobs/{{$job.Id}}" hx-get="/ui/jobs/{{$job.Id}}" hx-select="#transfers" hx-target="#transfers" hx-swap="outerHTML" {{hxnonce}}>
+  <label>Destination <input name="destination" value="{{.Filter.Destination}}" placeholder="index or endpoint"></label>
+  <label>State <select name="state"><option value="">any</option>{{$state := .Filter.State}}{{range $s := transferStates}}<option{{if eq $s $state}} selected{{end}}>{{$s}}</option>{{end}}</select></label>
+  <label>Written <select name="written">{{$w := .Filter.Written}}<option value="">any</option><option value="yes"{{if eq $w "yes"}} selected{{end}}>written by veho</option><option value="no"{{if eq $w "no"}} selected{{end}}>skipped</option></select></label>
+  <button type="submit">Filter</button>
+</form>
+<div id="transfers" class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Destination</th><th scope="col">Object</th><th scope="col">State</th><th scope="col">Bytes</th><th scope="col">Attempt</th><th scope="col">Finished</th><th scope="col">Last error</th></tr></thead>
+    <tbody>{{range .Transfers}}
+      <tr><td>{{.Destination}} <span class="mono">{{.Endpoint}}</span></td><td class="mono">{{.Object}}</td>
+        <td><span class="{{badge .State}}">{{.State}}</span>{{with .Skipped}} <span class="muted">skipped: {{.}}</span>{{end}}</td>
+        <td>{{bytes .BytesDone}} of {{bytes .BytesTotal}}</td><td>{{.Attempt}}</td><td>{{ts .FinishedAt}}</td>
+        <td>{{with .LastError}}<span class="mono">{{.Code}}</span> {{.Message}}{{end}}</td></tr>{{else}}
+      <tr><td colspan="7" class="muted">No transfer matches.</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{with .NextTransfers}}<p><a href="{{.}}" hx-get="{{.}}" hx-select="#transfers" hx-target="#transfers" hx-swap="outerHTML" {{hxnonce}}>Next transfers</a></p>{{end}}
+</div>
+{{if .Objects}}<h2>Objects</h2>
+<div id="objects" class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Key</th><th scope="col">Phase</th><th scope="col">Size</th><th scope="col">Content type</th><th scope="col">Digest</th></tr></thead>
+    <tbody>{{range .Objects}}
+      <tr><td class="mono">{{.Key}}</td><td>{{.Phase}}</td><td>{{bytes .Size}}</td><td class="mono">{{.ContentType}}</td><td class="mono">{{or .Digest .Sha256}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{with .NextObjects}}<p><a href="{{.}}" hx-get="{{.}}" hx-select="#objects" hx-target="#objects" hx-swap="outerHTML" {{hxnonce}}>Next objects</a></p>{{end}}
+</div>{{end}}
+{{end}}{{end}}

@@ -32,6 +32,7 @@ type uiLab struct {
 	origin      string
 	tenants     [2]string
 	roots       *x509.CertPool
+	ca          string // the node's certificate
 	db          *pgx.Conn
 }
 
@@ -65,6 +66,7 @@ func setupUI(t *testing.T) *uiLab {
 			Subject: e.sub, Tenant: e.tenant, Role: e.role}
 		_ = stdout(t, func() error { return be.Execute(nil) })
 	}
+	l.ca = crt
 	l.roots = x509.NewCertPool()
 	for _, f := range []string{crt, l.corp.CAFile, l.other.CAFile} {
 		pem, _ := os.ReadFile(f)
@@ -198,7 +200,7 @@ func TestUILogin(t *testing.T) {
 	}
 	b.stop = nil
 	p := b.login("/ui/login/corp?next=/ui/")
-	if p.code != http.StatusOK || !strings.Contains(p.body, l.tenants[0]) || !strings.Contains(p.body, "<dd>admin</dd>") || !strings.Contains(p.body, alice) {
+	if p.code != http.StatusOK || !strings.Contains(p.body, l.tenants[0]) || !strings.Contains(p.body, "Role: admin") || !strings.Contains(p.body, alice) {
 		t.Fatalf("home after login: %d %s", p.code, p.body)
 	}
 	for _, h := range []string{"Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options"} {
@@ -226,7 +228,7 @@ func TestUILogin(t *testing.T) {
 		got.header.Get("HX-Redirect") != "/ui/sessions" {
 		t.Errorf("pick a tenant: %d %v", got.code, got.header)
 	}
-	if got := bob.get(uiOrigin + "/ui/"); !strings.Contains(got.body, "<dd>"+l.tenants[1]+"</dd>") || !strings.Contains(got.body, "<dd>operator</dd>") {
+	if got := bob.get(uiOrigin + "/ui/"); !strings.Contains(got.body, "Tenant: <strong>"+l.tenants[1]+"</strong>") || !strings.Contains(got.body, "Role: operator") {
 		t.Errorf("home in the tenant picked: %s", got.body)
 	}
 
@@ -457,5 +459,94 @@ func TestUISession(t *testing.T) {
 	}
 	if n := l.sessions(t, alice); n != before3-1 || len(l.corp.Revoked) != revoked+1 {
 		t.Errorf("after logout: %d sessions (want %d), %d revoked", n, before3-1, len(l.corp.Revoked)-revoked)
+	}
+}
+
+// UI-T4 (reading) and UI-T5: the dashboard, the jobs and a job's page over
+// a job copied and one failed; a job's live part is a 304 while unchanged
+// and polls no more once settled; another tenant's job is not found.
+func TestUIJobs(t *testing.T) {
+	l := setupUI(t)
+	ba := &BootstrapAPIKeyCommand{dbOptions: dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}, auditOptions: auditOptions{auditor: &audit.Recorder{}},
+		Tenant: l.tenants[0], Role: "admin", Name: "ui-admin"}
+	t.Setenv("VEHO_TOKEN", stdout(t, func() error { return ba.Execute(nil) }))
+	c := &cli{t: t, url: uiOrigin, ca: l.ca, api: "grpc"}
+	src, dst, files := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "obj"), []byte(strings.Repeat("v", 1<<20)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) string {
+		p := filepath.Join(files, name)
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for name, root := range map[string]string{"src": src, "dst": dst} {
+		ep := &EndpointCreateCommand{apiOptions: c.opts("json"), Driver: "file",
+			endpointFlags: endpointFlags{Location: "lab-a", ConfigFile: write(name+".json", `{"root": "`+root+`"}`)}}
+		ep.Args.Name = name
+		c.must(ep)
+	}
+	pol := write("policy.json", `{"destinations": [{"endpoint": "dst", "path": "out/obj"}]}`)
+	submit := func(path string) string {
+		sub := &JobSubmitCommand{apiOptions: c.opts("json"), Source: "src:" + path, PolicyFile: pol, Labels: []string{"run=ui"}}
+		id := field(t, c.must(sub), "id")
+		w := &JobWaitCommand{apiOptions: c.opts("json")}
+		w.Args.ID = id
+		_ = c.run(w)
+		return id
+	}
+	ok, bad := submit("obj"), submit("missing")
+
+	l.corp.Set("alice", "1", time.Hour)
+	b := l.browser(t)
+	if p := b.login("/ui/login/corp?next=/ui/"); p.code != http.StatusOK || !strings.Contains(p.body, "Failed in the last 24 hours") ||
+		!strings.Contains(p.body, `href="/ui/jobs/`+bad+`"`) || strings.Contains(p.body, `href="/ui/jobs/`+ok+`"`) {
+		t.Fatalf("dashboard: %d %s", p.code, p.body)
+	}
+	if p := b.get(uiOrigin + "/ui/jobs?label=run%3Dui"); p.code != http.StatusOK || !strings.Contains(p.body, ok) || !strings.Contains(p.body, bad) {
+		t.Errorf("jobs: %d %s", p.code, p.body)
+	}
+	if p := b.get(uiOrigin + "/ui/jobs?state=FAILED&since=1h"); !strings.Contains(p.body, bad) || strings.Contains(p.body, ok) {
+		t.Errorf("failed jobs: %s", p.body)
+	}
+	if p := b.get(uiOrigin + "/ui/jobs?label=run"); p.code != http.StatusUnprocessableEntity {
+		t.Errorf("a label without a value: %d", p.code)
+	}
+	p := b.get(uiOrigin + "/ui/jobs/" + ok)
+	if p.code != http.StatusOK || !strings.Contains(p.body, "SUCCEEDED") || !strings.Contains(p.body, "out/obj") || strings.Contains(p.body, "hx-trigger") {
+		t.Errorf("a settled job: %d %s", p.code, p.body)
+	}
+	if p := b.get(uiOrigin + "/ui/jobs/" + bad); !strings.Contains(p.body, "FAILED") || !strings.Contains(p.body, "Last error") {
+		t.Errorf("a failed job: %s", p.body)
+	}
+	live := b.get(uiOrigin + "/ui/jobs/" + ok + "/live")
+	tag := live.header.Get("ETag")
+	if live.code != http.StatusOK || tag == "" || !strings.Contains(live.body, `id="job-live"`) || strings.Contains(live.body, "<html") {
+		t.Fatalf("the live part: %d %q %s", live.code, tag, live.body)
+	}
+	if p := b.do("GET", uiOrigin+"/ui/jobs/"+ok+"/live", nil, "If-None-Match", tag, "HX-Request", "true"); p.code != http.StatusNotModified || p.body != "" {
+		t.Errorf("an unchanged job: %d %s", p.code, p.body)
+	}
+	if p := b.do("GET", uiOrigin+"/ui/jobs/"+ok+"/live", nil, "If-None-Match", `"stale"`); p.code != http.StatusOK {
+		t.Errorf("a changed job: %d", p.code)
+	}
+	if p := b.get(uiOrigin + "/ui/jobs/" + uuid.New().String()); p.code != http.StatusNotFound {
+		t.Errorf("no such job: %d", p.code)
+	}
+
+	// bob, in the other tenant, does not see the job
+	l.corp.Set("bob", "1", time.Hour)
+	bob := l.browser(t)
+	tp := bob.login("/ui/login/corp?next=/ui/jobs")
+	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[1]}}, tp); got.code != http.StatusOK {
+		t.Fatalf("pick a tenant: %d", got.code)
+	}
+	if p := bob.get(uiOrigin + "/ui/jobs/" + ok); p.code != http.StatusNotFound {
+		t.Errorf("another tenant's job: %d", p.code)
+	}
+	if p := bob.get(uiOrigin + "/ui/jobs"); p.code != http.StatusOK || strings.Contains(p.body, ok) || !strings.Contains(p.body, "No job matches") {
+		t.Errorf("another tenant's jobs: %d %s", p.code, p.body)
 	}
 }

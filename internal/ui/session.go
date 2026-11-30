@@ -232,37 +232,28 @@ func (s *Server) setTenant(ctx context.Context, h []byte, tenant string) error {
 	return err
 }
 
-// frame is the layout's data for a signed-in page.
+// frame is the layout's data for a signed-in page: the person's role in
+// the session's tenant as the API says, the navigation.
 func (s *Server) frame(r *http.Request, title, path string) Page {
 	sess := current(r)
 	p := Page{Title: title, CSRF: sess.csrf, User: sess.identity, Tenant: sess.tenant}
-	for _, n := range []NavItem{{Path: "/ui/", Label: "Home"}, {Path: "/ui/sessions", Label: "Sessions"}} {
+	if who, err := vehov1.NewIdentityServiceClient(s.conn).WhoAmI(call(r, sess), &vehov1.WhoAmIRequest{}); err == nil {
+		for _, t := range who.GetTenants() { // an OIDC identity's, everywhere
+			if t.GetTenant() == sess.tenant {
+				p.Role = t.GetRole()
+			}
+		}
+		p.Tenants = len(who.GetTenants())
+	}
+	nav := []NavItem{{Path: "/ui/sessions", Label: "Sessions"}}
+	if sess.tenant != "" {
+		nav = append([]NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}}, nav...)
+	}
+	for _, n := range nav {
 		n.Current = n.Path == path
 		p.Nav = append(p.Nav, n)
 	}
 	return p
-}
-
-// home is GET /ui/: who the person is in the tenant, as the API says.
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	sess := current(r)
-	if sess.tenant == "" {
-		http.Redirect(w, r, "/ui/tenant", http.StatusSeeOther)
-		return
-	}
-	who, err := vehov1.NewIdentityServiceClient(s.conn).WhoAmI(call(r, sess), &vehov1.WhoAmIRequest{})
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	p := s.frame(r, "Home", "/ui/")
-	for _, t := range who.GetTenants() { // an OIDC identity's, everywhere
-		if t.GetTenant() == sess.tenant {
-			p.Role = t.GetRole()
-		}
-	}
-	p.Content = who
-	s.page(w, r, http.StatusOK, "home", p)
 }
 
 // tenantPage is GET /ui/tenant: the tenants the person may enter; none is

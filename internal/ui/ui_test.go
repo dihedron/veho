@@ -13,6 +13,7 @@ import (
 	"time"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // UI-T2: every vendored file has the SHA-256 that VERSIONS records, so an
@@ -56,33 +57,95 @@ func TestTemplatesEscape(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, h := range hostile {
-		content := map[string]any{
-			"login":    map[string]any{"Issuers": []string{h}, "Next": h},
-			"continue": nil,
-			"message":  map[string]string{"Text": h, "RequestID": h},
-			"home":     nil,
-			"tenant":   map[string]any{"Tenants": []*vehov1.TenantRole{{Tenant: h, Role: h}}, "Next": h},
-			"sessions": []sessionRow{{ID: h, Identity: h, Tenant: h, Remote: h, UserAgent: h, Created: time.Now()}},
+		escaped(t, p, h)
+	}
+}
+
+// FuzzTemplatesEscape is UI-T1 over any string.
+func FuzzTemplatesEscape(f *testing.F) {
+	p, err := parse()
+	if err != nil {
+		f.Fatal(err)
+	}
+	for _, h := range hostile {
+		f.Add(h)
+	}
+	f.Fuzz(func(t *testing.T, h string) {
+		escaped(t, p, h)
+	})
+}
+
+// escaped renders every page with h in every string and checks that no
+// markup of h survives.
+func escaped(t *testing.T, p *pages, h string) {
+	t.Helper()
+	content := map[string]any{
+		"login":    map[string]any{"Issuers": []string{h}, "Next": h},
+		"continue": nil,
+		"message":  map[string]string{"Text": h, "RequestID": h},
+		"dashboard": dashboard{Running: count{N: 2, More: true}, Failures: []*vehov1.Job{hostileJob(h, false)},
+			Unreachable: []endpointProblem{{Name: h, Problem: h}}},
+		"jobs": jobsPage{Jobs: []*vehov1.Job{hostileJob(h, true)}, Filter: jobFilter{State: h, Source: h, Label: h, Since: h}, Next: "/ui/jobs?cursor=" + h, States: jobStates},
+		"job": jobPage{Live: live(hostileJob(h, true)), Filter: transferFilter{Destination: h, State: h, Written: h},
+			Transfers: []*vehov1.Transfer{{Id: h, Endpoint: h, Path: h, State: h, Object: h, Skipped: h, LastError: &vehov1.Problem{Code: h, Message: h}}},
+			Objects:   []*vehov1.Object{{Key: h, Version: h, ContentType: h, Sha256: h, Digest: h}}, NextTransfers: "/ui/?" + h, NextObjects: "/ui/?" + h},
+		"tenant":   map[string]any{"Tenants": []*vehov1.TenantRole{{Tenant: h, Role: h}}, "Next": h},
+		"sessions": []sessionRow{{ID: h, Identity: h, Tenant: h, Remote: h, UserAgent: h, Created: time.Now()}},
+	}
+	for name, tpl := range p.page {
+		c, ok := content[name]
+		if !ok {
+			t.Fatalf("page %s: no test data", name)
 		}
-		for name, tpl := range p.page {
-			c, ok := content[name]
-			if !ok {
-				t.Fatalf("page %s: no test data", name)
+		var buf bytes.Buffer
+		page := Page{Title: h, CSRF: h, User: h, Tenant: h, Role: h, Nav: []NavItem{{Path: "/ui/", Label: h}}, Redirect: "/ui/" + h, Content: c}
+		if err := template.Must(tpl.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "layout", page); err != nil {
+			t.Fatalf("page %s: %v", name, err)
+		}
+		out := buf.String()
+		for _, bad := range []string{"<script>alert", "<img src=x", `href="javascript:`} {
+			if strings.Contains(out, bad) {
+				t.Errorf("page %s with %q: %q unescaped", name, h, bad)
 			}
-			var buf bytes.Buffer
-			page := Page{Title: h, CSRF: h, User: h, Tenant: h, Role: h, Nav: []NavItem{{Path: "/ui/", Label: h}}, Redirect: "/ui/" + h, Content: c}
-			if err := template.Must(tpl.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "layout", page); err != nil {
-				t.Fatalf("page %s: %v", name, err)
-			}
-			out := buf.String()
-			for _, bad := range []string{"<script>alert", "<img src=x", `href="javascript:`} {
-				if strings.Contains(out, bad) {
-					t.Errorf("page %s with %q: %q unescaped", name, h, bad)
-				}
-			}
-			if strings.Count(out, "<script ") != 3 || strings.Count(out, `nonce="n0nce"></script>`) != 3 {
-				t.Errorf("page %s: want the three scripts, with the nonce", name)
-			}
+		}
+		if strings.Count(out, "<script ") != 3 || strings.Count(out, `nonce="n0nce"></script>`) != 3 {
+			t.Errorf("page %s: want the three scripts, with the nonce", name)
+		}
+	}
+}
+
+// hostileJob is a job whose every string is h.
+func hostileJob(h string, running bool) *vehov1.Job {
+	p := &vehov1.Problem{Code: h, Message: h}
+	j := &vehov1.Job{Id: h, State: h, Source: &vehov1.Source{Endpoint: h, Path: h, Pinned: h, Version: h, Format: h, Objects: 3,
+		Oci: &vehov1.OCIOptions{Platforms: []string{h}, Referrers: h, RefName: h}},
+		PolicyRef: &vehov1.PolicyRef{Name: h}, Labels: map[string]string{h: h}, LastError: p, Copies: &vehov1.Copies{Done: 1, Total: 2},
+		CreatedAt: timestamppb.Now(), Progress: 0.5,
+		Destinations: []*vehov1.Destination{{Endpoint: h, Path: h, State: h, Position: map[string]string{h: h}, LastError: p,
+			Objects: &vehov1.Objects{Done: 1, Total: 3}, BytesDone: 1 << 20, BytesTotal: 3 << 20}}}
+	if !running {
+		j.SettledAt = timestamppb.Now()
+	}
+	return j
+}
+
+// UI-T5, the page's half: a job's live part polls with its ETag while the
+// job is not settled, and stops when it is.
+func TestJobLive(t *testing.T) {
+	p, err := parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, running := range []bool{true, false} {
+		j := hostileJob("x", running)
+		var buf bytes.Buffer
+		if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "job-live", live(j)); err != nil {
+			t.Fatal(err)
+		}
+		out := buf.String()
+		polls := strings.Contains(out, `hx-trigger="every 2s"`) && strings.Contains(out, `data-etag="`+template.HTMLEscapeString(vehov1.ETag(j))+`"`)
+		if polls != running {
+			t.Errorf("running %v: polls %v: %s", running, polls, out)
 		}
 	}
 }
