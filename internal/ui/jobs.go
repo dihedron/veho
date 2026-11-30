@@ -69,20 +69,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	p := s.frame(r, "Dashboard", "/ui/")
 	if d.Checks = p.Role == "admin"; d.Checks { // the checks are an admin's (NC-5)
 		endpoints := vehov1.NewEndpointServiceClient(s.conn)
-		list, err := endpoints.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{})
+		list, err := endpoints.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{LastCheck: true})
 		if err != nil {
 			s.apiError(w, r, err)
 			return
 		}
-		// shortcut: one call per endpoint; a tenant with hundreds of endpoints
-		// wants the last check's outcome in ListEndpoints
 		for _, e := range list.GetEndpoints() {
-			checks, err := endpoints.ListEndpointChecks(ctx, &vehov1.EndpointName{Name: e.GetName()})
-			if err != nil {
-				s.apiError(w, r, err)
-				return
-			}
-			if why := checkProblem(checks.GetChecks()); why != "" {
+			if why := checkProblem(e.GetLastCheck()); why != "" {
 				d.Unreachable = append(d.Unreachable, endpointProblem{Name: e.GetName(), Problem: why})
 			}
 		}
@@ -91,26 +84,20 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, http.StatusOK, "dashboard", p)
 }
 
-// checkProblem is why the newest complete check of checks failed, or "".
-func checkProblem(checks []*vehov1.EndpointCheck) string {
-	for _, c := range checks { // newest first
-		if c.GetState() != "complete" {
-			continue
+// checkProblem is why the complete check c failed, or "".
+func checkProblem(c *vehov1.EndpointCheck) string {
+	if c.GetError() != "" {
+		return c.GetError()
+	}
+	for _, n := range c.GetNodes() {
+		if !n.GetAnswered() {
+			return "node " + n.GetNode() + " did not answer"
 		}
-		if c.GetError() != "" {
-			return c.GetError()
-		}
-		for _, n := range c.GetNodes() {
-			if !n.GetAnswered() {
-				return "node " + n.GetNode() + " did not answer"
-			}
-			for _, f := range n.GetResults() {
-				if f.GetStatus() == "unreachable" {
-					return f.GetHost() + " unreachable from " + n.GetNode() + ": " + f.GetReason()
-				}
+		for _, f := range n.GetResults() {
+			if f.GetStatus() == "unreachable" {
+				return f.GetHost() + " unreachable from " + n.GetNode() + ": " + f.GetReason()
 			}
 		}
-		return ""
 	}
 	return ""
 }

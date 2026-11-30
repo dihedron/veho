@@ -187,24 +187,17 @@ type endpointsPage struct {
 func (s *Server) endpoints(w http.ResponseWriter, r *http.Request) {
 	ctx := call(r, current(r))
 	ec := vehov1.NewEndpointServiceClient(s.conn)
-	list, err := ec.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{})
+	p := s.frame(r, "Endpoints", "/ui/endpoints")
+	ep := endpointsPage{Admin: p.Role == "admin"}
+	list, err := ec.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{LastCheck: ep.Admin})
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
-	p := s.frame(r, "Endpoints", "/ui/endpoints")
-	ep := endpointsPage{Admin: p.Role == "admin"}
 	for _, e := range list.GetEndpoints() {
 		row := endpointRow{Endpoint: e}
-		if ep.Admin {
-			checks, err := ec.ListEndpointChecks(ctx, &vehov1.EndpointName{Name: e.GetName()})
-			if err != nil {
-				s.apiError(w, r, err)
-				return
-			}
-			if len(checks.GetChecks()) > 0 {
-				row.Check = cmp.Or(checkProblem(checks.GetChecks()), "ok")
-			}
+		if e.GetLastCheck() != nil {
+			row.Check = cmp.Or(checkProblem(e.GetLastCheck()), "ok")
 		}
 		ep.Endpoints = append(ep.Endpoints, row)
 	}

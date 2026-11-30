@@ -519,6 +519,16 @@ func TestAuthentication(t *testing.T) {
 	if r := f.rest(t, "POST", "/v1/jobs", f.keys["a-viewer"], job("x")); r.code != http.StatusForbidden {
 		t.Errorf("REST create as viewer: %d %v", r.code, r.body)
 	}
+	// the endpoints' checks are an admin's (NC-5), in the list too
+	if r := f.rest(t, "GET", "/v1/endpoints", f.keys["a-viewer"], nil); r.code != http.StatusOK {
+		t.Errorf("endpoints as viewer: %d %v", r.code, r.body)
+	}
+	if r := f.rest(t, "GET", "/v1/endpoints?last_check=true", f.keys["a-viewer"], nil); r.code != http.StatusForbidden {
+		t.Errorf("endpoints' checks as viewer: %d %v", r.code, r.body)
+	}
+	if r := f.rest(t, "GET", "/v1/endpoints?last_check=true", f.keys["a-admin"], nil); r.code != http.StatusOK {
+		t.Errorf("endpoints' checks as admin: %d %v", r.code, r.body)
+	}
 }
 
 // API-T3: idempotency.

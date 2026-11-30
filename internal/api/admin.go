@@ -119,6 +119,15 @@ func (es endpoints) ListEndpoints(ctx context.Context, r *vehov1.ListEndpointsRe
 	if r.GetInvalid() {
 		return es.invalidEndpoints(ctx, t)
 	}
+	var last map[string]engine.EndpointCheck
+	if r.GetLastCheck() {
+		if !principal(ctx).may(RoleAdmin) {
+			return nil, fail(pPermission, "only an admin reads the endpoints' checks")
+		}
+		if last, err = es.s.engine.LastEndpointChecks(ctx, t); err != nil {
+			return nil, err
+		}
+	}
 	all, err := es.s.engine.ListEndpoints(ctx, t)
 	if err != nil {
 		return nil, err
@@ -128,6 +137,9 @@ func (es endpoints) ListEndpoints(ctx context.Context, r *vehov1.ListEndpointsRe
 		e, err := toEndpoint(ep)
 		if err != nil {
 			return nil, err
+		}
+		if c, ok := last[ep.Name]; ok {
+			e.LastCheck = toCheck(c)
 		}
 		out.Endpoints = append(out.Endpoints, e)
 	}

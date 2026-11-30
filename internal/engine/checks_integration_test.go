@@ -121,6 +121,13 @@ func TestEndpointChecks(t *testing.T) {
 	if _, err := f.e.CheckEndpoint(ctx, f.tenant, "nope"); err == nil {
 		t.Fatal("an endpoint that does not exist")
 	}
+
+	// the newest complete check of each endpoint, in one call: web's newer
+	// checks expired unanswered
+	last, err := f.e.LastEndpointChecks(ctx, f.tenant)
+	if err != nil || len(last) != 2 || last["src"].ID != s.ID || last["src"].Endpoint != "src" || last["web"].ID != c.ID {
+		t.Fatalf("last checks: %+v, %v", last, err)
+	}
 }
 
 func hasNode(c EndpointCheck, node string) bool {

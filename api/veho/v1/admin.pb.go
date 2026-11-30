@@ -175,7 +175,9 @@ type Endpoint struct {
 	CredentialRef string                 `protobuf:"bytes,5,opt,name=credential_ref,json=credentialRef,proto3" json:"credential_ref,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// With ListEndpointsRequest.invalid: why the drivers refuse it.
-	Problem       string `protobuf:"bytes,7,opt,name=problem,proto3" json:"problem,omitempty"`
+	Problem string `protobuf:"bytes,7,opt,name=problem,proto3" json:"problem,omitempty"`
+	// With ListEndpointsRequest.last_check: the newest complete check, if any.
+	LastCheck     *EndpointCheck `protobuf:"bytes,8,opt,name=last_check,json=lastCheck,proto3" json:"last_check,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -259,6 +261,13 @@ func (x *Endpoint) GetProblem() string {
 	return ""
 }
 
+func (x *Endpoint) GetLastCheck() *EndpointCheck {
+	if x != nil {
+		return x.LastCheck
+	}
+	return nil
+}
+
 type EndpointName struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -307,7 +316,10 @@ type ListEndpointsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Revalidate the endpoints and list only those the drivers now refuse,
 	// each with its problem (veho-config-validation.md, decision 6).
-	Invalid       bool `protobuf:"varint,1,opt,name=invalid,proto3" json:"invalid,omitempty"`
+	Invalid bool `protobuf:"varint,1,opt,name=invalid,proto3" json:"invalid,omitempty"`
+	// Each endpoint with its newest complete check, in one call (admin only,
+	// as the checks are: NC-5).
+	LastCheck     bool `protobuf:"varint,2,opt,name=last_check,json=lastCheck,proto3" json:"last_check,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -345,6 +357,13 @@ func (*ListEndpointsRequest) Descriptor() ([]byte, []int) {
 func (x *ListEndpointsRequest) GetInvalid() bool {
 	if x != nil {
 		return x.Invalid
+	}
+	return false
+}
+
+func (x *ListEndpointsRequest) GetLastCheck() bool {
+	if x != nil {
+		return x.LastCheck
 	}
 	return false
 }
@@ -2502,7 +2521,7 @@ const file_veho_v1_admin_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12<\n" +
 	"\rconfig_schema\x18\x02 \x01(\v2\x17.google.protobuf.StructR\fconfigSchema\"@\n" +
 	"\x13ListDriversResponse\x12)\n" +
-	"\adrivers\x18\x01 \x03(\v2\x0f.veho.v1.DriverR\adrivers\"\xff\x01\n" +
+	"\adrivers\x18\x01 \x03(\v2\x0f.veho.v1.DriverR\adrivers\"\xb6\x02\n" +
 	"\bEndpoint\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x1a\n" +
@@ -2511,11 +2530,15 @@ const file_veho_v1_admin_proto_rawDesc = "" +
 	"\x0ecredential_ref\x18\x05 \x01(\tR\rcredentialRef\x129\n" +
 	"\n" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x18\n" +
-	"\aproblem\x18\a \x01(\tR\aproblem\"\"\n" +
+	"\aproblem\x18\a \x01(\tR\aproblem\x125\n" +
+	"\n" +
+	"last_check\x18\b \x01(\v2\x16.veho.v1.EndpointCheckR\tlastCheck\"\"\n" +
 	"\fEndpointName\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"0\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"O\n" +
 	"\x14ListEndpointsRequest\x12\x18\n" +
-	"\ainvalid\x18\x01 \x01(\bR\ainvalid\"H\n" +
+	"\ainvalid\x18\x01 \x01(\bR\ainvalid\x12\x1d\n" +
+	"\n" +
+	"last_check\x18\x02 \x01(\bR\tlastCheck\"H\n" +
 	"\x15ListEndpointsResponse\x12/\n" +
 	"\tendpoints\x18\x01 \x03(\v2\x11.veho.v1.EndpointR\tendpoints\"7\n" +
 	"\x11EndpointCheckName\x12\x12\n" +
@@ -2774,102 +2797,103 @@ var file_veho_v1_admin_proto_depIdxs = []int32{
 	1,  // 1: veho.v1.ListDriversResponse.drivers:type_name -> veho.v1.Driver
 	43, // 2: veho.v1.Endpoint.config:type_name -> google.protobuf.Struct
 	44, // 3: veho.v1.Endpoint.created_at:type_name -> google.protobuf.Timestamp
-	3,  // 4: veho.v1.ListEndpointsResponse.endpoints:type_name -> veho.v1.Endpoint
-	44, // 5: veho.v1.NodeCheck.checked_at:type_name -> google.protobuf.Timestamp
-	9,  // 6: veho.v1.NodeCheck.results:type_name -> veho.v1.FlowResult
-	44, // 7: veho.v1.EndpointCheck.created_at:type_name -> google.protobuf.Timestamp
-	8,  // 8: veho.v1.EndpointCheck.flows:type_name -> veho.v1.Flow
-	10, // 9: veho.v1.EndpointCheck.nodes:type_name -> veho.v1.NodeCheck
-	11, // 10: veho.v1.ListEndpointChecksResponse.checks:type_name -> veho.v1.EndpointCheck
-	44, // 11: veho.v1.Secret.created_at:type_name -> google.protobuf.Timestamp
-	44, // 12: veho.v1.Secret.updated_at:type_name -> google.protobuf.Timestamp
-	16, // 13: veho.v1.ListSecretsResponse.secrets:type_name -> veho.v1.Secret
-	20, // 14: veho.v1.Tenant.quotas:type_name -> veho.v1.Quotas
-	21, // 15: veho.v1.Tenant.settings:type_name -> veho.v1.TenantSettings
-	44, // 16: veho.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
-	45, // 17: veho.v1.Quotas.min_retry_initial:type_name -> google.protobuf.Duration
-	45, // 18: veho.v1.Quotas.max_retry_interval:type_name -> google.protobuf.Duration
-	19, // 19: veho.v1.ListTenantsResponse.tenants:type_name -> veho.v1.Tenant
-	20, // 20: veho.v1.UpdateTenantRequest.quotas:type_name -> veho.v1.Quotas
-	44, // 21: veho.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
-	44, // 22: veho.v1.ServiceAccount.disabled_at:type_name -> google.protobuf.Timestamp
-	28, // 23: veho.v1.ListServiceAccountsResponse.service_accounts:type_name -> veho.v1.ServiceAccount
-	44, // 24: veho.v1.ApiKey.created_at:type_name -> google.protobuf.Timestamp
-	44, // 25: veho.v1.ApiKey.expires_at:type_name -> google.protobuf.Timestamp
-	44, // 26: veho.v1.ApiKey.revoked_at:type_name -> google.protobuf.Timestamp
-	44, // 27: veho.v1.ApiKey.last_used_at:type_name -> google.protobuf.Timestamp
-	34, // 28: veho.v1.ListKeysResponse.keys:type_name -> veho.v1.ApiKey
-	44, // 29: veho.v1.Entitlement.created_at:type_name -> google.protobuf.Timestamp
-	38, // 30: veho.v1.ListEntitlementsResponse.entitlements:type_name -> veho.v1.Entitlement
-	3,  // 31: veho.v1.EndpointService.CreateEndpoint:input_type -> veho.v1.Endpoint
-	4,  // 32: veho.v1.EndpointService.GetEndpoint:input_type -> veho.v1.EndpointName
-	5,  // 33: veho.v1.EndpointService.ListEndpoints:input_type -> veho.v1.ListEndpointsRequest
-	3,  // 34: veho.v1.EndpointService.UpdateEndpoint:input_type -> veho.v1.Endpoint
-	4,  // 35: veho.v1.EndpointService.DeleteEndpoint:input_type -> veho.v1.EndpointName
-	4,  // 36: veho.v1.EndpointService.TestEndpoint:input_type -> veho.v1.EndpointName
-	4,  // 37: veho.v1.EndpointService.CheckEndpoint:input_type -> veho.v1.EndpointName
-	4,  // 38: veho.v1.EndpointService.ListEndpointChecks:input_type -> veho.v1.EndpointName
-	7,  // 39: veho.v1.EndpointService.GetEndpointCheck:input_type -> veho.v1.EndpointCheckName
-	0,  // 40: veho.v1.EndpointService.ListDrivers:input_type -> veho.v1.ListDriversRequest
-	14, // 41: veho.v1.SecretService.PutSecret:input_type -> veho.v1.PutSecretRequest
-	15, // 42: veho.v1.SecretService.GetSecret:input_type -> veho.v1.SecretName
-	17, // 43: veho.v1.SecretService.ListSecrets:input_type -> veho.v1.ListSecretsRequest
-	15, // 44: veho.v1.SecretService.DeleteSecret:input_type -> veho.v1.SecretName
-	22, // 45: veho.v1.TenantService.CreateTenant:input_type -> veho.v1.CreateTenantRequest
-	23, // 46: veho.v1.TenantService.GetTenant:input_type -> veho.v1.TenantID
-	24, // 47: veho.v1.TenantService.ListTenants:input_type -> veho.v1.ListTenantsRequest
-	26, // 48: veho.v1.TenantService.UpdateTenant:input_type -> veho.v1.UpdateTenantRequest
-	27, // 49: veho.v1.AdminService.CreateServiceAccount:input_type -> veho.v1.CreateServiceAccountRequest
-	30, // 50: veho.v1.AdminService.ListServiceAccounts:input_type -> veho.v1.ListServiceAccountsRequest
-	29, // 51: veho.v1.AdminService.GetServiceAccount:input_type -> veho.v1.ServiceAccountName
-	29, // 52: veho.v1.AdminService.DisableServiceAccount:input_type -> veho.v1.ServiceAccountName
-	29, // 53: veho.v1.AdminService.EnableServiceAccount:input_type -> veho.v1.ServiceAccountName
-	29, // 54: veho.v1.AdminService.DeleteServiceAccount:input_type -> veho.v1.ServiceAccountName
-	32, // 55: veho.v1.AdminService.CreateKey:input_type -> veho.v1.CreateKeyRequest
-	35, // 56: veho.v1.AdminService.ListKeys:input_type -> veho.v1.ListKeysRequest
-	37, // 57: veho.v1.AdminService.RevokeKey:input_type -> veho.v1.KeyID
-	38, // 58: veho.v1.AdminService.CreateEntitlement:input_type -> veho.v1.Entitlement
-	39, // 59: veho.v1.AdminService.ListEntitlements:input_type -> veho.v1.ListEntitlementsRequest
-	41, // 60: veho.v1.AdminService.DeleteEntitlement:input_type -> veho.v1.EntitlementID
-	42, // 61: veho.v1.AdminService.GetSettings:input_type -> veho.v1.GetSettingsRequest
-	21, // 62: veho.v1.AdminService.UpdateSettings:input_type -> veho.v1.TenantSettings
-	3,  // 63: veho.v1.EndpointService.CreateEndpoint:output_type -> veho.v1.Endpoint
-	3,  // 64: veho.v1.EndpointService.GetEndpoint:output_type -> veho.v1.Endpoint
-	6,  // 65: veho.v1.EndpointService.ListEndpoints:output_type -> veho.v1.ListEndpointsResponse
-	3,  // 66: veho.v1.EndpointService.UpdateEndpoint:output_type -> veho.v1.Endpoint
-	46, // 67: veho.v1.EndpointService.DeleteEndpoint:output_type -> veho.v1.Empty
-	13, // 68: veho.v1.EndpointService.TestEndpoint:output_type -> veho.v1.EndpointTest
-	11, // 69: veho.v1.EndpointService.CheckEndpoint:output_type -> veho.v1.EndpointCheck
-	12, // 70: veho.v1.EndpointService.ListEndpointChecks:output_type -> veho.v1.ListEndpointChecksResponse
-	11, // 71: veho.v1.EndpointService.GetEndpointCheck:output_type -> veho.v1.EndpointCheck
-	2,  // 72: veho.v1.EndpointService.ListDrivers:output_type -> veho.v1.ListDriversResponse
-	16, // 73: veho.v1.SecretService.PutSecret:output_type -> veho.v1.Secret
-	16, // 74: veho.v1.SecretService.GetSecret:output_type -> veho.v1.Secret
-	18, // 75: veho.v1.SecretService.ListSecrets:output_type -> veho.v1.ListSecretsResponse
-	46, // 76: veho.v1.SecretService.DeleteSecret:output_type -> veho.v1.Empty
-	19, // 77: veho.v1.TenantService.CreateTenant:output_type -> veho.v1.Tenant
-	19, // 78: veho.v1.TenantService.GetTenant:output_type -> veho.v1.Tenant
-	25, // 79: veho.v1.TenantService.ListTenants:output_type -> veho.v1.ListTenantsResponse
-	19, // 80: veho.v1.TenantService.UpdateTenant:output_type -> veho.v1.Tenant
-	28, // 81: veho.v1.AdminService.CreateServiceAccount:output_type -> veho.v1.ServiceAccount
-	31, // 82: veho.v1.AdminService.ListServiceAccounts:output_type -> veho.v1.ListServiceAccountsResponse
-	28, // 83: veho.v1.AdminService.GetServiceAccount:output_type -> veho.v1.ServiceAccount
-	28, // 84: veho.v1.AdminService.DisableServiceAccount:output_type -> veho.v1.ServiceAccount
-	28, // 85: veho.v1.AdminService.EnableServiceAccount:output_type -> veho.v1.ServiceAccount
-	46, // 86: veho.v1.AdminService.DeleteServiceAccount:output_type -> veho.v1.Empty
-	33, // 87: veho.v1.AdminService.CreateKey:output_type -> veho.v1.CreatedKey
-	36, // 88: veho.v1.AdminService.ListKeys:output_type -> veho.v1.ListKeysResponse
-	46, // 89: veho.v1.AdminService.RevokeKey:output_type -> veho.v1.Empty
-	38, // 90: veho.v1.AdminService.CreateEntitlement:output_type -> veho.v1.Entitlement
-	40, // 91: veho.v1.AdminService.ListEntitlements:output_type -> veho.v1.ListEntitlementsResponse
-	46, // 92: veho.v1.AdminService.DeleteEntitlement:output_type -> veho.v1.Empty
-	21, // 93: veho.v1.AdminService.GetSettings:output_type -> veho.v1.TenantSettings
-	21, // 94: veho.v1.AdminService.UpdateSettings:output_type -> veho.v1.TenantSettings
-	63, // [63:95] is the sub-list for method output_type
-	31, // [31:63] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	11, // 4: veho.v1.Endpoint.last_check:type_name -> veho.v1.EndpointCheck
+	3,  // 5: veho.v1.ListEndpointsResponse.endpoints:type_name -> veho.v1.Endpoint
+	44, // 6: veho.v1.NodeCheck.checked_at:type_name -> google.protobuf.Timestamp
+	9,  // 7: veho.v1.NodeCheck.results:type_name -> veho.v1.FlowResult
+	44, // 8: veho.v1.EndpointCheck.created_at:type_name -> google.protobuf.Timestamp
+	8,  // 9: veho.v1.EndpointCheck.flows:type_name -> veho.v1.Flow
+	10, // 10: veho.v1.EndpointCheck.nodes:type_name -> veho.v1.NodeCheck
+	11, // 11: veho.v1.ListEndpointChecksResponse.checks:type_name -> veho.v1.EndpointCheck
+	44, // 12: veho.v1.Secret.created_at:type_name -> google.protobuf.Timestamp
+	44, // 13: veho.v1.Secret.updated_at:type_name -> google.protobuf.Timestamp
+	16, // 14: veho.v1.ListSecretsResponse.secrets:type_name -> veho.v1.Secret
+	20, // 15: veho.v1.Tenant.quotas:type_name -> veho.v1.Quotas
+	21, // 16: veho.v1.Tenant.settings:type_name -> veho.v1.TenantSettings
+	44, // 17: veho.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
+	45, // 18: veho.v1.Quotas.min_retry_initial:type_name -> google.protobuf.Duration
+	45, // 19: veho.v1.Quotas.max_retry_interval:type_name -> google.protobuf.Duration
+	19, // 20: veho.v1.ListTenantsResponse.tenants:type_name -> veho.v1.Tenant
+	20, // 21: veho.v1.UpdateTenantRequest.quotas:type_name -> veho.v1.Quotas
+	44, // 22: veho.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
+	44, // 23: veho.v1.ServiceAccount.disabled_at:type_name -> google.protobuf.Timestamp
+	28, // 24: veho.v1.ListServiceAccountsResponse.service_accounts:type_name -> veho.v1.ServiceAccount
+	44, // 25: veho.v1.ApiKey.created_at:type_name -> google.protobuf.Timestamp
+	44, // 26: veho.v1.ApiKey.expires_at:type_name -> google.protobuf.Timestamp
+	44, // 27: veho.v1.ApiKey.revoked_at:type_name -> google.protobuf.Timestamp
+	44, // 28: veho.v1.ApiKey.last_used_at:type_name -> google.protobuf.Timestamp
+	34, // 29: veho.v1.ListKeysResponse.keys:type_name -> veho.v1.ApiKey
+	44, // 30: veho.v1.Entitlement.created_at:type_name -> google.protobuf.Timestamp
+	38, // 31: veho.v1.ListEntitlementsResponse.entitlements:type_name -> veho.v1.Entitlement
+	3,  // 32: veho.v1.EndpointService.CreateEndpoint:input_type -> veho.v1.Endpoint
+	4,  // 33: veho.v1.EndpointService.GetEndpoint:input_type -> veho.v1.EndpointName
+	5,  // 34: veho.v1.EndpointService.ListEndpoints:input_type -> veho.v1.ListEndpointsRequest
+	3,  // 35: veho.v1.EndpointService.UpdateEndpoint:input_type -> veho.v1.Endpoint
+	4,  // 36: veho.v1.EndpointService.DeleteEndpoint:input_type -> veho.v1.EndpointName
+	4,  // 37: veho.v1.EndpointService.TestEndpoint:input_type -> veho.v1.EndpointName
+	4,  // 38: veho.v1.EndpointService.CheckEndpoint:input_type -> veho.v1.EndpointName
+	4,  // 39: veho.v1.EndpointService.ListEndpointChecks:input_type -> veho.v1.EndpointName
+	7,  // 40: veho.v1.EndpointService.GetEndpointCheck:input_type -> veho.v1.EndpointCheckName
+	0,  // 41: veho.v1.EndpointService.ListDrivers:input_type -> veho.v1.ListDriversRequest
+	14, // 42: veho.v1.SecretService.PutSecret:input_type -> veho.v1.PutSecretRequest
+	15, // 43: veho.v1.SecretService.GetSecret:input_type -> veho.v1.SecretName
+	17, // 44: veho.v1.SecretService.ListSecrets:input_type -> veho.v1.ListSecretsRequest
+	15, // 45: veho.v1.SecretService.DeleteSecret:input_type -> veho.v1.SecretName
+	22, // 46: veho.v1.TenantService.CreateTenant:input_type -> veho.v1.CreateTenantRequest
+	23, // 47: veho.v1.TenantService.GetTenant:input_type -> veho.v1.TenantID
+	24, // 48: veho.v1.TenantService.ListTenants:input_type -> veho.v1.ListTenantsRequest
+	26, // 49: veho.v1.TenantService.UpdateTenant:input_type -> veho.v1.UpdateTenantRequest
+	27, // 50: veho.v1.AdminService.CreateServiceAccount:input_type -> veho.v1.CreateServiceAccountRequest
+	30, // 51: veho.v1.AdminService.ListServiceAccounts:input_type -> veho.v1.ListServiceAccountsRequest
+	29, // 52: veho.v1.AdminService.GetServiceAccount:input_type -> veho.v1.ServiceAccountName
+	29, // 53: veho.v1.AdminService.DisableServiceAccount:input_type -> veho.v1.ServiceAccountName
+	29, // 54: veho.v1.AdminService.EnableServiceAccount:input_type -> veho.v1.ServiceAccountName
+	29, // 55: veho.v1.AdminService.DeleteServiceAccount:input_type -> veho.v1.ServiceAccountName
+	32, // 56: veho.v1.AdminService.CreateKey:input_type -> veho.v1.CreateKeyRequest
+	35, // 57: veho.v1.AdminService.ListKeys:input_type -> veho.v1.ListKeysRequest
+	37, // 58: veho.v1.AdminService.RevokeKey:input_type -> veho.v1.KeyID
+	38, // 59: veho.v1.AdminService.CreateEntitlement:input_type -> veho.v1.Entitlement
+	39, // 60: veho.v1.AdminService.ListEntitlements:input_type -> veho.v1.ListEntitlementsRequest
+	41, // 61: veho.v1.AdminService.DeleteEntitlement:input_type -> veho.v1.EntitlementID
+	42, // 62: veho.v1.AdminService.GetSettings:input_type -> veho.v1.GetSettingsRequest
+	21, // 63: veho.v1.AdminService.UpdateSettings:input_type -> veho.v1.TenantSettings
+	3,  // 64: veho.v1.EndpointService.CreateEndpoint:output_type -> veho.v1.Endpoint
+	3,  // 65: veho.v1.EndpointService.GetEndpoint:output_type -> veho.v1.Endpoint
+	6,  // 66: veho.v1.EndpointService.ListEndpoints:output_type -> veho.v1.ListEndpointsResponse
+	3,  // 67: veho.v1.EndpointService.UpdateEndpoint:output_type -> veho.v1.Endpoint
+	46, // 68: veho.v1.EndpointService.DeleteEndpoint:output_type -> veho.v1.Empty
+	13, // 69: veho.v1.EndpointService.TestEndpoint:output_type -> veho.v1.EndpointTest
+	11, // 70: veho.v1.EndpointService.CheckEndpoint:output_type -> veho.v1.EndpointCheck
+	12, // 71: veho.v1.EndpointService.ListEndpointChecks:output_type -> veho.v1.ListEndpointChecksResponse
+	11, // 72: veho.v1.EndpointService.GetEndpointCheck:output_type -> veho.v1.EndpointCheck
+	2,  // 73: veho.v1.EndpointService.ListDrivers:output_type -> veho.v1.ListDriversResponse
+	16, // 74: veho.v1.SecretService.PutSecret:output_type -> veho.v1.Secret
+	16, // 75: veho.v1.SecretService.GetSecret:output_type -> veho.v1.Secret
+	18, // 76: veho.v1.SecretService.ListSecrets:output_type -> veho.v1.ListSecretsResponse
+	46, // 77: veho.v1.SecretService.DeleteSecret:output_type -> veho.v1.Empty
+	19, // 78: veho.v1.TenantService.CreateTenant:output_type -> veho.v1.Tenant
+	19, // 79: veho.v1.TenantService.GetTenant:output_type -> veho.v1.Tenant
+	25, // 80: veho.v1.TenantService.ListTenants:output_type -> veho.v1.ListTenantsResponse
+	19, // 81: veho.v1.TenantService.UpdateTenant:output_type -> veho.v1.Tenant
+	28, // 82: veho.v1.AdminService.CreateServiceAccount:output_type -> veho.v1.ServiceAccount
+	31, // 83: veho.v1.AdminService.ListServiceAccounts:output_type -> veho.v1.ListServiceAccountsResponse
+	28, // 84: veho.v1.AdminService.GetServiceAccount:output_type -> veho.v1.ServiceAccount
+	28, // 85: veho.v1.AdminService.DisableServiceAccount:output_type -> veho.v1.ServiceAccount
+	28, // 86: veho.v1.AdminService.EnableServiceAccount:output_type -> veho.v1.ServiceAccount
+	46, // 87: veho.v1.AdminService.DeleteServiceAccount:output_type -> veho.v1.Empty
+	33, // 88: veho.v1.AdminService.CreateKey:output_type -> veho.v1.CreatedKey
+	36, // 89: veho.v1.AdminService.ListKeys:output_type -> veho.v1.ListKeysResponse
+	46, // 90: veho.v1.AdminService.RevokeKey:output_type -> veho.v1.Empty
+	38, // 91: veho.v1.AdminService.CreateEntitlement:output_type -> veho.v1.Entitlement
+	40, // 92: veho.v1.AdminService.ListEntitlements:output_type -> veho.v1.ListEntitlementsResponse
+	46, // 93: veho.v1.AdminService.DeleteEntitlement:output_type -> veho.v1.Empty
+	21, // 94: veho.v1.AdminService.GetSettings:output_type -> veho.v1.TenantSettings
+	21, // 95: veho.v1.AdminService.UpdateSettings:output_type -> veho.v1.TenantSettings
+	64, // [64:96] is the sub-list for method output_type
+	32, // [32:64] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_veho_v1_admin_proto_init() }

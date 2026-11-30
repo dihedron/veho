@@ -137,6 +137,7 @@ while an endpoint references it). Referenced from an endpoint as
 `POST|GET|PUT|DELETE /v1/endpoints[/{name}]` — driver, location, config,
 `credential_ref`. `POST /v1/endpoints/{name}:test` performs a connectivity
 and permission probe (list/stat, and a zero-byte write+delete for sinks).
+`GET /v1/endpoints?last_check=true` (admin only, as the checks are: NC-5) gives each endpoint its newest complete network check, `last_check`, in one call.
 `GET /v1/drivers` (any role) lists the node's drivers with the JSON Schema of
 an endpoint's configuration (PLG-10), from which the Web UI builds its form.
 
