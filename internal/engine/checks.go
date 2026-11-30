@@ -194,7 +194,7 @@ func (e *Engine) flows(ctx context.Context, tenant, endpoint uuid.UUID) ([]plugi
 
 // GetEndpointCheck reads a check of the endpoint.
 func (e *Engine) GetEndpointCheck(ctx context.Context, tenant uuid.UUID, name string, id uuid.UUID) (EndpointCheck, error) {
-	cs, err := e.endpointChecks(ctx, tenant, name, &id)
+	cs, err := e.endpointChecks(ctx, tenant, name, &id, false)
 	if err != nil {
 		return EndpointCheck{}, err
 	}
@@ -206,29 +206,28 @@ func (e *Engine) GetEndpointCheck(ctx context.Context, tenant uuid.UUID, name st
 
 // ListEndpointChecks reads the endpoint's last checks, newest first.
 func (e *Engine) ListEndpointChecks(ctx context.Context, tenant uuid.UUID, name string) ([]EndpointCheck, error) {
-	return e.endpointChecks(ctx, tenant, name, nil)
+	return e.endpointChecks(ctx, tenant, name, nil, false)
 }
 
 // LastEndpointChecks reads the newest complete check of each of the
 // tenant's endpoints, by endpoint name, in one query; an endpoint without
 // one is absent.
 func (e *Engine) LastEndpointChecks(ctx context.Context, tenant uuid.UUID) (map[string]EndpointCheck, error) {
-	all, err := e.endpointChecks(ctx, tenant, "", nil)
+	all, err := e.endpointChecks(ctx, tenant, "", nil, true)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]EndpointCheck{}
-	for _, c := range all { // newest first, per endpoint
-		if _, seen := out[c.Endpoint]; !seen && c.State == CheckComplete {
-			out[c.Endpoint] = c
-		}
+	out := make(map[string]EndpointCheck, len(all))
+	for _, c := range all {
+		out[c.Endpoint] = c
 	}
 	return out, nil
 }
 
 // endpointChecks reads the checks of the endpoint name, or of every endpoint
-// when name is empty, newest first.
-func (e *Engine) endpointChecks(ctx context.Context, tenant uuid.UUID, name string, id *uuid.UUID) ([]EndpointCheck, error) {
+// when name is empty, newest first; with last, only each endpoint's newest
+// complete one (every node answered, as fill says).
+func (e *Engine) endpointChecks(ctx context.Context, tenant uuid.UUID, name string, id *uuid.UUID, last bool) ([]EndpointCheck, error) {
 	var out []EndpointCheck
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
 		if name != "" {
@@ -239,12 +238,17 @@ func (e *Engine) endpointChecks(ctx context.Context, tenant uuid.UUID, name stri
 				return fmt.Errorf("endpoint %q: %w", name, ErrNotFound)
 			}
 		}
-		rows, err := tx.Query(ctx, `select e.name, c.id, c.created_at, c.flows, coalesce(c.error, ''), c.nodes, c.created_at < now() - $3::interval,
+		distinct := ""
+		if last {
+			distinct = "distinct on (e.name)"
+		}
+		rows, err := tx.Query(ctx, `select `+distinct+` e.name, c.id, c.created_at, c.flows, coalesce(c.error, ''), c.nodes, c.created_at < now() - $3::interval,
 				coalesce((select json_agg(json_build_object('node', r.node_id, 'region', r.region, 'checked', r.checked_at, 'results', r.results))
 					from veho.endpoint_check_results r where r.check_id = c.id), '[]')
 			from veho.endpoint_checks c join veho.endpoints e on e.id = c.endpoint_id
 			where ($1 = '' or e.name = $1) and ($2::uuid is null or c.id = $2)
-			order by e.name, c.created_at desc`, name, id, checkWindow.String())
+				and (not $4 or (select count(*) from veho.endpoint_check_results r where r.check_id = c.id) >= coalesce(cardinality(c.nodes), 0))
+			order by e.name, c.created_at desc`, name, id, checkWindow.String(), last)
 		if err != nil {
 			return err
 		}

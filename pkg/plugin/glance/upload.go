@@ -15,8 +15,7 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/dihedron/veho/pkg/plugin"
 	"github.com/dihedron/veho/pkg/plugin/openstack"
@@ -155,7 +154,7 @@ func (c *client) Begin(ctx context.Context, ref plugin.Ref, info plugin.ObjectIn
 		return nil, err
 	}
 	u := &upload{c: c, hidden: minor >= 7, sha512: sha512.New(), md5: md5.New(), pull: c.cfg.Upload == "web-download"} //nolint:gosec // Glance's checksum
-	u.t = token{ImageID: uuid.NewString(), Name: ref.Key, UploadID: uuid.NewString()}
+	u.t = token{ImageID: uuid.New().String(), Name: ref.Key, UploadID: uuid.New().String()}
 	if !u.pull {
 		u.s = stream.New("glance: upload of "+ref.Key, info.Size, io.MultiWriter(u.sha512, u.md5), u.send)
 	}

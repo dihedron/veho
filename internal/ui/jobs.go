@@ -17,7 +17,7 @@ var jobStates = []string{"ACCEPTED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLE
 
 // countLimit is the most jobs the dashboard counts in one state; past it
 // the count shows as more.
-const countLimit = 500
+const countLimit = 100
 
 // count is how many jobs, at least N when More.
 type count struct {
