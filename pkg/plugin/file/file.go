@@ -521,10 +521,33 @@ func (u *upload) Commit(ctx context.Context, parts []plugin.PartResult) (plugin.
 	if err := u.c.root.Rename(tmp, u.ref.Key); err != nil {
 		return plugin.ObjectInfo{}, classify(err, u.ref)
 	}
+	// the rename and the directories made for it on disk before the staging
+	// directory goes: a crash must not lose an object reported committed
+	if err := u.c.syncDirs(u.ref.Key); err != nil {
+		return plugin.ObjectInfo{}, classify(err, u.ref)
+	}
 	if err := u.c.root.RemoveAll(u.dir()); err != nil {
 		return plugin.ObjectInfo{}, classify(err, u.ref)
 	}
 	return u.c.Stat(ctx, u.ref)
+}
+
+// syncDirs flushes the directories holding key, from its own up to the
+// root: each holds an entry the commit made (the object, or a directory).
+func (c *client) syncDirs(key string) error {
+	for d := path.Dir(key); ; d = path.Dir(d) {
+		f, err := c.root.Open(d)
+		if err != nil {
+			return err
+		}
+		err = f.Sync()
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil || d == "." {
+			return err
+		}
+	}
 }
 
 // concat appends the parts to out, checking each one's size.
