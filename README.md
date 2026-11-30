@@ -8,7 +8,13 @@ A client submits the URL of an object that is already available to the service (
 
 ## Status
 
-**0.4.0, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+**0.4.1, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+
+New in 0.4.1:
+
+- **OCI images** (`veho-plugin-oci`): copied between registries (Nexus `docker` repositories included), and to and from OCI image layouts on `file`, `s3`, `swift`, `sftp` and raw Nexus, their digests kept; a chosen subset of platforms; referrers and cosign signatures copied; blobs resumed, skipped when already there; the tag set last. Options are fields of the job's source (`--platform`, `--referrers`, `--source-format oci-layout`, `--ref-name`). Operator's Guide, copying an OCI image.
+- **A fix found by the soak:** a transfer whose workflow DBOS fenced, after its node was frozen past its lease, held its job open forever; the job's workflow now ends once its transfers' workflows have, and housekeeping repairs the job.
+- **The soak, run and published:** 7 h 50 min, about 3,350 jobs (prefixes included) under 60 injected faults (nodes killed, kept down or frozen, the database's primary killed, regions partitioned, destinations answering 503), every copy correct: Architecture and Design, chapter 10.
 
 New in 0.4.0:
 
@@ -19,7 +25,7 @@ New in 0.4.0:
 - **Quotas** `max_objects_per_job` (10 000), `max_transfers_per_job` (50 000) and `max_object_size` (10 GiB), and `engine.resolve_timeout`.
 - **Fixes:** a node cut off from the others answers `503` again when it forwards a submission (AC-6); `engine.tenant_concurrency` is documented as what it is, a tenant's limit across all the nodes.
 
-**Before upgrading from 0.3.1:** clients reading a job's `transfers` must read `destinations`, and call `ListTransfers` with its new request; process plugins built against 0.3.1 must be rebuilt (the protocol gained `Expand` and `KeysOf`); a single object over 10 GiB needs `max_object_size` raised. The schema changed in place: start from an empty database.
+**Before upgrading from 0.4.0:** process plugins must be rebuilt (the protocol gained the source options, inline objects, `ResumableFrom` and `ErrNoStat`); the schema changed in place: start from an empty database. **From 0.3.1**, also: clients reading a job's `transfers` must read `destinations`, and call `ListTransfers` with its new request; process plugins built against 0.3.1 must be rebuilt (the protocol gained `Expand` and `KeysOf`); a single object over 10 GiB needs `max_object_size` raised. The schema changed in place: start from an empty database.
 
 Known limits of this version (numbers of `.specs/veho-backlog.md`):
 
@@ -30,6 +36,7 @@ Known limits of this version (numbers of `.specs/veho-backlog.md`):
 - Streams (`WatchJob`) and X.509-SVID callers are not forwarded and pay every round trip to the primary (47).
 - A tenant runs at most `engine.tenant_concurrency` (default 4) transfers at once across the cluster, so a prefix copy moves 4 objects at a time.
 - A prefix copy is partial at a failed destination: the objects copied before the failure stay (`veho job retry` copies the rest).
+- The `oci` driver is tested against go-containerregistry's registry, not yet against real registries in the lab (zot, distribution, Nexus; AC-28); it needs chunked uploads and does not mount blobs across repositories.
 - The latency envelope is measured from 25 to 200 ms; 400 and 800 ms, and phase B, are still to be run; the state store's 24-hour stability over the real WAN and an eight-hour chaos soak are still to be run (3, 18, 28).
 - Packaging for Rocky/Alma has no SELinux policy yet (42).
 
