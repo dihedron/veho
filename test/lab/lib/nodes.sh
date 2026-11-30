@@ -216,10 +216,10 @@ nodes_database() {
 	current="$(db_psql -tAc "select coalesce(md5(string_agg(wrapped::text, ',' order by version)), '') from veho.kek")"
 	if [[ -z "$current" || "$current" != "$(env_get '.kek // ""')" ]]; then
 		db_psql -qc "update veho.endpoints set credential_ref = null where credential_ref like 'db://%'" \
-			-c "delete from veho.secrets" -c "delete from veho.kek" >/dev/null
+			-c "delete from veho.secrets" -c "delete from veho.ui_sessions" -c "delete from veho.ui_keys" -c "delete from veho.kek" >/dev/null
 		"$veho" kek init --unwrap-key "file:$(unwrap_key)" --audit-sink stderr 2>/dev/null || die "veho kek init failed"
 		env_set .kek "$(jq -n --arg v "$(db_psql -tAc "select md5(string_agg(wrapped::text, ',' order by version)) from veho.kek")" '$v')"
-		info "KEK initialized with the lab's unwrap key (secrets cleared)"
+		info "KEK initialized with the lab's unwrap key (secrets and Web UI sessions cleared)"
 	fi
 }
 
