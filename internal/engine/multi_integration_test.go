@@ -636,3 +636,68 @@ func TestJobInline(t *testing.T) {
 		t.Errorf("a wrong size: %s %s", s.State, s.LastError)
 	}
 }
+
+// A transfer whose workflow ended without marking its row (a workflow
+// fenced by DBOS after a pause, found by the soak) does not hold its job's
+// workflow forever: it ends, and housekeeping repairs the job.
+func TestJobDeadTransfer(t *testing.T) {
+	f := setup(t)
+	saved := recvWait
+	recvWait = 2 * time.Second
+	t.Cleanup(func() { recvWait = saved })
+	src := f.fileEndpoint(t, "source", "sets", "lab-a")
+	f.fileEndpoint(t, "d", "sets", "lab-b")
+	tree(t, src, map[string]int{"set/a": 10, "set/b": 10})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f.sets.set(func(s *sets) {
+		s.begin = func(key string) error {
+			if key == "copy/a" {
+				once.Do(func() { close(entered) })
+				<-release
+			}
+			return nil
+		}
+	})
+	f.launch(t)
+	job := f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "copy"}]}`)
+	select {
+	case <-entered:
+	case <-time.After(60 * time.Second):
+		t.Fatal("no upload began")
+	}
+	var dead uuid.UUID
+	for _, tr := range f.transfers(t, job) {
+		if tr.Object == "a" {
+			dead = tr.ID
+		}
+	}
+	if err := dbos.CancelWorkflow(f.e.dbos, TransferWorkflowID(dead)); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	// the job's workflow ends, the job still RUNNING with the row COPYING
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		h, err := dbos.RetrieveWorkflow[string](f.e.dbos, JobWorkflowID(job))
+		if err == nil {
+			if st, _ := h.GetStatus(); ended(st.Status) {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the job's workflow waits for a dead transfer")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	f.sql(t, "update veho.jobs set updated_at = now() - interval '1 hour' where id = $1", job)
+	f.housekeep(t)
+	if s := f.wait(t, job, isSettled); s.State != "FAILED" {
+		t.Errorf("job: %+v", s)
+	}
+	for _, tr := range f.transfers(t, job) {
+		if tr.ID == dead && (tr.State != "FAILED" || !strings.Contains(string(tr.LastError), "without marking")) {
+			t.Errorf("the dead transfer: %+v", tr)
+		}
+	}
+}
