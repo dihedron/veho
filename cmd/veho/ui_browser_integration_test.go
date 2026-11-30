@@ -52,6 +52,14 @@ func TestUIBrowser(t *testing.T) {
 	b.WaitFor(`document.querySelector("#job-live").textContent.includes("SUCCEEDED") && !document.querySelector("#job-live").hasAttribute("hx-trigger")`, time.Minute)
 	b.Clean("a job watched to the end")
 
+	// the jobs filtered in place, the address kept (a fragment: the CSP's
+	// Trusted Types refuse htmx a whole page's scripts)
+	b.Do(chromedp.Navigate(uiOrigin+"/ui/jobs"), chromedp.WaitVisible(chromedp.CSS(`#jobs`)))
+	b.Set(`select[name="state"]`, "SUCCEEDED")
+	b.Do(chromedp.Click(chromedp.CSS(`form.filters button[type="submit"]`)))
+	b.WaitFor(`location.search.includes("state=SUCCEEDED") && document.querySelectorAll("#jobs tbody tr").length === 1`, 15*time.Second)
+	b.Clean("the jobs filtered")
+
 	// the editor: a destination in the form, synchronised to Advanced
 	b.Do(chromedp.Navigate(uiOrigin+"/ui/jobs/new"), chromedp.WaitVisible(chromedp.CSS(`#editor-form`)))
 	b.Set(`select[name="endpoint"]`, "src")
@@ -79,10 +87,17 @@ func TestUIBrowser(t *testing.T) {
 	jobURL := b.Eval(`location.pathname`)
 
 	// cancelled while it runs, after a confirmation
-	b.WaitFor(`!!document.querySelector('button[hx-post$="/cancel"]')`, 30*time.Second)
+	b.WaitFor(`!!document.querySelector('button[hx-post$="/cancel"]') && document.querySelector("#job-live").textContent.includes("/1500")`, 30*time.Second)
 	b.Do(chromedp.Click(chromedp.CSS(`button[hx-post$="/cancel"]`)))
 	b.WaitFor(`document.querySelector("#job-live").textContent.includes("CANCELLED")`, 2*time.Minute)
 	b.Clean("a job cancelled")
+	// its transfers paged in place
+	b.Do(chromedp.Navigate(uiOrigin + jobURL))
+	b.WaitFor(`!!document.querySelector("#transfers a[hx-get]")`, 30*time.Second)
+	first := b.Eval(`document.querySelector("#transfers tbody tr td:nth-child(2)").textContent`)
+	b.Do(chromedp.Click(chromedp.CSS(`#transfers a[hx-get]`)))
+	b.WaitFor(`document.querySelector("#transfers tbody tr td:nth-child(2)").textContent !== `+fmt.Sprintf("%q", first), 15*time.Second)
+	b.Clean("the transfers paged")
 
 	// a failed job, retried
 	b.Do(chromedp.Navigate(uiOrigin+"/ui/jobs/new"), chromedp.WaitVisible(chromedp.CSS(`#editor-form`)))

@@ -156,10 +156,22 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 	if c := list.GetNextCursor(); c != "" {
 		jp.Next = "/ui/jobs?" + with(q, "cursor", c)
 	}
+	if partial(r) {
+		s.fragment(w, r, http.StatusOK, "jobs-table", jp)
+		return
+	}
 	p := s.frame(r, "Jobs", "/ui/jobs")
 	jp.Submit = operates(p.Role)
 	p.Content = jp
 	s.page(w, r, http.StatusOK, "jobs", p)
+}
+
+// partial: an htmx request for a part of a page, which gets that part
+// alone: htmx may not process a whole page's scripts under the CSP's
+// Trusted Types, and the part is all it swaps. A history restore gets the
+// page.
+func partial(r *http.Request) bool {
+	return r.Header.Get("HX-Request") != "" && r.Header.Get("HX-History-Restore-Request") == ""
 }
 
 // with is q's encoding with key set to value.
@@ -202,6 +214,8 @@ type jobPage struct {
 // paged on its own.
 func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	ctx, id, q := call(r, current(r)), r.PathValue("id"), r.URL.Query()
+	part := q.Get("part")
+	q.Del("part") // the links of the page are the page's
 	jobs := vehov1.NewJobServiceClient(s.conn)
 	j, err := jobs.GetJob(ctx, &vehov1.GetJobRequest{Id: id})
 	if err != nil {
@@ -235,6 +249,10 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		if c := os.GetNextCursor(); c != "" {
 			jp.NextObjects = "/ui/jobs/" + url.PathEscape(id) + "?" + with(q, "objects", c)
 		}
+	}
+	if partial(r) && (part == "transfers" || part == "objects") {
+		s.fragment(w, r, http.StatusOK, part+"-table", jp)
+		return
 	}
 	p := s.frame(r, "Job "+id, "/ui/jobs")
 	jp.Live.Operate = operates(p.Role)

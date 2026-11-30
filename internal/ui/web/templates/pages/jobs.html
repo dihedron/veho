@@ -1,22 +1,11 @@
 {{define "content"}}{{with .Content}}<h1>Jobs</h1>
 {{if .Submit}}<p><a class="button" href="/ui/jobs/new">Submit a job</a></p>{{end}}
-<form class="filters" method="get" action="/ui/jobs" hx-get="/ui/jobs" hx-select="#jobs" hx-target="#jobs" hx-swap="outerHTML" hx-push-url="true" {{hxnonce}}>
+<form class="filters" method="get" action="/ui/jobs" hx-get="/ui/jobs" hx-target="#jobs" hx-swap="outerHTML" hx-push-url="true" {{hxnonce}}>
   <label>State <select name="state"><option value="">any</option>{{$state := .Filter.State}}{{range .States}}<option{{if eq . $state}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label>Source endpoint <input name="source" value="{{.Filter.Source}}"></label>
   <label>Label <input name="label" value="{{.Filter.Label}}" placeholder="key=value"></label>
   <label>Since <select name="since">{{$since := .Filter.Since}}<option value="">any time</option><option value="1h"{{if eq $since "1h"}} selected{{end}}>the last hour</option><option value="24h"{{if eq $since "24h"}} selected{{end}}>the last 24 hours</option><option value="7d"{{if eq $since "7d"}} selected{{end}}>the last 7 days</option></select></label>
   <button type="submit">Filter</button>
 </form>
-<div id="jobs" class="card table-wrap">
-  <table>
-    <thead><tr><th scope="col">Job</th><th scope="col">State</th><th scope="col">Source</th><th scope="col">Copies</th><th scope="col">Progress</th><th scope="col">Labels</th><th scope="col">Created</th></tr></thead>
-    <tbody>{{range .Jobs}}
-      <tr><td class="mono"><a href="/ui/jobs/{{.Id}}">{{.Id}}</a></td><td><span class="{{badge .State}}">{{.State}}</span></td>
-        <td class="mono">{{.Source.Endpoint}}:{{.Source.Path}}</td><td>{{with .Copies}}{{.Done}}/{{.Total}}{{end}}</td><td>{{pct .Progress}}</td>
-        <td>{{template "labels" .Labels}}</td><td>{{ts .CreatedAt}}</td></tr>{{else}}
-      <tr><td colspan="7" class="muted">No job matches.</td></tr>{{end}}
-    </tbody>
-  </table>
-  {{with .Next}}<p><a href="{{.}}" hx-get="{{.}}" hx-select="#jobs" hx-target="#jobs" hx-swap="outerHTML" hx-push-url="true" {{hxnonce}}>Next page</a> · <a href="/ui/jobs">First page</a></p>{{end}}
-</div>
+{{template "jobs-table" .}}
 {{end}}{{end}}

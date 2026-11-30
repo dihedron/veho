@@ -55,7 +55,8 @@ func setupUI(t *testing.T) *uiLab {
 		issuers = append(issuers, `{name: `+name+`, client_id: veho-web, client_secret_file: "`+secret+`"}`)
 	}
 	_, crt := nodeWith(t, `ui: {enabled: true, external_origin: "`+uiOrigin+`", issuers: [`+strings.Join(issuers, ", ")+`]}
-`, `oidc: [{name: corp, issuer: "`+l.corp.URL+`", audience: veho-api, ca_file: "`+l.corp.CAFile+`", step_up: {acr_values: ["2"], max_age: 10m}},
+`, `rate_limit: {principal_per_second: 500}`, // a test's pages come faster than a person's
+		`oidc: [{name: corp, issuer: "`+l.corp.URL+`", audience: veho-api, ca_file: "`+l.corp.CAFile+`", step_up: {acr_values: ["2"], max_age: 10m}},
     {name: other, issuer: "`+l.other.URL+`", audience: veho-api, ca_file: "`+l.other.CAFile+`"}]`)
 	db := dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}
 	for i := range l.tenants {
@@ -522,6 +523,18 @@ func TestUIJobs(t *testing.T) {
 	}
 	if p := b.get(uiOrigin + "/ui/jobs?state=FAILED&since=1h"); !strings.Contains(p.body, bad) || strings.Contains(p.body, ok) {
 		t.Errorf("failed jobs: %s", p.body)
+	}
+	// htmx gets the table alone, the page's scripts left out (Trusted Types)
+	if p := b.do("GET", uiOrigin+"/ui/jobs?state=FAILED", nil, "HX-Request", "true"); p.code != http.StatusOK || strings.Contains(p.body, "<script") ||
+		!strings.HasPrefix(strings.TrimSpace(p.body), `<div id="jobs"`) || !strings.Contains(p.body, bad) {
+		t.Errorf("the jobs' table for htmx: %d %s", p.code, p.body)
+	}
+	if p := b.do("GET", uiOrigin+"/ui/jobs/"+bad+"?part=transfers", nil, "HX-Request", "true"); strings.Contains(p.body, "<script") ||
+		!strings.HasPrefix(strings.TrimSpace(p.body), `<div id="transfers"`) {
+		t.Errorf("the transfers' table for htmx: %d %s", p.code, p.body)
+	}
+	if p := b.do("GET", uiOrigin+"/ui/jobs", nil, "HX-Request", "true", "HX-History-Restore-Request", "true"); !strings.Contains(p.body, "<html") {
+		t.Errorf("a history restore gets the whole page: %s", p.body)
 	}
 	if p := b.get(uiOrigin + "/ui/jobs?label=run"); p.code != http.StatusUnprocessableEntity {
 		t.Errorf("a label without a value: %d", p.code)
