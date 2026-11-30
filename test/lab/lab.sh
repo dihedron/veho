@@ -6,7 +6,7 @@ set -euo pipefail
 LAB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$LAB_DIR/../.." && pwd)"
 
-for lib in common preflight lxd inner pki fetch wan db s3 nexus proxy nodes campaign envelope snapshot selftest; do
+for lib in common preflight lxd inner pki fetch wan db s3 nexus oci proxy nodes campaign envelope snapshot selftest; do
 	# shellcheck source=/dev/null
 	source "$LAB_DIR/lib/$lib.sh"
 done
@@ -155,6 +155,7 @@ cmd_env() {
 	db_env
 	s3_env
 	nexus_env
+	oci_env
 	proxy_env
 	nodes_env
 }
@@ -238,6 +239,14 @@ main() {
 		up) nexus_up ;;
 		down) nexus_down ;;
 		*) die "usage: lab.sh nexus up|down" ;;
+		esac
+		;;
+	oci)
+		require_lab
+		case "${1:-}" in
+		up) oci_up ;;
+		down) oci_down ;;
+		*) die "usage: lab.sh oci up|down" ;;
 		esac
 		;;
 	proxy)

@@ -40,6 +40,7 @@ The daytime scenarios, all against the six nodes over the emulated WAN:
 | Audit events in each node's journal | Passes |
 | No plaintext secret or unwrap key in a database dump | Passes |
 | A prefix of 200 objects from region A to B and C, an executor killed mid-job | Passes: its transfers adopted, every object at both destinations, no part recorded twice |
+| Ubuntu 26.04 (linux/amd64) from Docker Hub to zot, signed there with cosign, to CNCF distribution in another region, to Garage as an OCI layout and back | Passes: the image runs from zot with podman, the digest is the same everywhere, the signature verifies in distribution (no Referrers API: the fallback tag) and after the round trip |
 
 ## The soak
 
