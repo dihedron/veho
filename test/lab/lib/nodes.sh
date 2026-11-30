@@ -121,6 +121,9 @@ api:
   # LAB_FORWARD=off turns it off, for comparisons
   advertise_url: "https://$(inner_ip "$name"):$NODE_API_PORT"
 $([[ "${LAB_FORWARD:-on}" == off ]] || printf '  forward: {peer_ca_file: /etc/veho/tls/ca.crt}')
+$(kc_node_oidc)
+# the Web UI, with Keycloak (lab.sh keycloak up)
+$(kc_node_ui "$name")
 YAML
 	inner_exec "$name" chgrp veho /etc/veho/veho.yaml
 }
@@ -185,6 +188,7 @@ nodes_deploy() {
 		inner_push "$LAB_STATE_DIR/pki/$name.key" "$name" /etc/veho/tls/server.key 0640
 		inner_exec "$name" chgrp veho /etc/veho/tls/server.key
 		node_yaml "$name" "$s3sum" "$ocisum"
+		kc_node_secret "$name"
 		inner_push "$REPO_DIR/packaging/veho.service" "$name" /usr/lib/systemd/system/veho.service 0644
 		# the AppArmor profiles, enforced, as the deb's postinstall loads them
 		# (.specs/veho-packaging.md, PK-T3)

@@ -70,7 +70,7 @@ Then entitle people or groups: `veho bootstrap entitlement --kind oidc --issuer 
 The Web UI (off by default; the Operator's Guide) signs people in through its own **confidential** client at an issuer of `api.oidc`. With Keycloak, in the same realm:
 
 1. A client `veho-web`: client authentication on, standard flow only, PKCE method `S256`; valid redirect URI `https://veho.example.com/ui/callback/corp` (the UI's `external_origin`, then `/ui/callback/` and the issuer's `name`); valid post-logout redirect URI `https://veho.example.com/ui/login`; back-channel logout URL `https://veho.example.com/ui/backchannel-logout/corp`, with the session required.
-2. The client scope with the `veho-api` audience mapper, assigned to `veho-web` too, and the `offline_access` scope, so that a session outlives one access token.
+2. The client scope with the `veho-api` audience mapper, assigned to `veho-web` too.
 3. The client's secret in a file only veho reads: `install -m 0600 -o veho -g veho /dev/stdin /etc/veho/ui-corp.secret`.
 
 ```yaml
@@ -78,10 +78,10 @@ ui:
   enabled: true
   external_origin: https://veho.example.com
   issuers:
-    - {name: corp, client_id: veho-web, client_secret_file: /etc/veho/ui-corp.secret}
+    - {name: corp, client_id: veho-web, client_secret_file: /etc/veho/ui-corp.secret, scopes: [openid]}
 ```
 
-`client_id` must differ from every `audience`. The browser reaches the UI on the API's port, `api.listen`, and nothing else.
+With Keycloak, ask for `openid` only. The default, `openid offline_access`, suits identity providers that give refresh tokens only with `offline_access` (Microsoft Entra ID, Okta). Keycloak gives refresh tokens anyway, but `offline_access` would make the UI's session an offline one there: signing out at Keycloak would neither end it nor reach veho's back-channel logout. `client_id` must differ from every `audience`. The browser reaches the UI on the API's port, `api.listen`, and nothing else.
 
 ## veho.env
 

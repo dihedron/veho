@@ -223,9 +223,14 @@ func (p *IdP) device(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, "invalid_client")
 		return
 	}
+	// PKCE required, as Keycloak requires it of a client that requires it
+	if r.PostForm.Get("code_challenge_method") != "S256" || r.PostForm.Get("code_challenge") == "" {
+		oauthError(w, "invalid_request")
+		return
+	}
 	dc := random()
 	p.mu.Lock()
-	p.devices[dc] = &grant{acr: p.acrOf(r.PostForm)}
+	p.devices[dc] = &grant{acr: p.acrOf(r.PostForm), challenge: r.PostForm.Get("code_challenge")}
 	p.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"device_code": dc, "user_code": "ABCD-EFGH", "verification_uri": p.URL + "/activate",
 		"expires_in": 300, "interval": 1})
@@ -259,6 +264,10 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	case "urn:ietf:params:oauth:grant-type:device_code":
 		d, ok := p.devices[f.Get("device_code")]
 		if !ok {
+			oauthError(w, "invalid_grant")
+			return
+		}
+		if sum := sha256.Sum256([]byte(f.Get("code_verifier"))); base64.RawURLEncoding.EncodeToString(sum[:]) != d.challenge {
 			oauthError(w, "invalid_grant")
 			return
 		}

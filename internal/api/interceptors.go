@@ -285,6 +285,7 @@ func (s *Server) admit(ctx context.Context, method string) (context.Context, err
 	}
 	if sensitive[method] && !steppedUp(p, time.Now()) {
 		s.refused.add(refusal{address: addr, kind: "jwt", principal: p.Name, reason: "step_up_required"})
+		slog.InfoContext(ctx, "api: step-up required", "method", method, "principal", p.Name, "acr", p.id.acr, "auth_age", time.Since(p.id.authTime).Round(time.Second).String())
 		return nil, failStepUp(p.id.stepUp)
 	}
 	if p.Tenant != nil && !s.calls.Allow("t:"+p.Tenant.String(), s.tenantRate) {

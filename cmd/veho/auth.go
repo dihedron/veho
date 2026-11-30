@@ -217,7 +217,10 @@ func deviceLogin(ctx context.Context, conf *oauth2.Config, w io.Writer, opts []o
 	if conf.Endpoint.DeviceAuthURL == "" {
 		return nil, errors.New("auth: the issuer has no device flow")
 	}
-	da, err := conf.DeviceAuth(ctx, opts...)
+	// PKCE on the device flow too: Keycloak requires it of a client that
+	// requires it for the code flow
+	verifier := oauth2.GenerateVerifier()
+	da, err := conf.DeviceAuth(ctx, append(opts, oauth2.S256ChallengeOption(verifier))...)
 	if err != nil {
 		return nil, fmt.Errorf("auth: %w", err)
 	}
@@ -229,7 +232,7 @@ func deviceLogin(ctx context.Context, conf *oauth2.Config, w io.Writer, opts []o
 	_, _ = fmt.Fprintln(w, "Never enter a code that somebody else sent you: it would sign them in as you.")
 	tctx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
-	tok, err := conf.DeviceAccessToken(tctx, da)
+	tok, err := conf.DeviceAccessToken(tctx, da, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return nil, fmt.Errorf("auth: %w", err)
 	}

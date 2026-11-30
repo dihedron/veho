@@ -2,7 +2,7 @@
 
 This file specifies backlog items 37 and 38: how people (Web UI, CLI) and applications authenticate to veho, what their identities may do, and how veho takes part in the ligo ecosystem. It is part of `veho_specification.md`; it extends `veho-api-server.md` §3 and §4, `veho-cli.md` §2 and `veho-tenancy.md` §6, which it amends (§12). The pages of the Web UI are backlog 19; the local users of the development mode are `veho-development-mode.md`.
 
-Status: approved, 2026-11-25, with the open points of §15; steps A1, A2, A4a and A5 implemented (§13), the rest not. The decisions of §2 were taken with the maintainer the same day.
+Status: approved, 2026-11-25, with the open points of §15; steps A1, A2, A4 (A4a and A4b) and A5 implemented (§13), the rest not. The decisions of §2 were taken with the maintainer the same day.
 
 ## 1. Today
 
@@ -252,7 +252,7 @@ Applied on 2026-11-25, at the approval; the amended texts say that the implement
 | **A2** | Service accounts and keys (G-5). Implemented 2026-11-26 with AU-T9 (§8.3) | A1 |
 | **A3** | `member`, `view`, patterns, several trust domains, `integrator`, `ManagedAccessService` | A1 |
 | **A3b** | Administration by automation: `initial_admins`, entitlement keys, `LocationService`, `DeleteTenant` (G-10, G-11); before backlog 35 | A1 |
-| **A4** | `GetConfig`, `WhoAmI`, CLI login, step-up. A4a (the code, against a test IdP) implemented 2026-11-26 with AU-T8 and AU-T17; A4b, Keycloak in the lab, next | A1 |
+| **A4** | `GetConfig`, `WhoAmI`, CLI login, step-up. A4a (the code, against a test IdP) implemented 2026-11-26 with AU-T8 and AU-T17. A4b implemented 2026-11-30: Keycloak 26.8.2 in the lab (`lab.sh keycloak up|down`, `test/lab/lib/keycloak.sh`, the realm in `test/lab/keycloak/realm.json`: `veho-cli`, `veho-web`, the audience `veho-api`, a password for ACR 1 and a one-time code more for ACR 2), the nodes given `api.oidc` and the UI when it is up; `TestUIKeycloak` (UI-T8, AU-T8 with a real one-time code, sign-out, back-channel logout) and `TestCLIKeycloak` (AU-T17's device login) in the acceptance suite. Found against Keycloak: the CLI's device flow sends PKCE (Keycloak requires it of a client that requires it; the test IdP now does too); with Keycloak the UI must ask for `openid` alone, as `offline_access` makes its session an offline one that Keycloak's logout neither ends nor reports (Setup Guide) | A1 |
 | **A5** | UI login and sessions. Implemented 2026-11-30 with AU-T14 and AU-T15 (`veho-webui.md` §9 step 1); step-up from the UI comes with its pages that call sensitive methods | A4; with backlog 19 |
 
 ## 14. Acceptance

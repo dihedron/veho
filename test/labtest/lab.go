@@ -95,6 +95,15 @@ func (l *Lab) Nodes() []string {
 	return names
 }
 
+// URL is a node's API (and Web UI) URL on the lab VM's address.
+func (l *Lab) URL(node string) string { return "https://" + l.nodes[node] }
+
+// Veho is the path of the lab's veho binary, the CLI of the tests.
+func (l *Lab) Veho() string { return l.veho }
+
+// Bootstrap runs veho bootstrap with args, as the lab's migrator.
+func (l *Lab) Bootstrap(args ...string) string { l.t.Helper(); return l.bootstrap(args...) }
+
 // StateDir is the lab's state directory (test/lab/.state).
 func (l *Lab) StateDir() string { return filepath.Join(filepath.Dir(labSh()), ".state") }
 

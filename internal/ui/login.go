@@ -413,6 +413,13 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	ictx := is.with(ctx)
 	tok, err := is.oauth(p).Exchange(ictx, q.Get("code"), oauth2.VerifierOption(l.Verifier))
 	if err != nil {
+		// the issuer's error code and description, never the request's
+		var re *oauth2.RetrieveError
+		if errors.As(err, &re) {
+			slog.WarnContext(ctx, "ui: the issuer refused the code", "issuer", name, "error", re.ErrorCode, "description", re.ErrorDescription, "status", re.Response.StatusCode)
+		} else {
+			slog.WarnContext(ctx, "ui: the code exchange failed", "issuer", name, "error", err)
+		}
 		fail(http.StatusUnauthorized, "code exchange", "The sign-in could not be completed. Sign in again.")
 		return
 	}
