@@ -8,9 +8,9 @@ A client submits the URL of an object that is already available to the service (
 
 ## Status
 
-**0.4.1, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+**0.5.0, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
 
-New in 0.4.1:
+New in 0.5.0:
 
 - **OCI images** (`veho-plugin-oci`): copied between registries (Nexus `docker` repositories included), and to and from OCI image layouts on `file`, `s3`, `swift`, `sftp` and raw Nexus, their digests kept; a chosen subset of platforms; referrers and cosign signatures copied; blobs resumed, skipped when already there; the tag set last. Options are fields of the job's source (`--platform`, `--referrers`, `--source-format oci-layout`, `--ref-name`). Operator's Guide, copying an OCI image.
 - **A fix found by the soak:** a transfer whose workflow DBOS fenced, after its node was frozen past its lease, held its job open forever; the job's workflow now ends once its transfers' workflows have, and housekeeping repairs the job.

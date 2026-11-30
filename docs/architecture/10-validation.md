@@ -54,6 +54,6 @@ Fifty workers submit jobs without pause for hours, each to two of the nine desti
 | A region cut from the others for 2 minutes | 7 |
 | A region's destinations answering `503` for 5 minutes | 9 |
 
-Every job settled and every copy matched its source. The first run found one bug, fixed before the second: a transfer whose workflow DBOS fenced after its node was frozen held its job open forever; the job's workflow now ends when its transfers' workflows have, and housekeeping repairs the job (0.4.1).
+Every job settled and every copy matched its source. The first run found one bug, fixed before the second: a transfer whose workflow DBOS fenced after its node was frozen held its job open forever; the job's workflow now ends when its transfers' workflows have, and housekeeping repairs the job (0.5.0).
 
 Planned, as overnight campaigns: the state store's stability over the emulated WAN for 24 hours; a sweep of latencies and jitter; 10 GiB objects and a 30-minute outage.
