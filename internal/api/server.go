@@ -102,7 +102,15 @@ type Server struct {
 	pipe                                *bufconn.Listener
 	client                              *grpc.ClientConn
 	fw                                  *forwarder
+	ui                                  http.Handler
 }
+
+// Conn is the in-process connection to the API, through its interceptors:
+// the REST gateway's and the Web UI's (veho-webui.md §1).
+func (s *Server) Conn() *grpc.ClientConn { return s.client }
+
+// MountUI serves h under /ui/, before Serve.
+func (s *Server) MountUI(h http.Handler) { s.ui = h }
 
 // New builds the gRPC server, and the REST gateway that reaches it through
 // an in-process connection, so that REST goes through the same
@@ -266,6 +274,9 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 			w.WriteHeader(http.StatusOK)
+		case s.ui != nil && (r.URL.Path == "/ui" || strings.HasPrefix(r.URL.Path, "/ui/")):
+			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+			s.ui.ServeHTTP(w, r)
 		default:
 			if r.ContentLength > maxBody {
 				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)

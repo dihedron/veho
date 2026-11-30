@@ -1,0 +1,6 @@
+{{define "content"}}<div class="card">
+  <h1>{{.Title}}</h1>
+  <p>{{.Content.Text}}</p>
+  {{with .Content.RequestID}}<p class="muted">Request <span class="mono">{{.}}</span></p>{{end}}
+  {{if not .User}}<p><a href="/ui/login">Sign in</a></p>{{end}}
+</div>{{end}}

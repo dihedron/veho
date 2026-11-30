@@ -63,7 +63,9 @@ As `veho-authentication.md` §6, which this specification implements (step A5): 
 
 ## 6. Configuration
 
-`ui.enabled` (default `false`), `ui.external_origin` (the origin people use, required when enabled), `ui.issuers[]` (`name`, `issuer`, `client_id`, `client_secret_ref`, `scopes`; the API's issuers are not reused by default, since a confidential client is the UI's own), `ui.session.idle` (30m), `ui.session.absolute` (8h).
+`ui.enabled` (default `false`), `ui.external_origin` (the origin people use, `https://host[:port]`, required when enabled), `ui.issuers[]` (`name`, the name of an `api.oidc` issuer, whose tokens the API verifies as any other; `client_id`, the UI's confidential client, distinct from every `audience`; `client_secret_file`, mode `0600` or tighter; `scopes`, default `openid offline_access`), `ui.session.idle` (30m), `ui.session.absolute` (8h, at most 168h).
+
+The issuer is named rather than repeated: the UI's access tokens are the API's bearer tokens, so its issuer must be one the API trusts, with its URL and CA.
 
 ## 7. Tests (written first)
 
@@ -85,7 +87,7 @@ The Operator's Guide gains a chapter on the Web UI (enabling it, its identity pr
 
 ## 9. Order of work
 
-1. Login and sessions (A5), with UI-T3.
+1. Login and sessions (A5), with UI-T3. **Done** (2026-11-30): `internal/ui`, AU-T14 and AU-T15 in `cmd/veho/ui_integration_test.go`, UI-T1 and UI-T2 for the pages so far, fuzzing of the destination and the login cookie. Left to the pages that need them: step-up from the UI (the login takes `acr_values`; the pages that call a sensitive method send the person to it, step 4), everyone's sessions for the platform admin (step 5).
 2. The layout, the dashboard, the jobs and a job (reading), UI-T1, UI-T2, UI-T5.
 3. A job's actions and submission.
 4. Policies (the editor, UI-T9), endpoints, secrets.

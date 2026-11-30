@@ -1,6 +1,8 @@
 // Package testidp is an OIDC identity provider for tests only: discovery,
 // keys, the authorization code flow with PKCE, the device flow (RFC 8628),
-// refresh tokens that rotate, and revocation (RFC 7009). Every login is
+// refresh tokens that rotate, and revocation (RFC 7009); a confidential
+// client gets ID tokens (with nonce and sid), and logout tokens can be
+// signed for back-channel logout. Every login is
 // approved at once, as Subject; a login that asks for acr_values gets the
 // first of them as its acr. It never runs outside tests.
 package testidp
@@ -35,6 +37,9 @@ type IdP struct {
 	Audience string
 	// ClientID is the public client it accepts.
 	ClientID string
+	// WebClientID and WebSecret are the confidential client it accepts,
+	// whose redirect URIs start with WebRedirect (set by the test).
+	WebClientID, WebSecret, WebRedirect string
 
 	key *ecdsa.PrivateKey
 	t   testing.TB
@@ -54,14 +59,20 @@ type IdP struct {
 	// presented again after their rotation, Revoked the tokens revoked.
 	Refreshes, Reused int
 	Revoked           []string
-	// Logins counts the code and device logins, with the acr of the last.
-	Logins  int
-	LastACR string
+	// Logins counts the code and device logins, with the acr and the sid
+	// of the last.
+	Logins           int
+	LastACR, LastSID string
+	// RefuseRefresh refuses every refresh (invalid_grant); Down answers
+	// 503 to everything but the keys.
+	RefuseRefresh, Down bool
+	// EndSessions counts the visits to the end-session endpoint.
+	EndSessions int
 }
 
 type grant struct {
-	challenge, redirect, acr string
-	polls                    int
+	challenge, redirect, acr, client, nonce, sid string
+	polls                                        int
 }
 
 // New starts an IdP over TLS; its CA is in CAFile.
@@ -71,7 +82,7 @@ func New(t testing.TB, audience, clientID string) *IdP {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &IdP{Audience: audience, ClientID: clientID, key: k, t: t, Subject: "alice", ACR: "1", AccessTTL: time.Hour,
+	p := &IdP{Audience: audience, ClientID: clientID, WebClientID: "veho-web", WebSecret: "web-secret-" + random(), key: k, t: t, Subject: "alice", ACR: "1", AccessTTL: time.Hour,
 		codes: map[string]grant{}, devices: map[string]*grant{}, refresh: map[string]grant{}, used: map[string]bool{}}
 	srv := httptest.NewTLSServer(http.HandlerFunc(p.serve))
 	t.Cleanup(srv.Close)
@@ -118,12 +129,21 @@ func random() string {
 }
 
 func (p *IdP) serve(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	down := p.Down
+	p.mu.Unlock()
+	if down && r.URL.Path != "/jwks" && r.URL.Path != "/.well-known/openid-configuration" {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+		return
+	}
 	switch r.URL.Path {
 	case "/.well-known/openid-configuration":
 		writeJSON(w, http.StatusOK, map[string]any{"issuer": p.URL, "jwks_uri": p.URL + "/jwks",
 			"authorization_endpoint": p.URL + "/authorize", "token_endpoint": p.URL + "/token",
 			"device_authorization_endpoint": p.URL + "/device", "revocation_endpoint": p.URL + "/revoke",
-			"id_token_signing_alg_values_supported": []string{"ES256"}, "code_challenge_methods_supported": []string{"S256"}})
+			"end_session_endpoint": p.URL + "/logout", "backchannel_logout_supported": true,
+			"authorization_response_iss_parameter_supported": true,
+			"id_token_signing_alg_values_supported":          []string{"ES256"}, "code_challenge_methods_supported": []string{"S256"}})
 	case "/jwks":
 		writeJSON(w, http.StatusOK, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &p.key.PublicKey, KeyID: "idp-1", Algorithm: "ES256", Use: "sig"}}})
 	case "/authorize":
@@ -132,6 +152,11 @@ func (p *IdP) serve(w http.ResponseWriter, r *http.Request) {
 		p.device(w, r)
 	case "/token":
 		p.token(w, r)
+	case "/logout":
+		p.mu.Lock()
+		p.EndSessions++
+		p.mu.Unlock()
+		_, _ = w.Write([]byte("signed out"))
 	case "/revoke":
 		_ = r.ParseForm()
 		p.mu.Lock()
@@ -162,22 +187,31 @@ func (p *IdP) acrOf(q url.Values) string {
 	return p.ACR
 }
 
-// authorize approves at once and redirects to the loopback redirect URI.
+// authorize approves at once and redirects to the client's redirect URI: the
+// loopback for the public client, under WebRedirect for the web client.
 func (p *IdP) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	redirect, err := url.Parse(q.Get("redirect_uri"))
-	if q.Get("client_id") != p.ClientID || err != nil || redirect.Hostname() != "127.0.0.1" || q.Get("response_type") != "code" ||
+	p.mu.Lock()
+	web := p.WebRedirect
+	p.mu.Unlock()
+	client := q.Get("client_id")
+	okClient := client == p.ClientID && err == nil && redirect.Hostname() == "127.0.0.1" ||
+		client == p.WebClientID && web != "" && strings.HasPrefix(q.Get("redirect_uri"), web)
+	if !okClient || q.Get("response_type") != "code" ||
 		q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "" {
 		http.Error(w, "bad authorization request", http.StatusBadRequest)
 		return
 	}
 	code := random()
 	p.mu.Lock()
-	p.codes[code] = grant{challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri"), acr: p.acrOf(q)}
+	p.codes[code] = grant{challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri"), acr: p.acrOf(q), client: client,
+		nonce: q.Get("nonce"), sid: random()}
 	p.mu.Unlock()
 	v := redirect.Query()
 	v.Set("code", code)
 	v.Set("state", q.Get("state"))
+	v.Set("iss", p.URL)
 	redirect.RawQuery = v.Encode()
 	http.Redirect(w, r, redirect.String(), http.StatusFound) //nolint:gosec // to the loopback only, checked above
 }
@@ -200,7 +234,11 @@ func (p *IdP) device(w http.ResponseWriter, r *http.Request) {
 func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	f := r.PostForm
-	if f.Get("client_id") != p.ClientID {
+	client, secret, basic := r.BasicAuth()
+	if !basic {
+		client, secret = f.Get("client_id"), f.Get("client_secret")
+	}
+	if client != p.ClientID && (client != p.WebClientID || secret != p.WebSecret) {
 		oauthError(w, "invalid_client")
 		return
 	}
@@ -212,7 +250,7 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 		c, ok := p.codes[f.Get("code")]
 		delete(p.codes, f.Get("code"))
 		sum := sha256.Sum256([]byte(f.Get("code_verifier")))
-		if !ok || c.redirect != f.Get("redirect_uri") || base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge {
+		if !ok || c.client != client || c.redirect != f.Get("redirect_uri") || base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge {
 			oauthError(w, "invalid_grant")
 			return
 		}
@@ -234,7 +272,7 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	case "refresh_token":
 		rt := f.Get("refresh_token")
 		old, ok := p.refresh[rt]
-		if !ok {
+		if !ok || p.RefuseRefresh {
 			if p.used[rt] {
 				p.Reused++
 			}
@@ -250,11 +288,40 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.LastACR = g.acr
+	if g.sid != "" {
+		p.LastSID = g.sid
+	}
 	rt := random()
-	p.refresh[rt] = grant{acr: g.acr}
+	p.refresh[rt] = grant{acr: g.acr, client: g.client, sid: g.sid}
 	access := p.sign(p.AccessTTL, map[string]any{"sub": p.Subject, "acr": g.acr, "auth_time": time.Now().Unix()})
-	writeJSON(w, http.StatusOK, map[string]any{"access_token": access, "token_type": "Bearer", "refresh_token": rt,
-		"expires_in": int(p.AccessTTL.Seconds())})
+	out := map[string]any{"access_token": access, "token_type": "Bearer", "refresh_token": rt, "expires_in": int(p.AccessTTL.Seconds())}
+	if g.client == p.WebClientID {
+		out["id_token"] = p.sign(p.AccessTTL, map[string]any{"aud": p.WebClientID, "sub": p.Subject, "nonce": g.nonce, "sid": g.sid,
+			"acr": g.acr, "auth_time": time.Now().Unix()})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// LogoutToken signs a back-channel logout token for the web client, of sid
+// or, when it is empty, of sub (OIDC Back-Channel Logout 1.0 §2.4).
+func (p *IdP) LogoutToken(sub, sid string) string {
+	p.t.Helper()
+	claims := map[string]any{"aud": p.WebClientID, "jti": random(), "events": map[string]any{"http://schemas.openid.net/event/backchannel-logout": map[string]any{}}}
+	if sub != "" {
+		claims["sub"] = sub
+	}
+	if sid != "" {
+		claims["sid"] = sid
+	}
+	return p.sign(2*time.Minute, claims)
+}
+
+// Configure sets the web client's redirect prefix, the refusal of refreshes
+// and whether the IdP is down.
+func (p *IdP) Configure(webRedirect string, refuseRefresh, down bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.WebRedirect, p.RefuseRefresh, p.Down = webRedirect, refuseRefresh, down
 }
 
 // Counts returns the refreshes granted and the rotated refresh tokens that

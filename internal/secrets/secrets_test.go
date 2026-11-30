@@ -214,3 +214,36 @@ func FuzzOpen(f *testing.F) {
 		}
 	})
 }
+
+// Seal binds a blob to its label and id: another of either does not open
+// it, nor does a wrapped DEK of another KEK version.
+func TestSealForOthers(t *testing.T) {
+	ctx := context.Background()
+	k := memKEK{1: newKey(), 2: newKey()}
+	w, c, err := Seal(ctx, k, 1, "veho-test/v1", []byte("id-1"), []byte("tokens"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Open(ctx, k, 1, "veho-test/v1", []byte("id-1"), w, c); err != nil || string(got) != "tokens" {
+		t.Fatalf("open: %q, %v", got, err)
+	}
+	for name, open := range map[string]func() ([]byte, error){
+		"another id":    func() ([]byte, error) { return Open(ctx, k, 1, "veho-test/v1", []byte("id-2"), w, c) },
+		"another label": func() ([]byte, error) { return Open(ctx, k, 1, "veho-other/v1", []byte("id-1"), w, c) },
+		"another KEK":   func() ([]byte, error) { return Open(ctx, k, 2, "veho-test/v1", []byte("id-1"), w, c) },
+	} {
+		if _, err := open(); err == nil {
+			t.Errorf("%s: opened", name)
+		}
+	}
+}
+
+// memKEK is a KEK of keys held in memory, by version.
+type memKEK map[int][]byte
+
+func (m memKEK) WrapDEK(_ context.Context, v int, ad, dek []byte) ([]byte, error) {
+	return seal(m[v], dek, ad)
+}
+func (m memKEK) UnwrapDEK(_ context.Context, v int, ad, w []byte) ([]byte, error) {
+	return open(m[v], w, ad)
+}

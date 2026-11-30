@@ -156,3 +156,37 @@ func TestRefused(t *testing.T) {
 		t.Errorf("metrics off and jobs kept: %v", err)
 	}
 }
+
+// The Web UI's section (veho-webui.md §6): its issuers name api.oidc ones,
+// its client differs from every audience, its timeouts are ordered.
+func TestUI(t *testing.T) {
+	base := `
+node: {id: veho-a1, region: region-a}
+secrets: {unwrap_key: "file:/etc/veho/unwrap.key"}
+api:
+  tls: {cert_file: /etc/veho/api.crt, key_file: /etc/veho/api.key}
+  oidc: [{name: corp, issuer: "https://idp.example", audience: veho-api}]
+`
+	c, err := Parse([]byte(base + `ui: {enabled: true, external_origin: "https://veho.example", issuers: [{name: corp, client_id: veho-web, client_secret_file: /etc/veho/web.secret}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.UI.Session.Idle != 30*time.Minute || c.UI.Session.Absolute != 8*time.Hour || strings.Join(c.UI.Issuers[0].Scopes, " ") != "openid offline_access" {
+		t.Errorf("defaults: %+v", c.UI)
+	}
+	for name, ui := range map[string]string{
+		"no origin":         `{enabled: true, issuers: [{name: corp, client_id: veho-web, client_secret_file: /s}]}`,
+		"an http origin":    `{enabled: true, external_origin: "http://veho.example", issuers: [{name: corp, client_id: veho-web, client_secret_file: /s}]}`,
+		"an origin w/ path": `{enabled: true, external_origin: "https://veho.example/ui", issuers: [{name: corp, client_id: veho-web, client_secret_file: /s}]}`,
+		"no issuer":         `{enabled: true, external_origin: "https://veho.example"}`,
+		"an unknown issuer": `{enabled: true, external_origin: "https://veho.example", issuers: [{name: other, client_id: veho-web, client_secret_file: /s}]}`,
+		"no secret":         `{enabled: true, external_origin: "https://veho.example", issuers: [{name: corp, client_id: veho-web}]}`,
+		"the audience":      `{enabled: true, external_origin: "https://veho.example", issuers: [{name: corp, client_id: veho-api, client_secret_file: /s}]}`,
+		"idle > absolute": `{enabled: true, external_origin: "https://veho.example", issuers: [{name: corp, client_id: veho-web, client_secret_file: /s}],
+			session: {idle: 9h, absolute: 8h}}`,
+	} {
+		if _, err := Parse([]byte(base + "ui: " + ui)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

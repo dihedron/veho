@@ -22,6 +22,7 @@ import (
 	"github.com/dihedron/veho/internal/engine"
 	"github.com/dihedron/veho/internal/secrets"
 	"github.com/dihedron/veho/internal/store"
+	"github.com/dihedron/veho/internal/ui"
 	"github.com/dihedron/veho/migrations"
 	"github.com/dihedron/veho/pkg/metadata"
 	"github.com/dihedron/veho/pkg/plugin"
@@ -102,7 +103,7 @@ func (cmd *ServeCommand) run(ctx context.Context) error {
 		return errors.Join(err, e.Shutdown(shutdownTimeout))
 	}
 	defer stopMetrics()
-	apiDone, err := serveAPI(hctx, cfg, e, pools["api"], secretStore, aud)
+	apiDone, err := serveAPI(hctx, cfg, e, pools["api"], secretStore, ring, aud)
 	if err != nil {
 		stopBeat()
 		return errors.Join(err, e.Shutdown(shutdownTimeout))
@@ -254,7 +255,7 @@ func serveMetrics(cfg *config.Config, e *engine.Engine, aud *audit.Logger) (func
 
 // serveAPI starts the API on api.listen (.specs/veho-api-server.md §2); the
 // channel gets its end once ctx is done.
-func serveAPI(ctx context.Context, cfg *config.Config, e *engine.Engine, pool *pgxpool.Pool, secretStore *secrets.Store, aud audit.Auditor) (<-chan error, error) {
+func serveAPI(ctx context.Context, cfg *config.Config, e *engine.Engine, pool *pgxpool.Pool, secretStore *secrets.Store, kek secrets.KEK, aud audit.Auditor) (<-chan error, error) {
 	cert, err := tls.LoadX509KeyPair(cfg.API.TLS.CertFile, cfg.API.TLS.KeyFile)
 	if err != nil {
 		return nil, fmt.Errorf("serve: api.tls: %w", err)
@@ -284,6 +285,16 @@ func serveAPI(ctx context.Context, cfg *config.Config, e *engine.Engine, pool *p
 		}})
 	if err != nil {
 		return nil, err
+	}
+	if cfg.UI.Enabled {
+		web, err := ui.New(ctx, ui.Options{Config: cfg.UI, OIDC: cfg.API.OIDC, Conn: srv.Conn(), Pool: pool, KEK: kek, Audit: aud})
+		if err != nil {
+			srv.Close()
+			return nil, fmt.Errorf("serve: %w", err)
+		}
+		srv.MountUI(web.Handler())
+		go web.Run(ctx)
+		slog.InfoContext(ctx, "Web UI enabled", "origin", cfg.UI.ExternalOrigin)
 	}
 	ln, err := net.Listen("tcp", cfg.API.Listen)
 	if err != nil {

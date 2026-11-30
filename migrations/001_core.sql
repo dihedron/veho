@@ -439,11 +439,46 @@ AS $$
 	SELECT EXISTS (SELECT 1 FROM u)
 $$;
 
+-- The Web UI's (.specs/veho-authentication.md §6, veho-webui.md §4), here
+-- because they use the KEK too, which is not retired while they do. A
+-- session precedes its tenant, so it is no tenant's: the tables are reached
+-- only through the functions at the end of this file. The cookie is kept as
+-- its SHA-256, the tokens envelope-encrypted (SEC-24), bound to the session.
+-- ui_keys holds the cluster's key of the sealed login cookie, wrapped by
+-- the KEK; the first node that needs it creates it.
+CREATE TABLE veho.ui_keys (
+	id          int PRIMARY KEY CHECK (id = 1),
+	kek_version int NOT NULL,
+	wrapped     bytea NOT NULL,
+	created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE veho.ui_sessions (
+	id_sha256    bytea PRIMARY KEY CHECK (length(id_sha256) = 32),
+	issuer       text NOT NULL,           -- the name of the api.oidc issuer
+	identity     text NOT NULL,           -- oidc:<issuer>#<sub>
+	subject      text NOT NULL,
+	sid          text,                    -- the issuer's session, for back-channel logout
+	tokens       bytea NOT NULL,
+	wrapped_dek  bytea NOT NULL,
+	kek_version  int NOT NULL,
+	tenant       text,                    -- chosen after the login
+	remote       text NOT NULL DEFAULT '',
+	user_agent   text NOT NULL DEFAULT '',
+	created_at   timestamptz NOT NULL DEFAULT now(),
+	last_seen_at timestamptz NOT NULL DEFAULT now(),
+	refreshed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ui_sessions_identity ON veho.ui_sessions (identity);
+CREATE INDEX ui_sessions_sid ON veho.ui_sessions (issuer, sid);
+
 CREATE FUNCTION veho.retire_keks() RETURNS SETOF int
 LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
 	UPDATE veho.kek k SET state = 'retired', retired_at = now()
 	WHERE state = 'retiring' AND NOT EXISTS (SELECT 1 FROM veho.secrets s WHERE s.kek_version = k.version)
+	  AND NOT EXISTS (SELECT 1 FROM veho.ui_keys u WHERE u.kek_version = k.version)
+	  AND NOT EXISTS (SELECT 1 FROM veho.ui_sessions u WHERE u.kek_version = k.version)
 	RETURNING version
 $$;
 
@@ -960,3 +995,114 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION veho.due_endpoint_checks(interval, int), veho.unreachable_endpoints() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION veho.due_endpoint_checks(interval, int), veho.unreachable_endpoints() TO veho_worker;
+
+-- ---------------------------------------------------------------------------
+-- Web UI sessions (.specs/veho-authentication.md §6, veho-webui.md §4): the
+-- tables are with the secrets', above; reached only through these functions.
+
+CREATE FUNCTION veho.ui_key() RETURNS TABLE (kek_version int, wrapped bytea)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$ SELECT k.kek_version, k.wrapped FROM veho.ui_keys k $$;
+
+-- ui_key_rewrap re-wraps the key under the active KEK, unless another node
+-- did first.
+CREATE FUNCTION veho.ui_key_rewrap(p_old int, p_new int, p_wrapped bytea) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$ UPDATE veho.ui_keys SET kek_version = p_new, wrapped = p_wrapped WHERE id = 1 AND kek_version = p_old $$;
+
+-- ui_key_put stores the key unless another node stored one first.
+CREATE FUNCTION veho.ui_key_put(p_kek_version int, p_wrapped bytea) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$ INSERT INTO veho.ui_keys (id, kek_version, wrapped) VALUES (1, p_kek_version, p_wrapped) ON CONFLICT (id) DO NOTHING $$;
+
+CREATE FUNCTION veho.ui_session_create(p_id bytea, p_issuer text, p_identity text, p_subject text, p_sid text,
+	p_tokens bytea, p_wrapped_dek bytea, p_kek_version int, p_remote text, p_user_agent text) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	INSERT INTO veho.ui_sessions (id_sha256, issuer, identity, subject, sid, tokens, wrapped_dek, kek_version, remote, user_agent)
+	VALUES (p_id, p_issuer, p_identity, p_subject, nullif(p_sid, ''), p_tokens, p_wrapped_dek, p_kek_version, left(p_remote, 64), left(p_user_agent, 256))
+$$;
+
+-- ui_session_use returns a live session and records its use; a session past
+-- its idle or absolute timeout is deleted and returns nothing.
+CREATE FUNCTION veho.ui_session_use(p_id bytea, p_idle interval, p_absolute interval)
+RETURNS TABLE (issuer text, identity text, tenant text, tokens bytea, wrapped_dek bytea, kek_version int)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	DELETE FROM veho.ui_sessions s
+	 WHERE s.id_sha256 = p_id AND (s.last_seen_at < now() - p_idle OR s.created_at < now() - p_absolute);
+	RETURN QUERY UPDATE veho.ui_sessions s SET last_seen_at = now() WHERE s.id_sha256 = p_id
+		RETURNING s.issuer, s.identity, s.tenant, s.tokens, s.wrapped_dek, s.kek_version;
+END
+$$;
+
+-- ui_session_lock locks a session for the refresh of its tokens, in the
+-- caller's transaction, since nodes share sessions and refresh tokens may
+-- rotate.
+CREATE FUNCTION veho.ui_session_lock(p_id bytea)
+RETURNS TABLE (tokens bytea, wrapped_dek bytea, kek_version int)
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$ SELECT s.tokens, s.wrapped_dek, s.kek_version FROM veho.ui_sessions s WHERE s.id_sha256 = p_id FOR UPDATE $$;
+
+CREATE FUNCTION veho.ui_session_tokens(p_id bytea, p_tokens bytea, p_wrapped_dek bytea, p_kek_version int) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	UPDATE veho.ui_sessions SET tokens = p_tokens, wrapped_dek = p_wrapped_dek, kek_version = p_kek_version, refreshed_at = now()
+	 WHERE id_sha256 = p_id
+$$;
+
+CREATE FUNCTION veho.ui_session_tenant(p_id bytea, p_tenant text) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$ UPDATE veho.ui_sessions SET tenant = p_tenant WHERE id_sha256 = p_id $$;
+
+-- ui_session_end deletes a session of identity (any identity's when it is
+-- null: the platform admin's), returning whether there was one.
+CREATE FUNCTION veho.ui_session_end(p_id bytea, p_identity text) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	WITH d AS (DELETE FROM veho.ui_sessions WHERE id_sha256 = p_id AND (p_identity IS NULL OR identity = p_identity) RETURNING 1)
+	SELECT EXISTS (SELECT 1 FROM d)
+$$;
+
+-- ui_session_logout deletes the sessions of an issuer's back-channel logout:
+-- by sid, else every session of the subject.
+CREATE FUNCTION veho.ui_session_logout(p_issuer text, p_sid text, p_subject text) RETURNS bigint
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	WITH d AS (DELETE FROM veho.ui_sessions
+	            WHERE issuer = p_issuer AND (CASE WHEN p_sid <> '' THEN sid = p_sid ELSE subject = p_subject END) RETURNING 1)
+	SELECT count(*) FROM d
+$$;
+
+-- ui_sessions_of lists the live sessions of identity, or everyone's when it
+-- is null.
+CREATE FUNCTION veho.ui_sessions_of(p_identity text, p_idle interval, p_absolute interval)
+RETURNS TABLE (id_sha256 bytea, identity text, tenant text, remote text, user_agent text, created_at timestamptz, last_seen_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	SELECT s.id_sha256, s.identity, s.tenant, s.remote, s.user_agent, s.created_at, s.last_seen_at FROM veho.ui_sessions s
+	 WHERE (p_identity IS NULL OR s.identity = p_identity)
+	   AND s.last_seen_at >= now() - p_idle AND s.created_at >= now() - p_absolute
+	 ORDER BY s.last_seen_at DESC
+$$;
+
+CREATE FUNCTION veho.ui_sessions_prune(p_idle interval, p_absolute interval) RETURNS bigint
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	WITH d AS (DELETE FROM veho.ui_sessions WHERE last_seen_at < now() - p_idle OR created_at < now() - p_absolute RETURNING 1)
+	SELECT count(*) FROM d
+$$;
+
+REVOKE ALL ON FUNCTION veho.ui_key(), veho.ui_key_put(int, bytea), veho.ui_key_rewrap(int, int, bytea),
+	veho.ui_session_create(bytea, text, text, text, text, bytea, bytea, int, text, text),
+	veho.ui_session_use(bytea, interval, interval), veho.ui_session_lock(bytea),
+	veho.ui_session_tokens(bytea, bytea, bytea, int), veho.ui_session_tenant(bytea, text),
+	veho.ui_session_end(bytea, text), veho.ui_session_logout(text, text, text),
+	veho.ui_sessions_of(text, interval, interval), veho.ui_sessions_prune(interval, interval) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION veho.ui_key(), veho.ui_key_put(int, bytea), veho.ui_key_rewrap(int, int, bytea),
+	veho.ui_session_create(bytea, text, text, text, text, bytea, bytea, int, text, text),
+	veho.ui_session_use(bytea, interval, interval), veho.ui_session_lock(bytea),
+	veho.ui_session_tokens(bytea, bytea, bytea, int), veho.ui_session_tenant(bytea, text),
+	veho.ui_session_end(bytea, text), veho.ui_session_logout(text, text, text),
+	veho.ui_sessions_of(text, interval, interval), veho.ui_sessions_prune(interval, interval) TO veho_api;

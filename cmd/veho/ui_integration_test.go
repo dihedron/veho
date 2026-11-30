@@ -1,0 +1,461 @@
+//go:build integration
+
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/dihedron/veho/internal/audit"
+	"github.com/dihedron/veho/internal/store"
+	"github.com/dihedron/veho/internal/testidp"
+	"github.com/jackc/pgx/v5"
+)
+
+// uiLab is a node with the Web UI and two issuers, corp and other; alice
+// (corp) is the admin of one tenant, bob (corp) the viewer of two.
+type uiLab struct {
+	corp, other *testidp.IdP
+	origin      string
+	tenants     [2]string
+	roots       *x509.CertPool
+	db          *pgx.Conn
+}
+
+const uiOrigin = "https://localhost:18445"
+
+func setupUI(t *testing.T) *uiLab {
+	t.Helper()
+	l := &uiLab{corp: testidp.New(t, "veho-api", "veho-cli"), other: testidp.New(t, "veho-api", "veho-cli"), origin: uiOrigin}
+	dir := t.TempDir()
+	var issuers []string
+	for name, idp := range map[string]*testidp.IdP{"corp": l.corp, "other": l.other} {
+		idp.Configure(uiOrigin+"/ui/callback/", false, false)
+		secret := filepath.Join(dir, name+".secret")
+		if err := os.WriteFile(secret, []byte(idp.WebSecret+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		issuers = append(issuers, `{name: `+name+`, client_id: veho-web, client_secret_file: "`+secret+`"}`)
+	}
+	_, crt := nodeWith(t, `ui: {enabled: true, external_origin: "`+uiOrigin+`", issuers: [`+strings.Join(issuers, ", ")+`]}
+`, `oidc: [{name: corp, issuer: "`+l.corp.URL+`", audience: veho-api, ca_file: "`+l.corp.CAFile+`"},
+    {name: other, issuer: "`+l.other.URL+`", audience: veho-api, ca_file: "`+l.other.CAFile+`"}]`)
+	db := dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}
+	for i := range l.tenants {
+		l.tenants[i] = "ui-" + uuid.New().String()[:8]
+		bt := &BootstrapTenantCommand{dbOptions: db, auditOptions: auditOptions{auditor: &audit.Recorder{}}}
+		bt.Args.Name = l.tenants[i]
+		_ = stdout(t, func() error { return bt.Execute(nil) })
+	}
+	for _, e := range []struct{ sub, tenant, role string }{{"alice", l.tenants[0], "admin"}, {"bob", l.tenants[0], "viewer"}, {"bob", l.tenants[1], "operator"}} {
+		be := &BootstrapEntitlementCommand{dbOptions: db, auditOptions: auditOptions{auditor: &audit.Recorder{}}, Kind: "oidc", Issuer: l.corp.URL,
+			Subject: e.sub, Tenant: e.tenant, Role: e.role}
+		_ = stdout(t, func() error { return be.Execute(nil) })
+	}
+	l.roots = x509.NewCertPool()
+	for _, f := range []string{crt, l.corp.CAFile, l.other.CAFile} {
+		pem, _ := os.ReadFile(f)
+		l.roots.AppendCertsFromPEM(pem)
+	}
+	ctx := context.Background()
+	conn, err := store.Connect(ctx, os.Getenv("VEHO_TEST_DATABASE_URL"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(ctx) })
+	l.db = conn
+	return l
+}
+
+// browser is a person's browser: cookies, the lab's CAs, redirects followed
+// unless stop says otherwise.
+type browser struct {
+	t    *testing.T
+	c    *http.Client
+	stop func(*http.Request) bool
+}
+
+func (l *uiLab) browser(t *testing.T) *browser {
+	jar, _ := cookiejar.New(nil)
+	b := &browser{t: t}
+	b.c = &http.Client{Jar: jar, Timeout: 20 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: l.roots, MinVersion: tls.VersionTLS12}},
+		CheckRedirect: func(r *http.Request, _ []*http.Request) error {
+			if b.stop != nil && b.stop(r) {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		}}
+	return b
+}
+
+type page struct {
+	code   int
+	body   string
+	header http.Header
+	url    *url.URL
+}
+
+func (b *browser) do(method, u string, form url.Values, headers ...string) page {
+	b.t.Helper()
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequest(method, u, body)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	resp, err := b.c.Do(req)
+	if err != nil {
+		b.t.Fatalf("%s %s: %v", method, u, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, _ := io.ReadAll(resp.Body)
+	return page{code: resp.StatusCode, body: string(data), header: resp.Header, url: resp.Request.URL}
+}
+
+func (b *browser) get(u string) page { b.t.Helper(); return b.do("GET", u, nil) }
+
+// session is the browser's session cookie.
+func (b *browser) session() string {
+	for _, c := range b.c.Jar.Cookies(&url.URL{Scheme: "https", Host: "localhost:18445", Path: "/"}) {
+		if c.Name == "__Host-veho_session" {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+var (
+	refreshTo = regexp.MustCompile(`<meta http-equiv="refresh" content="0;url=([^"]+)">`)
+	csrfMeta  = regexp.MustCompile(`<meta name="csrf-token" content="([0-9a-f]+)">`)
+)
+
+// login signs in from /ui/ and follows the page that navigates on.
+func (b *browser) login(next string) page {
+	b.t.Helper()
+	p := b.get(uiOrigin + next)
+	m := refreshTo.FindStringSubmatch(p.body)
+	if p.code != http.StatusOK || m == nil {
+		b.t.Fatalf("login: %d at %s: %s", p.code, p.url, p.body)
+	}
+	return b.get(uiOrigin + strings.ReplaceAll(m[1], "&amp;", "&"))
+}
+
+// post is an htmx POST from the UI's pages, with the CSRF token of csrfFrom.
+func (b *browser) post(path string, form url.Values, csrfFrom page) page {
+	b.t.Helper()
+	m := csrfMeta.FindStringSubmatch(csrfFrom.body)
+	if m == nil {
+		b.t.Fatalf("no CSRF token in %s", csrfFrom.url)
+	}
+	return b.do("POST", uiOrigin+path, form, "X-CSRF-Token", m[1], "HX-Request", "true", "Origin", uiOrigin)
+}
+
+func (l *uiLab) sessions(t *testing.T, identity string) int {
+	t.Helper()
+	var n int
+	if err := l.db.QueryRow(context.Background(), "select count(*) from veho.ui_sessions where identity = $1", identity).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// AU-T14 (UI-T3): login against the test issuers, and every way it is
+// refused.
+func TestUILogin(t *testing.T) {
+	l := setupUI(t)
+	alice := "oidc:" + l.corp.URL + "#alice"
+
+	// two issuers: a choice, then corp; one tenant: preselected
+	b := l.browser(t)
+	if p := b.get(uiOrigin + "/ui/login"); p.code != http.StatusOK || !strings.Contains(p.body, `href="/ui/login/corp?next=%2fui%2f"`) {
+		t.Fatalf("the choice of issuers: %d %s", p.code, p.body)
+	}
+	b.stop = func(r *http.Request) bool { return r.URL.Path == "/ui/login" }
+	if p := b.get(uiOrigin + "/ui/sessions"); p.code != http.StatusSeeOther || p.header.Get("Location") != "/ui/login?next=%2Fui%2Fsessions" {
+		t.Fatalf("no session: %d %v", p.code, p.header)
+	}
+	b.stop = nil
+	p := b.login("/ui/login/corp?next=/ui/")
+	if p.code != http.StatusOK || !strings.Contains(p.body, l.tenants[0]) || !strings.Contains(p.body, "<dd>admin</dd>") || !strings.Contains(p.body, alice) {
+		t.Fatalf("home after login: %d %s", p.code, p.body)
+	}
+	for _, h := range []string{"Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options"} {
+		if p.header.Get(h) == "" {
+			t.Errorf("no %s", h)
+		}
+	}
+	for _, c := range b.c.Jar.Cookies(&url.URL{Scheme: "https", Host: "localhost:18445", Path: "/"}) {
+		if c.Name == "__Host-veho_login" {
+			t.Error("the login cookie is left")
+		}
+	}
+
+	// several tenants: chosen, never preselected (AU-1)
+	l.corp.Set("bob", "1", time.Hour)
+	bob := l.browser(t)
+	p = bob.login("/ui/login/corp?next=/ui/sessions")
+	if !strings.HasPrefix(p.url.Path, "/ui/tenant") || strings.Contains(p.body, "checked") || !strings.Contains(p.body, l.tenants[1]) {
+		t.Fatalf("the tenant choice: %s %s", p.url, p.body)
+	}
+	if got := bob.post("/ui/tenant", url.Values{"tenant": {"not-mine"}}, p); got.code != http.StatusForbidden {
+		t.Errorf("a tenant of nobody's: %d", got.code)
+	}
+	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[1]}, "next": {"/ui/sessions"}}, p); got.code != http.StatusOK ||
+		got.header.Get("HX-Redirect") != "/ui/sessions" {
+		t.Errorf("pick a tenant: %d %v", got.code, got.header)
+	}
+	if got := bob.get(uiOrigin + "/ui/"); !strings.Contains(got.body, "<dd>"+l.tenants[1]+"</dd>") || !strings.Contains(got.body, "<dd>operator</dd>") {
+		t.Errorf("home in the tenant picked: %s", got.body)
+	}
+
+	// no entitlement: no session (§6.1 step 5)
+	l.corp.Set("mallory", "1", time.Hour)
+	m := l.browser(t)
+	if got := m.get(uiOrigin + "/ui/login/corp"); got.code != http.StatusForbidden || !strings.Contains(got.body, "may not use veho") {
+		t.Errorf("no entitlement: %d %s", got.code, got.body)
+	}
+	if n := l.sessions(t, "oidc:"+l.corp.URL+"#mallory"); n != 0 {
+		t.Errorf("mallory has %d sessions", n)
+	}
+	l.corp.Set("alice", "1", time.Hour)
+
+	// a destination outside /ui/ goes home (AU-4)
+	if got := l.browser(t).login("/ui/login/corp?next=https://evil.example/"); got.url.String() != uiOrigin+"/ui/" {
+		t.Errorf("an outside destination: %s", got.url)
+	}
+
+	// the IdP's redirect to the callback, held to be tampered with
+	held := func() (*browser, *url.URL) {
+		b := l.browser(t)
+		b.stop = func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/ui/callback/") }
+		p := b.get(uiOrigin + "/ui/login/corp")
+		cb, err := url.Parse(p.header.Get("Location"))
+		if p.code != http.StatusFound || err != nil {
+			t.Fatalf("held at the callback: %d %v", p.code, p.header)
+		}
+		b.stop = nil
+		return b, cb
+	}
+	refused := func(name string, b *browser, u string, code int) {
+		t.Helper()
+		if got := b.get(u); got.code != code {
+			t.Errorf("%s: %d, want %d: %s", name, got.code, code, got.body)
+		}
+	}
+	b2, cb := held()
+	q := cb.Query()
+	q.Set("state", "forged")
+	refused("wrong state", b2, uiOrigin+"/ui/callback/corp?"+q.Encode(), http.StatusBadRequest)
+	b2, cb = held()
+	q = cb.Query()
+	q.Set("iss", l.other.URL)
+	refused("another iss", b2, uiOrigin+"/ui/callback/corp?"+q.Encode(), http.StatusBadRequest)
+	b2, cb = held()
+	refused("another issuer's callback", b2, uiOrigin+"/ui/callback/other?"+cb.RawQuery, http.StatusBadRequest)
+	b2, cb = held()
+	refused("no login cookie", l.browser(t), cb.String(), http.StatusBadRequest)
+	// replayed: the same cookie and code a second time
+	b2, cb = held()
+	jar := b2.c.Jar.Cookies(&url.URL{Scheme: "https", Host: "localhost:18445", Path: "/"})
+	if got := b2.get(cb.String()); got.code != http.StatusOK {
+		t.Fatalf("the held login: %d %s", got.code, got.body)
+	}
+	replay := l.browser(t)
+	replay.c.Jar.SetCookies(&url.URL{Scheme: "https", Host: "localhost:18445", Path: "/"}, jar)
+	refused("a replayed login", replay, cb.String(), http.StatusUnauthorized)
+	// a nonce changed on the way to the IdP: the ID token's differs
+	n := l.browser(t)
+	n.stop = func(r *http.Request) bool { return strings.HasPrefix(r.URL.String(), l.corp.URL) }
+	got := n.get(uiOrigin + "/ui/login/corp")
+	authz, _ := url.Parse(got.header.Get("Location"))
+	q = authz.Query()
+	q.Set("nonce", "forged")
+	authz.RawQuery = q.Encode()
+	n.stop = nil
+	refused("another nonce", n, authz.String(), http.StatusUnauthorized)
+}
+
+// AU-T15 (UI-T3): the session's timeouts, refresh, logouts; cookies and
+// bearers each on their own side; CSRF refused before the session is
+// touched.
+func TestUISession(t *testing.T) {
+	l := setupUI(t)
+	ctx := context.Background()
+	alice := "oidc:" + l.corp.URL + "#alice"
+	b := l.browser(t)
+	home := b.login("/ui/login/corp?next=/ui/")
+	if home.code != http.StatusOK {
+		t.Fatalf("login: %d", home.code)
+	}
+	cookie := b.session()
+	// the database has its hash, not the cookie, nor the tokens in clear
+	var leak bool
+	if err := l.db.QueryRow(ctx, `select exists (select 1 from veho.ui_sessions s where s::text like '%' || $1 || '%' or position($2::bytea in s.tokens) > 0)`,
+		cookie, []byte("eyJ")).Scan(&leak); err != nil || leak {
+		t.Errorf("the cookie or a token in clear: %v %v", leak, err)
+	}
+
+	// cookies are not credentials on /v1, nor bearers on /ui
+	b.stop = func(*http.Request) bool { return true }
+	if p := b.get(uiOrigin + "/v1/jobs"); p.code != http.StatusUnauthorized {
+		t.Errorf("the session cookie on /v1: %d", p.code)
+	}
+	if p := b.do("GET", uiOrigin+"/ui/", nil, "Authorization", "Bearer "+l.corp.Sign(map[string]any{"sub": "alice"})); p.code != http.StatusBadRequest {
+		t.Errorf("a bearer on /ui: %d", p.code)
+	}
+
+	// CSRF: refused without the token, with another origin; the session
+	// untouched
+	seen := func() time.Time {
+		var at time.Time
+		if err := l.db.QueryRow(ctx, "select last_seen_at from veho.ui_sessions where identity = $1", alice).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before := seen()
+	m := csrfMeta.FindStringSubmatch(home.body)
+	for name, h := range map[string][]string{
+		"no token":       {"Origin", uiOrigin},
+		"another token":  {"X-CSRF-Token", strings.Repeat("0", 64), "Origin", uiOrigin},
+		"another origin": {"X-CSRF-Token", m[1], "Origin", "https://evil.example"},
+		"cross-site":     {"X-CSRF-Token", m[1], "Sec-Fetch-Site", "cross-site"},
+	} {
+		if p := b.do("POST", uiOrigin+"/ui/logout", url.Values{}, h...); p.code != http.StatusForbidden {
+			t.Errorf("CSRF %s: %d", name, p.code)
+		}
+	}
+	if after := seen(); !after.Equal(before) || l.sessions(t, alice) != 1 {
+		t.Errorf("a refused request touched the session: %v, %v", before, after)
+	}
+	b.stop = nil
+
+	// refresh: a short token is refreshed; two requests at once refresh
+	// once, the rotated refresh token never presented again
+	l.corp.Set("alice", "1", 20*time.Second)
+	short := l.browser(t)
+	short.login("/ui/login/corp?next=/ui/")
+	l.corp.Set("alice", "1", time.Hour)
+	refreshes, _, _ := l.corp.Counts()
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if p := short.get(uiOrigin + "/ui/"); p.code != http.StatusOK {
+				t.Errorf("a page while refreshing: %d", p.code)
+			}
+		})
+	}
+	wg.Wait()
+	if now, reused, _ := l.corp.Counts(); now-refreshes != 1 || reused != 0 {
+		t.Errorf("refreshes %d, reused %d: want 1, 0", now-refreshes, reused)
+	}
+
+	// an unreachable issuer: the page works while the token lasts, then
+	// says so; the session is kept
+	l.corp.Set("alice", "1", 6*time.Second)
+	down := l.browser(t)
+	down.login("/ui/login/corp?next=/ui/")
+	l.corp.Configure(uiOrigin+"/ui/callback/", false, true)
+	if p := down.get(uiOrigin + "/ui/"); p.code != http.StatusOK {
+		t.Errorf("issuer down, token valid: %d", p.code)
+	}
+	time.Sleep(6 * time.Second)
+	if p := down.get(uiOrigin + "/ui/"); p.code != http.StatusServiceUnavailable || !strings.Contains(p.body, "identity provider is unavailable") {
+		t.Errorf("issuer down, token expired: %d", p.code)
+	}
+	l.corp.Set("alice", "1", time.Hour)
+	l.corp.Configure(uiOrigin+"/ui/callback/", false, false)
+	if p := down.get(uiOrigin + "/ui/"); p.code != http.StatusOK {
+		t.Errorf("issuer back: %d", p.code)
+	}
+
+	// a refused refresh ends the session
+	l.corp.Set("alice", "1", 20*time.Second)
+	refused := l.browser(t)
+	refused.login("/ui/login/corp?next=/ui/")
+	l.corp.Configure(uiOrigin+"/ui/callback/", true, false)
+	refused.stop = func(r *http.Request) bool { return r.URL.Path == "/ui/login" }
+	if p := refused.get(uiOrigin + "/ui/"); p.code != http.StatusSeeOther {
+		t.Errorf("a refused refresh: %d", p.code)
+	}
+	l.corp.Configure(uiOrigin+"/ui/callback/", false, false)
+	l.corp.Set("alice", "1", time.Hour)
+
+	// idle and absolute timeouts
+	for name, q := range map[string]string{
+		"idle":     "update veho.ui_sessions set last_seen_at = now() - interval '31 minutes' where id_sha256 = sha256($1::bytea)",
+		"absolute": "update veho.ui_sessions set created_at = now() - interval '9 hours' where id_sha256 = sha256($1::bytea)",
+	} {
+		s := l.browser(t)
+		s.login("/ui/login/corp?next=/ui/")
+		if _, err := l.db.Exec(ctx, q, []byte(s.session())); err != nil {
+			t.Fatal(err)
+		}
+		s.stop = func(r *http.Request) bool { return r.URL.Path == "/ui/login" }
+		if p := s.get(uiOrigin + "/ui/"); p.code != http.StatusSeeOther {
+			t.Errorf("%s timeout: %d", name, p.code)
+		}
+	}
+
+	// the sessions page lists alice's; one ended from another
+	p := b.get(uiOrigin + "/ui/sessions")
+	if n := strings.Count(p.body, `hx-post="/ui/sessions/`); n != l.sessions(t, alice) || !strings.Contains(p.body, "this one") {
+		t.Errorf("sessions listed %d, stored %d", n, l.sessions(t, alice))
+	}
+
+	// back-channel logout by sid ends that session only
+	other := l.browser(t)
+	other.login("/ui/login/corp?next=/ui/")
+	sid := l.corp.LastSID
+	if n := l.sessions(t, alice); n < 2 {
+		t.Fatalf("%d sessions", n)
+	}
+	before2 := l.sessions(t, alice)
+	bc := l.browser(t)
+	if p := bc.do("POST", uiOrigin+"/ui/backchannel-logout/corp", url.Values{"logout_token": {l.corp.LogoutToken("", sid)}}); p.code != http.StatusOK {
+		t.Fatalf("back-channel logout: %d %s", p.code, p.body)
+	}
+	if n := l.sessions(t, alice); n != before2-1 {
+		t.Errorf("after the back-channel logout: %d sessions, want %d", n, before2-1)
+	}
+	other.stop = func(r *http.Request) bool { return r.URL.Path == "/ui/login" }
+	if p := other.get(uiOrigin + "/ui/"); p.code != http.StatusSeeOther {
+		t.Errorf("the session logged out by its issuer: %d", p.code)
+	}
+	if p := bc.do("POST", uiOrigin+"/ui/backchannel-logout/corp", url.Values{"logout_token": {l.other.LogoutToken("alice", "")}}); p.code != http.StatusBadRequest {
+		t.Errorf("another issuer's logout token: %d", p.code)
+	}
+
+	// logout: the row gone, the refresh token revoked, the issuer's end
+	// session next
+	before3 := l.sessions(t, alice)
+	revoked := len(l.corp.Revoked)
+	if p := b.post("/ui/logout", url.Values{}, home); p.code != http.StatusOK || !strings.HasPrefix(p.header.Get("HX-Redirect"), l.corp.URL+"/logout?") {
+		t.Errorf("logout: %d %v", p.code, p.header)
+	}
+	if n := l.sessions(t, alice); n != before3-1 || len(l.corp.Revoked) != revoked+1 {
+		t.Errorf("after logout: %d sessions (want %d), %d revoked", n, before3-1, len(l.corp.Revoked)-revoked)
+	}
+}

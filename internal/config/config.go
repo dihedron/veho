@@ -35,6 +35,34 @@ type Config struct {
 	Checks        Checks        `yaml:"checks"`
 	Notifications Notifications `yaml:"notifications"`
 	NetworkChecks NetworkChecks `yaml:"network_checks"`
+	UI            UI            `yaml:"ui"`
+}
+
+// UI is the Web UI (veho-webui.md §6), served under /ui/ on api.listen.
+type UI struct {
+	Enabled bool `yaml:"enabled"`
+	// ExternalOrigin is the origin people use (https://host[:port]), for
+	// the redirect URIs and the CSRF origin check.
+	ExternalOrigin string     `yaml:"external_origin"`
+	Issuers        []UIIssuer `yaml:"issuers"`
+	Session        UISession  `yaml:"session"`
+}
+
+// UIIssuer is the UI's confidential client at an issuer of api.oidc, which
+// verifies its access tokens as any other.
+type UIIssuer struct {
+	// Name is the name of an api.oidc issuer.
+	Name     string `yaml:"name"`
+	ClientID string `yaml:"client_id"`
+	// ClientSecretFile holds the client secret (0600 or tighter).
+	ClientSecretFile string   `yaml:"client_secret_file"`
+	Scopes           []string `yaml:"scopes"`
+}
+
+// UISession bounds the UI's sessions.
+type UISession struct {
+	Idle     time.Duration `yaml:"idle"`
+	Absolute time.Duration `yaml:"absolute"`
 }
 
 // NetworkChecks are the periodic checks of the endpoints' network flows
@@ -324,6 +352,8 @@ func (c *Config) complete() error {
 	setP(&c.Housekeeping.JobsRetention, 90*24*time.Hour)
 	setP(&c.Notifications.DeliveredRetention, 24*time.Hour)
 	setP(&c.Notifications.AbandonedRetention, 720*time.Hour)
+	setD(&c.UI.Session.Idle, 30*time.Minute)
+	setD(&c.UI.Session.Absolute, 8*time.Hour)
 	return nil
 }
 
@@ -405,6 +435,9 @@ func (c *Config) validate() error {
 			clients[o.CLIClientID] = true
 		}
 	}
+	for _, u := range c.UI.Issuers {
+		clients[u.ClientID] = true
+	}
 	for i := range c.API.OIDC {
 		o := &c.API.OIDC[i]
 		if len(o.Scopes) == 0 {
@@ -428,6 +461,7 @@ func (c *Config) validate() error {
 		check(o.Audience != "", "api.oidc[%d].audience is required", i)
 		issuers[o.Issuer] = true
 	}
+	errs = append(errs, c.validateUI(names)...)
 	if sp := c.API.SPIFFE; sp.TrustDomain != "" {
 		check(sp.X509BundleFile != "" || sp.JWTBundleFile != "", "api.spiffe: x509_bundle_file or jwt_bundle_file is required")
 		check(sp.JWTBundleFile == "" || sp.Audience != "", "api.spiffe.audience is required with jwt_bundle_file")
@@ -437,4 +471,35 @@ func (c *Config) validate() error {
 		check(err == nil, "metrics.listen %q: want host:port or off", c.Metrics.Listen)
 	}
 	return errors.Join(errs...)
+}
+
+// validateUI checks the ui section; apiIssuers are the names of api.oidc.
+func (c *Config) validateUI(apiIssuers map[string]bool) []error {
+	u := c.UI
+	if !u.Enabled {
+		return nil
+	}
+	var errs []error
+	check := func(ok bool, format string, args ...any) {
+		if !ok {
+			errs = append(errs, fmt.Errorf(format, args...))
+		}
+	}
+	o, err := url.Parse(u.ExternalOrigin)
+	check(err == nil && o.Scheme == "https" && o.Hostname() != "" && o.Path == "" && o.RawQuery == "" && o.User == nil && o.Fragment == "",
+		"ui.external_origin %q: want https://host[:port]", u.ExternalOrigin)
+	check(len(u.Issuers) > 0, "ui.issuers: at least one is required")
+	seen := map[string]bool{}
+	for i := range u.Issuers {
+		is := &c.UI.Issuers[i]
+		check(apiIssuers[is.Name] && !seen[is.Name], "ui.issuers[%d].name %q: the name of an api.oidc issuer, once", i, is.Name)
+		seen[is.Name] = true
+		check(is.ClientID != "" && is.ClientSecretFile != "", "ui.issuers[%d]: client_id and client_secret_file are required", i)
+		if len(is.Scopes) == 0 {
+			is.Scopes = []string{"openid", "offline_access"}
+		}
+	}
+	check(u.Session.Idle >= time.Minute && u.Session.Idle <= u.Session.Absolute && u.Session.Absolute <= 7*24*time.Hour,
+		"ui.session: want 1m <= idle <= absolute <= 168h")
+	return errs
 }

@@ -1,0 +1,9 @@
+{{define "content"}}<div class="login">
+  <div class="card">
+    <h1 class="login-title"><img src="/ui/static/veho-symbol.svg" alt=""><span>Sign in to veho</span></h1>
+    <p>Choose your identity provider.</p>
+    <ul class="choices">{{$next := .Content.Next}}{{range .Content.Issuers}}
+      <li><a class="button" href="/ui/login/{{.}}?next={{$next}}">{{.}}</a></li>{{end}}
+    </ul>
+  </div>
+</div>{{end}}

@@ -138,7 +138,7 @@ api: {tls: {cert_file: /unused, key_file: /unused}}
 		t.Fatal(err)
 	}
 	for _, q := range []string{"select pg_advisory_lock(hashtext('veho-test-kek'))",
-		"update veho.endpoints set credential_ref = null where credential_ref like 'db://%'", "delete from veho.secrets", "delete from veho.kek"} {
+		"update veho.endpoints set credential_ref = null where credential_ref like 'db://%'", "delete from veho.secrets", "delete from veho.ui_sessions", "delete from veho.ui_keys", "delete from veho.kek"} {
 		if _, err := conn.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}

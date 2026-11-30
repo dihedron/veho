@@ -71,7 +71,7 @@ func setup(t *testing.T) fixture {
 	for _, q := range []string{
 		"update veho.endpoints set credential_ref = null where credential_ref like 'db://%'",
 		"delete from veho.secrets",
-		"delete from veho.kek",
+		"delete from veho.ui_sessions", "delete from veho.ui_keys", "delete from veho.kek",
 	} {
 		if _, err := conn.Exec(ctx, q); err != nil {
 			t.Fatal(err)
