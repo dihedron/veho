@@ -39,5 +39,21 @@ The daytime scenarios, all against the six nodes over the emulated WAN:
 | Nine destinations, `min_copies` and spread | Passes |
 | Audit events in each node's journal | Passes |
 | No plaintext secret or unwrap key in a database dump | Passes |
+| A prefix of 200 objects from region A to B and C, an executor killed mid-job | Passes: its transfers adopted, every object at both destinations, no part recorded twice |
 
-Planned, as overnight campaigns: a soak of 50 concurrent jobs under random failures of nodes, the primary and the network for 8 hours; the state store's stability over the emulated WAN for 24 hours; a sweep of latencies and jitter; 10 GiB objects and a 30-minute outage.
+## The soak
+
+Fifty workers submit jobs without pause for hours, each to two of the nine destinations, one job in five a prefix of 20 objects, every copy checked against its source's SHA-256; a fault is injected every 2 to 10 minutes. The soak of 30 November 2026 (0.4.0 and its fix) ran 7 h 50 min in two runs, about 3,350 jobs (about 2,700 single objects and 650 prefixes) and their 30,000 transfers:
+
+| Fault injected | Times |
+| :--- | ---: |
+| A node killed (`kill -9`), restarted at once by systemd | 8 |
+| A node killed and kept down for 5 minutes | 9 |
+| A node frozen (`SIGSTOP`) past its lease, then resumed | 11 |
+| The database's primary killed, down for a minute: a new primary elected each time | 16 |
+| A region cut from the others for 2 minutes | 7 |
+| A region's destinations answering `503` for 5 minutes | 9 |
+
+Every job settled and every copy matched its source. The first run found one bug, fixed before the second: a transfer whose workflow DBOS fenced after its node was frozen held its job open forever; the job's workflow now ends when its transfers' workflows have, and housekeeping repairs the job (0.5.0).
+
+Planned, as overnight campaigns: the state store's stability over the emulated WAN for 24 hours; a sweep of latencies and jitter; 10 GiB objects and a 30-minute outage.

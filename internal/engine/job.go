@@ -352,8 +352,25 @@ func (e *Engine) jobWorkflow(ctx dbos.Context, in JobInput) (string, error) {
 		// nothing to start until a transfer ends: wait for any to say so,
 		// or look again after a while (a transfer that ended without
 		// telling, cancelled by DBOS); a recorded step, replayed as such
-		if _, err := dbos.Recv[string](ctx, topicEnded, recvWait); err != nil && !errors.Is(err, dbos.ErrTimeout) {
-			return "", err
+		if _, err := dbos.Recv[string](ctx, topicEnded, recvWait); err != nil {
+			if !errors.Is(err, dbos.ErrTimeout) {
+				return "", err
+			}
+			// none told its end for a while: a transfer's workflow may have
+			// ended without marking its row (fenced by DBOS after a pause,
+			// found by the soak), which would be counted running forever;
+			// once every open transfer's workflow has ended, this one ends
+			// too and housekeeping repairs the job (§7)
+			gone, err := runStep(ctx, "ended", func(c context.Context) result {
+				done, err := e.settledOrEnded(c, in)
+				return result{Done: done && err == nil}
+			})
+			if err != nil {
+				return "", err
+			}
+			if gone.Done {
+				break
+			}
 		}
 	}
 	// the job must not finalize while a transfer still runs, or
@@ -379,8 +396,8 @@ type nextResult struct {
 }
 
 // recvWait is the longest the job's workflow waits for a transfer to end
-// before it looks again.
-const recvWait = 30 * time.Second
+// before it looks again (a variable for the tests).
+var recvWait = 30 * time.Second
 
 // next returns up to window less those running transfers to start, not
 // among started: at each
