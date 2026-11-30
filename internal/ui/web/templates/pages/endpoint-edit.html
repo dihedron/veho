@@ -1,0 +1,28 @@
+{{define "content"}}{{with .Content}}<h1>{{if .New}}New endpoint{{else}}Endpoint <span class="mono">{{.Name}}</span>{{end}}</h1>
+{{if .New}}<form class="filters" method="get" action="/ui/endpoints/new">
+  <label>Driver <select name="driver" required><option value="">choose one</option>{{$d := .Driver}}{{range .Drivers}}<option{{if eq . $d}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button type="submit" class="button-secondary">Show its configuration</button>
+</form>{{end}}
+{{if .Fields}}<form id="endpoint-form" class="card" method="post" action="/ui/endpoints{{if not .New}}/{{.Name}}{{end}}" hx-post="/ui/endpoints{{if not .New}}/{{.Name}}{{end}}" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" autocomplete="off" {{hxnonce}}>
+  {{if .New}}<input type="hidden" name="driver" value="{{.Driver}}">
+  <label>Name <input name="name" required class="mono"></label>{{end}}
+  <p>Driver: <strong>{{.Driver}}</strong></p>
+  <label>Location <input name="location" required value="{{.Location}}" aria-describedby="location-hint"></label>
+  <p id="location-hint" class="hint">Where the endpoint is in the topology: a location of its lowest level.</p>
+  <label>Credential <input name="credential_ref" value="{{.CredentialRef}}" class="mono" placeholder="db://name" aria-describedby="cred-hint"></label>
+  <p id="cred-hint" class="hint">A secret of the tenant, <span class="mono">db://&lt;name&gt;</span>; empty for none.</p>
+  <fieldset><legend>Configuration</legend>
+  {{range .Fields}}{{$id := print "c-" .Name}}<div class="field">
+    <label for="{{$id}}">{{.Name}}{{if .Required}} <span class="muted">(required)</span>{{end}}</label>
+    {{if eq .Kind "enum"}}<select id="{{$id}}" name="c.{{.Name}}"><option value="">the default</option>{{$v := .Value}}{{range .Options}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+    {{else if eq .Kind "bool"}}<select id="{{$id}}" name="c.{{.Name}}"><option value="">the default</option><option{{if eq .Value "true"}} selected{{end}}>true</option><option{{if eq .Value "false"}} selected{{end}}>false</option></select>
+    {{else if eq .Kind "lines"}}<textarea id="{{$id}}" name="c.{{.Name}}" rows="3" class="mono">{{.Value}}</textarea>
+    {{else if eq .Kind "json"}}<textarea id="{{$id}}" name="c.{{.Name}}" rows="4" class="mono" spellcheck="false">{{.Value}}</textarea>
+    {{else}}<input id="{{$id}}" name="c.{{.Name}}" value="{{.Value}}"{{if ne .Kind "string"}} inputmode="decimal"{{end}}{{if .Required}} required{{end}}>{{end}}
+    {{with .Description}}<p class="hint">{{.}}</p>{{end}}{{if eq .Kind "lines"}}<p class="hint">One a line.</p>{{else if eq .Kind "json"}}<p class="hint">As JSON.</p>{{end}}
+  </div>{{end}}
+  </fieldset>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Save</button>
+</form>{{end}}
+{{end}}{{end}}

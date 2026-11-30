@@ -14,12 +14,12 @@
     </tbody>
   </table>
 </div>{{else}}<p class="muted">No job failed in the last 24 hours.</p>{{end}}
-<h2>Endpoints</h2>
+{{if .Checks}}<h2>Endpoints</h2>
 {{if .Unreachable}}<div class="card card-danger table-wrap">
   <table>
     <caption class="muted">Endpoints whose last network check failed.</caption>
     <thead><tr><th scope="col">Endpoint</th><th scope="col">Problem</th></tr></thead>
     <tbody>{{range .Unreachable}}<tr><td class="mono">{{.Name}}</td><td>{{.Problem}}</td></tr>{{end}}</tbody>
   </table>
-</div>{{else}}<p class="muted">No endpoint's last network check failed.</p>{{end}}
+</div>{{else}}<p class="muted">No endpoint's last network check failed.</p>{{end}}{{end}}
 {{end}}{{end}}

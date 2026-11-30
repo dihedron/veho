@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 	"uuid"
 
@@ -128,6 +130,20 @@ func (es endpoints) ListEndpoints(ctx context.Context, r *vehov1.ListEndpointsRe
 			return nil, err
 		}
 		out.Endpoints = append(out.Endpoints, e)
+	}
+	return out, nil
+}
+
+// ListDrivers implements EndpointService: the node's drivers, by name.
+func (es endpoints) ListDrivers(context.Context, *vehov1.ListDriversRequest) (*vehov1.ListDriversResponse, error) {
+	schemas := es.s.engine.DriverSchemas()
+	out := &vehov1.ListDriversResponse{}
+	for _, name := range slices.Sorted(maps.Keys(schemas)) {
+		st := &structpb.Struct{}
+		if err := protojson.Unmarshal(schemas[name], st); err != nil {
+			return nil, fmt.Errorf("driver %s: its schema: %w", name, err)
+		}
+		out.Drivers = append(out.Drivers, &vehov1.Driver{Name: name, ConfigSchema: st})
 	}
 	return out, nil
 }

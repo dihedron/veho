@@ -715,3 +715,72 @@ func TestUIPolicies(t *testing.T) {
 		t.Errorf("bob after the step-up: %s %s", after.url, after.body)
 	}
 }
+
+// UI-T4 for the endpoints: an admin creates one from its driver's form
+// after a step-up, updates, tests and checks it; a bad configuration is
+// refused in the form; a viewer sees the endpoints, no action, and a
+// dashboard without the admin's checks.
+func TestUIEndpoints(t *testing.T) {
+	l := setupUI(t)
+	l.seed(t)
+	l.corp.Set("alice", "2", time.Hour) // already stepped up
+	b := l.browser(t)
+	b.login("/ui/login/corp?next=/ui/")
+	list := b.get(uiOrigin + "/ui/endpoints")
+	if !strings.Contains(list.body, `href="/ui/endpoints/src"`) || !strings.Contains(list.body, `href="/ui/endpoints/new"`) {
+		t.Fatalf("endpoints: %s", list.body)
+	}
+	form := b.get(uiOrigin + "/ui/endpoints/new?driver=file")
+	if !strings.Contains(form.body, `name="c.root"`) || !strings.Contains(form.body, `<option selected>file</option>`) {
+		t.Fatalf("the form of the file driver: %s", form.body)
+	}
+	root := t.TempDir()
+	create := url.Values{"driver": {"file"}, "name": {"e2"}, "location": {"lab-a"}, "c.root": {root}}
+	if p := b.post("/ui/endpoints", create, form); p.code != http.StatusOK || p.header.Get("HX-Redirect") != "/ui/endpoints/e2" {
+		t.Fatalf("create: %d %v %s", p.code, p.header, p.body)
+	}
+	create.Set("name", "e3")
+	create.Set("c.root", "/etc")
+	if p := b.post("/ui/endpoints", create, form); p.code != http.StatusUnprocessableEntity || !strings.Contains(p.body, `class="alert"`) {
+		t.Errorf("a root outside the driver's: %d %s", p.code, p.body)
+	}
+	edit := b.get(uiOrigin + "/ui/endpoints/e2/edit")
+	if !strings.Contains(edit.body, `value="`+root+`"`) {
+		t.Errorf("the edit form: %s", edit.body)
+	}
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if p := b.post("/ui/endpoints/e2", url.Values{"location": {"lab-a"}, "c.root": {sub}}, edit); p.code != http.StatusOK {
+		t.Fatalf("update: %d %s", p.code, p.body)
+	}
+	page := b.get(uiOrigin + "/ui/endpoints/e2")
+	if !strings.Contains(page.body, sub) || !strings.Contains(page.body, "Network checks") {
+		t.Errorf("the endpoint: %s", page.body)
+	}
+	if p := b.post("/ui/endpoints/e2/test", url.Values{}, page); p.code != http.StatusOK || !strings.Contains(p.body, "The test passed") {
+		t.Errorf("test: %d %s", p.code, p.body)
+	}
+	if p := b.post("/ui/endpoints/e2/check", url.Values{}, page); p.code != http.StatusOK || p.header.Get("HX-Redirect") != "/ui/endpoints/e2" {
+		t.Errorf("check: %d %s", p.code, p.body)
+	}
+
+	// bob, a viewer: the endpoints and the dashboard, nothing to act on
+	l.corp.Set("bob", "1", time.Hour)
+	bob := l.browser(t)
+	tp := bob.login("/ui/login/corp?next=/ui/endpoints")
+	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+		t.Fatalf("pick a tenant: %d", got.code)
+	}
+	if p := bob.get(uiOrigin + "/ui/"); p.code != http.StatusOK || strings.Contains(p.body, "<h2>Endpoints</h2>") {
+		t.Errorf("a viewer's dashboard: %d %s", p.code, p.body)
+	}
+	vp := bob.get(uiOrigin + "/ui/endpoints/e2")
+	if vp.code != http.StatusOK || strings.Contains(vp.body, "/edit") || strings.Contains(vp.body, "/test") || strings.Contains(vp.body, "Network checks") {
+		t.Errorf("a viewer's endpoint: %d %s", vp.code, vp.body)
+	}
+	if p := bob.post("/ui/endpoints/e2/test", url.Values{}, vp); p.code != http.StatusForbidden {
+		t.Errorf("a viewer tests: %d", p.code)
+	}
+}

@@ -31,6 +31,140 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListDriversRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDriversRequest) Reset() {
+	*x = ListDriversRequest{}
+	mi := &file_veho_v1_admin_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDriversRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDriversRequest) ProtoMessage() {}
+
+func (x *ListDriversRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_admin_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDriversRequest.ProtoReflect.Descriptor instead.
+func (*ListDriversRequest) Descriptor() ([]byte, []int) {
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{0}
+}
+
+// Driver is a storage driver of the node.
+type Driver struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The JSON Schema of an endpoint's configuration.
+	ConfigSchema  *structpb.Struct `protobuf:"bytes,2,opt,name=config_schema,json=configSchema,proto3" json:"config_schema,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Driver) Reset() {
+	*x = Driver{}
+	mi := &file_veho_v1_admin_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Driver) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Driver) ProtoMessage() {}
+
+func (x *Driver) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_admin_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Driver.ProtoReflect.Descriptor instead.
+func (*Driver) Descriptor() ([]byte, []int) {
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Driver) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Driver) GetConfigSchema() *structpb.Struct {
+	if x != nil {
+		return x.ConfigSchema
+	}
+	return nil
+}
+
+type ListDriversResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Drivers       []*Driver              `protobuf:"bytes,1,rep,name=drivers,proto3" json:"drivers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDriversResponse) Reset() {
+	*x = ListDriversResponse{}
+	mi := &file_veho_v1_admin_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDriversResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDriversResponse) ProtoMessage() {}
+
+func (x *ListDriversResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_admin_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDriversResponse.ProtoReflect.Descriptor instead.
+func (*ListDriversResponse) Descriptor() ([]byte, []int) {
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListDriversResponse) GetDrivers() []*Driver {
+	if x != nil {
+		return x.Drivers
+	}
+	return nil
+}
+
 type Endpoint struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Name     string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -48,7 +182,7 @@ type Endpoint struct {
 
 func (x *Endpoint) Reset() {
 	*x = Endpoint{}
-	mi := &file_veho_v1_admin_proto_msgTypes[0]
+	mi := &file_veho_v1_admin_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60,7 +194,7 @@ func (x *Endpoint) String() string {
 func (*Endpoint) ProtoMessage() {}
 
 func (x *Endpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[0]
+	mi := &file_veho_v1_admin_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -73,7 +207,7 @@ func (x *Endpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Endpoint.ProtoReflect.Descriptor instead.
 func (*Endpoint) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{0}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Endpoint) GetName() string {
@@ -134,7 +268,7 @@ type EndpointName struct {
 
 func (x *EndpointName) Reset() {
 	*x = EndpointName{}
-	mi := &file_veho_v1_admin_proto_msgTypes[1]
+	mi := &file_veho_v1_admin_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -146,7 +280,7 @@ func (x *EndpointName) String() string {
 func (*EndpointName) ProtoMessage() {}
 
 func (x *EndpointName) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[1]
+	mi := &file_veho_v1_admin_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -159,7 +293,7 @@ func (x *EndpointName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndpointName.ProtoReflect.Descriptor instead.
 func (*EndpointName) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{1}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *EndpointName) GetName() string {
@@ -180,7 +314,7 @@ type ListEndpointsRequest struct {
 
 func (x *ListEndpointsRequest) Reset() {
 	*x = ListEndpointsRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[2]
+	mi := &file_veho_v1_admin_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -192,7 +326,7 @@ func (x *ListEndpointsRequest) String() string {
 func (*ListEndpointsRequest) ProtoMessage() {}
 
 func (x *ListEndpointsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[2]
+	mi := &file_veho_v1_admin_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -205,7 +339,7 @@ func (x *ListEndpointsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEndpointsRequest.ProtoReflect.Descriptor instead.
 func (*ListEndpointsRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{2}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListEndpointsRequest) GetInvalid() bool {
@@ -224,7 +358,7 @@ type ListEndpointsResponse struct {
 
 func (x *ListEndpointsResponse) Reset() {
 	*x = ListEndpointsResponse{}
-	mi := &file_veho_v1_admin_proto_msgTypes[3]
+	mi := &file_veho_v1_admin_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -236,7 +370,7 @@ func (x *ListEndpointsResponse) String() string {
 func (*ListEndpointsResponse) ProtoMessage() {}
 
 func (x *ListEndpointsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[3]
+	mi := &file_veho_v1_admin_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -249,7 +383,7 @@ func (x *ListEndpointsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEndpointsResponse.ProtoReflect.Descriptor instead.
 func (*ListEndpointsResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{3}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListEndpointsResponse) GetEndpoints() []*Endpoint {
@@ -269,7 +403,7 @@ type EndpointCheckName struct {
 
 func (x *EndpointCheckName) Reset() {
 	*x = EndpointCheckName{}
-	mi := &file_veho_v1_admin_proto_msgTypes[4]
+	mi := &file_veho_v1_admin_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -281,7 +415,7 @@ func (x *EndpointCheckName) String() string {
 func (*EndpointCheckName) ProtoMessage() {}
 
 func (x *EndpointCheckName) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[4]
+	mi := &file_veho_v1_admin_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -294,7 +428,7 @@ func (x *EndpointCheckName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndpointCheckName.ProtoReflect.Descriptor instead.
 func (*EndpointCheckName) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{4}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *EndpointCheckName) GetName() string {
@@ -329,7 +463,7 @@ type Flow struct {
 
 func (x *Flow) Reset() {
 	*x = Flow{}
-	mi := &file_veho_v1_admin_proto_msgTypes[5]
+	mi := &file_veho_v1_admin_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -341,7 +475,7 @@ func (x *Flow) String() string {
 func (*Flow) ProtoMessage() {}
 
 func (x *Flow) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[5]
+	mi := &file_veho_v1_admin_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -354,7 +488,7 @@ func (x *Flow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Flow.ProtoReflect.Descriptor instead.
 func (*Flow) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{5}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Flow) GetPurpose() string {
@@ -426,7 +560,7 @@ type FlowResult struct {
 
 func (x *FlowResult) Reset() {
 	*x = FlowResult{}
-	mi := &file_veho_v1_admin_proto_msgTypes[6]
+	mi := &file_veho_v1_admin_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -438,7 +572,7 @@ func (x *FlowResult) String() string {
 func (*FlowResult) ProtoMessage() {}
 
 func (x *FlowResult) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[6]
+	mi := &file_veho_v1_admin_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -451,7 +585,7 @@ func (x *FlowResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowResult.ProtoReflect.Descriptor instead.
 func (*FlowResult) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{6}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *FlowResult) GetPurpose() string {
@@ -523,7 +657,7 @@ type NodeCheck struct {
 
 func (x *NodeCheck) Reset() {
 	*x = NodeCheck{}
-	mi := &file_veho_v1_admin_proto_msgTypes[7]
+	mi := &file_veho_v1_admin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -535,7 +669,7 @@ func (x *NodeCheck) String() string {
 func (*NodeCheck) ProtoMessage() {}
 
 func (x *NodeCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[7]
+	mi := &file_veho_v1_admin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -548,7 +682,7 @@ func (x *NodeCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeCheck.ProtoReflect.Descriptor instead.
 func (*NodeCheck) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{7}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NodeCheck) GetNode() string {
@@ -603,7 +737,7 @@ type EndpointCheck struct {
 
 func (x *EndpointCheck) Reset() {
 	*x = EndpointCheck{}
-	mi := &file_veho_v1_admin_proto_msgTypes[8]
+	mi := &file_veho_v1_admin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +749,7 @@ func (x *EndpointCheck) String() string {
 func (*EndpointCheck) ProtoMessage() {}
 
 func (x *EndpointCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[8]
+	mi := &file_veho_v1_admin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,7 +762,7 @@ func (x *EndpointCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndpointCheck.ProtoReflect.Descriptor instead.
 func (*EndpointCheck) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{8}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *EndpointCheck) GetId() string {
@@ -689,7 +823,7 @@ type ListEndpointChecksResponse struct {
 
 func (x *ListEndpointChecksResponse) Reset() {
 	*x = ListEndpointChecksResponse{}
-	mi := &file_veho_v1_admin_proto_msgTypes[9]
+	mi := &file_veho_v1_admin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -701,7 +835,7 @@ func (x *ListEndpointChecksResponse) String() string {
 func (*ListEndpointChecksResponse) ProtoMessage() {}
 
 func (x *ListEndpointChecksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[9]
+	mi := &file_veho_v1_admin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -714,7 +848,7 @@ func (x *ListEndpointChecksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEndpointChecksResponse.ProtoReflect.Descriptor instead.
 func (*ListEndpointChecksResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{9}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListEndpointChecksResponse) GetChecks() []*EndpointCheck {
@@ -737,7 +871,7 @@ type EndpointTest struct {
 
 func (x *EndpointTest) Reset() {
 	*x = EndpointTest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[10]
+	mi := &file_veho_v1_admin_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -749,7 +883,7 @@ func (x *EndpointTest) String() string {
 func (*EndpointTest) ProtoMessage() {}
 
 func (x *EndpointTest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[10]
+	mi := &file_veho_v1_admin_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -762,7 +896,7 @@ func (x *EndpointTest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndpointTest.ProtoReflect.Descriptor instead.
 func (*EndpointTest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{10}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *EndpointTest) GetOk() bool {
@@ -804,7 +938,7 @@ type PutSecretRequest struct {
 
 func (x *PutSecretRequest) Reset() {
 	*x = PutSecretRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[11]
+	mi := &file_veho_v1_admin_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -816,7 +950,7 @@ func (x *PutSecretRequest) String() string {
 func (*PutSecretRequest) ProtoMessage() {}
 
 func (x *PutSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[11]
+	mi := &file_veho_v1_admin_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -829,7 +963,7 @@ func (x *PutSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutSecretRequest.ProtoReflect.Descriptor instead.
 func (*PutSecretRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{11}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PutSecretRequest) GetName() string {
@@ -855,7 +989,7 @@ type SecretName struct {
 
 func (x *SecretName) Reset() {
 	*x = SecretName{}
-	mi := &file_veho_v1_admin_proto_msgTypes[12]
+	mi := &file_veho_v1_admin_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +1001,7 @@ func (x *SecretName) String() string {
 func (*SecretName) ProtoMessage() {}
 
 func (x *SecretName) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[12]
+	mi := &file_veho_v1_admin_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +1014,7 @@ func (x *SecretName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretName.ProtoReflect.Descriptor instead.
 func (*SecretName) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{12}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SecretName) GetName() string {
@@ -904,7 +1038,7 @@ type Secret struct {
 
 func (x *Secret) Reset() {
 	*x = Secret{}
-	mi := &file_veho_v1_admin_proto_msgTypes[13]
+	mi := &file_veho_v1_admin_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +1050,7 @@ func (x *Secret) String() string {
 func (*Secret) ProtoMessage() {}
 
 func (x *Secret) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[13]
+	mi := &file_veho_v1_admin_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +1063,7 @@ func (x *Secret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Secret.ProtoReflect.Descriptor instead.
 func (*Secret) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{13}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Secret) GetName() string {
@@ -975,7 +1109,7 @@ type ListSecretsRequest struct {
 
 func (x *ListSecretsRequest) Reset() {
 	*x = ListSecretsRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[14]
+	mi := &file_veho_v1_admin_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -987,7 +1121,7 @@ func (x *ListSecretsRequest) String() string {
 func (*ListSecretsRequest) ProtoMessage() {}
 
 func (x *ListSecretsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[14]
+	mi := &file_veho_v1_admin_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1000,7 +1134,7 @@ func (x *ListSecretsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSecretsRequest.ProtoReflect.Descriptor instead.
 func (*ListSecretsRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{14}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{17}
 }
 
 type ListSecretsResponse struct {
@@ -1012,7 +1146,7 @@ type ListSecretsResponse struct {
 
 func (x *ListSecretsResponse) Reset() {
 	*x = ListSecretsResponse{}
-	mi := &file_veho_v1_admin_proto_msgTypes[15]
+	mi := &file_veho_v1_admin_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1024,7 +1158,7 @@ func (x *ListSecretsResponse) String() string {
 func (*ListSecretsResponse) ProtoMessage() {}
 
 func (x *ListSecretsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[15]
+	mi := &file_veho_v1_admin_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1037,7 +1171,7 @@ func (x *ListSecretsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSecretsResponse.ProtoReflect.Descriptor instead.
 func (*ListSecretsResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{15}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListSecretsResponse) GetSecrets() []*Secret {
@@ -1062,7 +1196,7 @@ type Tenant struct {
 
 func (x *Tenant) Reset() {
 	*x = Tenant{}
-	mi := &file_veho_v1_admin_proto_msgTypes[16]
+	mi := &file_veho_v1_admin_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1074,7 +1208,7 @@ func (x *Tenant) String() string {
 func (*Tenant) ProtoMessage() {}
 
 func (x *Tenant) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[16]
+	mi := &file_veho_v1_admin_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1087,7 +1221,7 @@ func (x *Tenant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tenant.ProtoReflect.Descriptor instead.
 func (*Tenant) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{16}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Tenant) GetId() string {
@@ -1157,7 +1291,7 @@ type Quotas struct {
 
 func (x *Quotas) Reset() {
 	*x = Quotas{}
-	mi := &file_veho_v1_admin_proto_msgTypes[17]
+	mi := &file_veho_v1_admin_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1169,7 +1303,7 @@ func (x *Quotas) String() string {
 func (*Quotas) ProtoMessage() {}
 
 func (x *Quotas) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[17]
+	mi := &file_veho_v1_admin_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1182,7 +1316,7 @@ func (x *Quotas) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Quotas.ProtoReflect.Descriptor instead.
 func (*Quotas) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{17}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Quotas) GetMaxDestinations() int32 {
@@ -1244,7 +1378,7 @@ type TenantSettings struct {
 
 func (x *TenantSettings) Reset() {
 	*x = TenantSettings{}
-	mi := &file_veho_v1_admin_proto_msgTypes[18]
+	mi := &file_veho_v1_admin_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1256,7 +1390,7 @@ func (x *TenantSettings) String() string {
 func (*TenantSettings) ProtoMessage() {}
 
 func (x *TenantSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[18]
+	mi := &file_veho_v1_admin_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1269,7 +1403,7 @@ func (x *TenantSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantSettings.ProtoReflect.Descriptor instead.
 func (*TenantSettings) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{18}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TenantSettings) GetInlinePolicies() string {
@@ -1288,7 +1422,7 @@ type CreateTenantRequest struct {
 
 func (x *CreateTenantRequest) Reset() {
 	*x = CreateTenantRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[19]
+	mi := &file_veho_v1_admin_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1300,7 +1434,7 @@ func (x *CreateTenantRequest) String() string {
 func (*CreateTenantRequest) ProtoMessage() {}
 
 func (x *CreateTenantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[19]
+	mi := &file_veho_v1_admin_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1313,7 +1447,7 @@ func (x *CreateTenantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTenantRequest.ProtoReflect.Descriptor instead.
 func (*CreateTenantRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{19}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CreateTenantRequest) GetName() string {
@@ -1332,7 +1466,7 @@ type TenantID struct {
 
 func (x *TenantID) Reset() {
 	*x = TenantID{}
-	mi := &file_veho_v1_admin_proto_msgTypes[20]
+	mi := &file_veho_v1_admin_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1344,7 +1478,7 @@ func (x *TenantID) String() string {
 func (*TenantID) ProtoMessage() {}
 
 func (x *TenantID) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[20]
+	mi := &file_veho_v1_admin_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1357,7 +1491,7 @@ func (x *TenantID) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantID.ProtoReflect.Descriptor instead.
 func (*TenantID) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{20}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *TenantID) GetId() string {
@@ -1375,7 +1509,7 @@ type ListTenantsRequest struct {
 
 func (x *ListTenantsRequest) Reset() {
 	*x = ListTenantsRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[21]
+	mi := &file_veho_v1_admin_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1387,7 +1521,7 @@ func (x *ListTenantsRequest) String() string {
 func (*ListTenantsRequest) ProtoMessage() {}
 
 func (x *ListTenantsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[21]
+	mi := &file_veho_v1_admin_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1400,7 +1534,7 @@ func (x *ListTenantsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTenantsRequest.ProtoReflect.Descriptor instead.
 func (*ListTenantsRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{21}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{24}
 }
 
 type ListTenantsResponse struct {
@@ -1412,7 +1546,7 @@ type ListTenantsResponse struct {
 
 func (x *ListTenantsResponse) Reset() {
 	*x = ListTenantsResponse{}
-	mi := &file_veho_v1_admin_proto_msgTypes[22]
+	mi := &file_veho_v1_admin_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1424,7 +1558,7 @@ func (x *ListTenantsResponse) String() string {
 func (*ListTenantsResponse) ProtoMessage() {}
 
 func (x *ListTenantsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[22]
+	mi := &file_veho_v1_admin_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1437,7 +1571,7 @@ func (x *ListTenantsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTenantsResponse.ProtoReflect.Descriptor instead.
 func (*ListTenantsResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{22}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListTenantsResponse) GetTenants() []*Tenant {
@@ -1458,7 +1592,7 @@ type UpdateTenantRequest struct {
 
 func (x *UpdateTenantRequest) Reset() {
 	*x = UpdateTenantRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[23]
+	mi := &file_veho_v1_admin_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1470,7 +1604,7 @@ func (x *UpdateTenantRequest) String() string {
 func (*UpdateTenantRequest) ProtoMessage() {}
 
 func (x *UpdateTenantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[23]
+	mi := &file_veho_v1_admin_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1483,7 +1617,7 @@ func (x *UpdateTenantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTenantRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTenantRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{23}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *UpdateTenantRequest) GetId() string {
@@ -1520,7 +1654,7 @@ type CreateServiceAccountRequest struct {
 
 func (x *CreateServiceAccountRequest) Reset() {
 	*x = CreateServiceAccountRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[24]
+	mi := &file_veho_v1_admin_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +1666,7 @@ func (x *CreateServiceAccountRequest) String() string {
 func (*CreateServiceAccountRequest) ProtoMessage() {}
 
 func (x *CreateServiceAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[24]
+	mi := &file_veho_v1_admin_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +1679,7 @@ func (x *CreateServiceAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateServiceAccountRequest.ProtoReflect.Descriptor instead.
 func (*CreateServiceAccountRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{24}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CreateServiceAccountRequest) GetName() string {
@@ -1578,7 +1712,7 @@ type ServiceAccount struct {
 
 func (x *ServiceAccount) Reset() {
 	*x = ServiceAccount{}
-	mi := &file_veho_v1_admin_proto_msgTypes[25]
+	mi := &file_veho_v1_admin_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1590,7 +1724,7 @@ func (x *ServiceAccount) String() string {
 func (*ServiceAccount) ProtoMessage() {}
 
 func (x *ServiceAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[25]
+	mi := &file_veho_v1_admin_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1603,7 +1737,7 @@ func (x *ServiceAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceAccount.ProtoReflect.Descriptor instead.
 func (*ServiceAccount) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{25}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ServiceAccount) GetName() string {
@@ -1657,7 +1791,7 @@ type ServiceAccountName struct {
 
 func (x *ServiceAccountName) Reset() {
 	*x = ServiceAccountName{}
-	mi := &file_veho_v1_admin_proto_msgTypes[26]
+	mi := &file_veho_v1_admin_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1669,7 +1803,7 @@ func (x *ServiceAccountName) String() string {
 func (*ServiceAccountName) ProtoMessage() {}
 
 func (x *ServiceAccountName) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[26]
+	mi := &file_veho_v1_admin_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1682,7 +1816,7 @@ func (x *ServiceAccountName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceAccountName.ProtoReflect.Descriptor instead.
 func (*ServiceAccountName) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{26}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ServiceAccountName) GetName() string {
@@ -1700,7 +1834,7 @@ type ListServiceAccountsRequest struct {
 
 func (x *ListServiceAccountsRequest) Reset() {
 	*x = ListServiceAccountsRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[27]
+	mi := &file_veho_v1_admin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1712,7 +1846,7 @@ func (x *ListServiceAccountsRequest) String() string {
 func (*ListServiceAccountsRequest) ProtoMessage() {}
 
 func (x *ListServiceAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[27]
+	mi := &file_veho_v1_admin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1725,7 +1859,7 @@ func (x *ListServiceAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListServiceAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{27}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{30}
 }
 
 type ListServiceAccountsResponse struct {
@@ -1737,7 +1871,7 @@ type ListServiceAccountsResponse struct {
 
 func (x *ListServiceAccountsResponse) Reset() {
 	*x = ListServiceAccountsResponse{}
-	mi := &file_veho_v1_admin_proto_msgTypes[28]
+	mi := &file_veho_v1_admin_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1749,7 +1883,7 @@ func (x *ListServiceAccountsResponse) String() string {
 func (*ListServiceAccountsResponse) ProtoMessage() {}
 
 func (x *ListServiceAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[28]
+	mi := &file_veho_v1_admin_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1762,7 +1896,7 @@ func (x *ListServiceAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListServiceAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{28}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListServiceAccountsResponse) GetServiceAccounts() []*ServiceAccount {
@@ -1784,7 +1918,7 @@ type CreateKeyRequest struct {
 
 func (x *CreateKeyRequest) Reset() {
 	*x = CreateKeyRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[29]
+	mi := &file_veho_v1_admin_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1796,7 +1930,7 @@ func (x *CreateKeyRequest) String() string {
 func (*CreateKeyRequest) ProtoMessage() {}
 
 func (x *CreateKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[29]
+	mi := &file_veho_v1_admin_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1809,7 +1943,7 @@ func (x *CreateKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreateKeyRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{29}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateKeyRequest) GetServiceAccount() string {
@@ -1837,7 +1971,7 @@ type CreatedKey struct {
 
 func (x *CreatedKey) Reset() {
 	*x = CreatedKey{}
-	mi := &file_veho_v1_admin_proto_msgTypes[30]
+	mi := &file_veho_v1_admin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1849,7 +1983,7 @@ func (x *CreatedKey) String() string {
 func (*CreatedKey) ProtoMessage() {}
 
 func (x *CreatedKey) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[30]
+	mi := &file_veho_v1_admin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1862,7 +1996,7 @@ func (x *CreatedKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatedKey.ProtoReflect.Descriptor instead.
 func (*CreatedKey) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{30}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CreatedKey) GetId() string {
@@ -1895,7 +2029,7 @@ type ApiKey struct {
 
 func (x *ApiKey) Reset() {
 	*x = ApiKey{}
-	mi := &file_veho_v1_admin_proto_msgTypes[31]
+	mi := &file_veho_v1_admin_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1907,7 +2041,7 @@ func (x *ApiKey) String() string {
 func (*ApiKey) ProtoMessage() {}
 
 func (x *ApiKey) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[31]
+	mi := &file_veho_v1_admin_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1920,7 +2054,7 @@ func (x *ApiKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiKey.ProtoReflect.Descriptor instead.
 func (*ApiKey) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{31}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ApiKey) GetId() string {
@@ -1982,7 +2116,7 @@ type ListKeysRequest struct {
 
 func (x *ListKeysRequest) Reset() {
 	*x = ListKeysRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[32]
+	mi := &file_veho_v1_admin_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1994,7 +2128,7 @@ func (x *ListKeysRequest) String() string {
 func (*ListKeysRequest) ProtoMessage() {}
 
 func (x *ListKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[32]
+	mi := &file_veho_v1_admin_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2007,7 +2141,7 @@ func (x *ListKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListKeysRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{32}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListKeysRequest) GetServiceAccount() string {
@@ -2026,7 +2160,7 @@ type ListKeysResponse struct {
 
 func (x *ListKeysResponse) Reset() {
 	*x = ListKeysResponse{}
-	mi := &file_veho_v1_admin_proto_msgTypes[33]
+	mi := &file_veho_v1_admin_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2038,7 +2172,7 @@ func (x *ListKeysResponse) String() string {
 func (*ListKeysResponse) ProtoMessage() {}
 
 func (x *ListKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[33]
+	mi := &file_veho_v1_admin_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2051,7 +2185,7 @@ func (x *ListKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListKeysResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{33}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListKeysResponse) GetKeys() []*ApiKey {
@@ -2070,7 +2204,7 @@ type KeyID struct {
 
 func (x *KeyID) Reset() {
 	*x = KeyID{}
-	mi := &file_veho_v1_admin_proto_msgTypes[34]
+	mi := &file_veho_v1_admin_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2082,7 +2216,7 @@ func (x *KeyID) String() string {
 func (*KeyID) ProtoMessage() {}
 
 func (x *KeyID) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[34]
+	mi := &file_veho_v1_admin_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2095,7 +2229,7 @@ func (x *KeyID) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyID.ProtoReflect.Descriptor instead.
 func (*KeyID) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{34}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *KeyID) GetId() string {
@@ -2121,7 +2255,7 @@ type Entitlement struct {
 
 func (x *Entitlement) Reset() {
 	*x = Entitlement{}
-	mi := &file_veho_v1_admin_proto_msgTypes[35]
+	mi := &file_veho_v1_admin_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2133,7 +2267,7 @@ func (x *Entitlement) String() string {
 func (*Entitlement) ProtoMessage() {}
 
 func (x *Entitlement) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[35]
+	mi := &file_veho_v1_admin_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2146,7 +2280,7 @@ func (x *Entitlement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Entitlement.ProtoReflect.Descriptor instead.
 func (*Entitlement) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{35}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Entitlement) GetId() string {
@@ -2206,7 +2340,7 @@ type ListEntitlementsRequest struct {
 
 func (x *ListEntitlementsRequest) Reset() {
 	*x = ListEntitlementsRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[36]
+	mi := &file_veho_v1_admin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2218,7 +2352,7 @@ func (x *ListEntitlementsRequest) String() string {
 func (*ListEntitlementsRequest) ProtoMessage() {}
 
 func (x *ListEntitlementsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[36]
+	mi := &file_veho_v1_admin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2231,7 +2365,7 @@ func (x *ListEntitlementsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEntitlementsRequest.ProtoReflect.Descriptor instead.
 func (*ListEntitlementsRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{36}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{39}
 }
 
 type ListEntitlementsResponse struct {
@@ -2243,7 +2377,7 @@ type ListEntitlementsResponse struct {
 
 func (x *ListEntitlementsResponse) Reset() {
 	*x = ListEntitlementsResponse{}
-	mi := &file_veho_v1_admin_proto_msgTypes[37]
+	mi := &file_veho_v1_admin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2255,7 +2389,7 @@ func (x *ListEntitlementsResponse) String() string {
 func (*ListEntitlementsResponse) ProtoMessage() {}
 
 func (x *ListEntitlementsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[37]
+	mi := &file_veho_v1_admin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2268,7 +2402,7 @@ func (x *ListEntitlementsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEntitlementsResponse.ProtoReflect.Descriptor instead.
 func (*ListEntitlementsResponse) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{37}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListEntitlementsResponse) GetEntitlements() []*Entitlement {
@@ -2287,7 +2421,7 @@ type EntitlementID struct {
 
 func (x *EntitlementID) Reset() {
 	*x = EntitlementID{}
-	mi := &file_veho_v1_admin_proto_msgTypes[38]
+	mi := &file_veho_v1_admin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2299,7 +2433,7 @@ func (x *EntitlementID) String() string {
 func (*EntitlementID) ProtoMessage() {}
 
 func (x *EntitlementID) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[38]
+	mi := &file_veho_v1_admin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2312,7 +2446,7 @@ func (x *EntitlementID) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntitlementID.ProtoReflect.Descriptor instead.
 func (*EntitlementID) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{38}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *EntitlementID) GetId() string {
@@ -2330,7 +2464,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_veho_v1_admin_proto_msgTypes[39]
+	mi := &file_veho_v1_admin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2342,7 +2476,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_admin_proto_msgTypes[39]
+	mi := &file_veho_v1_admin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2355,14 +2489,20 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_admin_proto_rawDescGZIP(), []int{39}
+	return file_veho_v1_admin_proto_rawDescGZIP(), []int{42}
 }
 
 var File_veho_v1_admin_proto protoreflect.FileDescriptor
 
 const file_veho_v1_admin_proto_rawDesc = "" +
 	"\n" +
-	"\x13veho/v1/admin.proto\x12\aveho.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16veho/v1/policies.proto\"\xff\x01\n" +
+	"\x13veho/v1/admin.proto\x12\aveho.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16veho/v1/policies.proto\"\x14\n" +
+	"\x12ListDriversRequest\"Z\n" +
+	"\x06Driver\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12<\n" +
+	"\rconfig_schema\x18\x02 \x01(\v2\x17.google.protobuf.StructR\fconfigSchema\"@\n" +
+	"\x13ListDriversResponse\x12)\n" +
+	"\adrivers\x18\x01 \x03(\v2\x0f.veho.v1.DriverR\adrivers\"\xff\x01\n" +
 	"\bEndpoint\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x1a\n" +
@@ -2529,7 +2669,7 @@ const file_veho_v1_admin_proto_rawDesc = "" +
 	"\fentitlements\x18\x01 \x03(\v2\x14.veho.v1.EntitlementR\fentitlements\"\x1f\n" +
 	"\rEntitlementID\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x14\n" +
-	"\x12GetSettingsRequest2\x85\a\n" +
+	"\x12GetSettingsRequest2\xe4\a\n" +
 	"\x0fEndpointService\x12P\n" +
 	"\x0eCreateEndpoint\x12\x11.veho.v1.Endpoint\x1a\x11.veho.v1.Endpoint\"\x18\x82\xd3\xe4\x93\x02\x12:\x01*\"\r/v1/endpoints\x12U\n" +
 	"\vGetEndpoint\x12\x15.veho.v1.EndpointName\x1a\x11.veho.v1.Endpoint\"\x1c\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/endpoints/{name}\x12e\n" +
@@ -2539,7 +2679,8 @@ const file_veho_v1_admin_proto_rawDesc = "" +
 	"\fTestEndpoint\x12\x15.veho.v1.EndpointName\x1a\x15.veho.v1.EndpointTest\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/endpoints/{name}:test\x12e\n" +
 	"\rCheckEndpoint\x12\x15.veho.v1.EndpointName\x1a\x16.veho.v1.EndpointCheck\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/v1/endpoints/{name}:check\x12u\n" +
 	"\x12ListEndpointChecks\x12\x15.veho.v1.EndpointName\x1a#.veho.v1.ListEndpointChecksResponse\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/endpoints/{name}/checks\x12p\n" +
-	"\x10GetEndpointCheck\x12\x1a.veho.v1.EndpointCheckName\x1a\x16.veho.v1.EndpointCheck\"(\x82\xd3\xe4\x93\x02\"\x12 /v1/endpoints/{name}/checks/{id}2\xe6\x02\n" +
+	"\x10GetEndpointCheck\x12\x1a.veho.v1.EndpointCheckName\x1a\x16.veho.v1.EndpointCheck\"(\x82\xd3\xe4\x93\x02\"\x12 /v1/endpoints/{name}/checks/{id}\x12]\n" +
+	"\vListDrivers\x12\x1b.veho.v1.ListDriversRequest\x1a\x1c.veho.v1.ListDriversResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/drivers2\xe6\x02\n" +
 	"\rSecretService\x12V\n" +
 	"\tPutSecret\x12\x19.veho.v1.PutSecretRequest\x1a\x0f.veho.v1.Secret\"\x1d\x82\xd3\xe4\x93\x02\x17:\x01*\x1a\x12/v1/secrets/{name}\x12M\n" +
 	"\tGetSecret\x12\x13.veho.v1.SecretName\x1a\x0f.veho.v1.Secret\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/secrets/{name}\x12]\n" +
@@ -2578,150 +2719,157 @@ func file_veho_v1_admin_proto_rawDescGZIP() []byte {
 	return file_veho_v1_admin_proto_rawDescData
 }
 
-var file_veho_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_veho_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_veho_v1_admin_proto_goTypes = []any{
-	(*Endpoint)(nil),                    // 0: veho.v1.Endpoint
-	(*EndpointName)(nil),                // 1: veho.v1.EndpointName
-	(*ListEndpointsRequest)(nil),        // 2: veho.v1.ListEndpointsRequest
-	(*ListEndpointsResponse)(nil),       // 3: veho.v1.ListEndpointsResponse
-	(*EndpointCheckName)(nil),           // 4: veho.v1.EndpointCheckName
-	(*Flow)(nil),                        // 5: veho.v1.Flow
-	(*FlowResult)(nil),                  // 6: veho.v1.FlowResult
-	(*NodeCheck)(nil),                   // 7: veho.v1.NodeCheck
-	(*EndpointCheck)(nil),               // 8: veho.v1.EndpointCheck
-	(*ListEndpointChecksResponse)(nil),  // 9: veho.v1.ListEndpointChecksResponse
-	(*EndpointTest)(nil),                // 10: veho.v1.EndpointTest
-	(*PutSecretRequest)(nil),            // 11: veho.v1.PutSecretRequest
-	(*SecretName)(nil),                  // 12: veho.v1.SecretName
-	(*Secret)(nil),                      // 13: veho.v1.Secret
-	(*ListSecretsRequest)(nil),          // 14: veho.v1.ListSecretsRequest
-	(*ListSecretsResponse)(nil),         // 15: veho.v1.ListSecretsResponse
-	(*Tenant)(nil),                      // 16: veho.v1.Tenant
-	(*Quotas)(nil),                      // 17: veho.v1.Quotas
-	(*TenantSettings)(nil),              // 18: veho.v1.TenantSettings
-	(*CreateTenantRequest)(nil),         // 19: veho.v1.CreateTenantRequest
-	(*TenantID)(nil),                    // 20: veho.v1.TenantID
-	(*ListTenantsRequest)(nil),          // 21: veho.v1.ListTenantsRequest
-	(*ListTenantsResponse)(nil),         // 22: veho.v1.ListTenantsResponse
-	(*UpdateTenantRequest)(nil),         // 23: veho.v1.UpdateTenantRequest
-	(*CreateServiceAccountRequest)(nil), // 24: veho.v1.CreateServiceAccountRequest
-	(*ServiceAccount)(nil),              // 25: veho.v1.ServiceAccount
-	(*ServiceAccountName)(nil),          // 26: veho.v1.ServiceAccountName
-	(*ListServiceAccountsRequest)(nil),  // 27: veho.v1.ListServiceAccountsRequest
-	(*ListServiceAccountsResponse)(nil), // 28: veho.v1.ListServiceAccountsResponse
-	(*CreateKeyRequest)(nil),            // 29: veho.v1.CreateKeyRequest
-	(*CreatedKey)(nil),                  // 30: veho.v1.CreatedKey
-	(*ApiKey)(nil),                      // 31: veho.v1.ApiKey
-	(*ListKeysRequest)(nil),             // 32: veho.v1.ListKeysRequest
-	(*ListKeysResponse)(nil),            // 33: veho.v1.ListKeysResponse
-	(*KeyID)(nil),                       // 34: veho.v1.KeyID
-	(*Entitlement)(nil),                 // 35: veho.v1.Entitlement
-	(*ListEntitlementsRequest)(nil),     // 36: veho.v1.ListEntitlementsRequest
-	(*ListEntitlementsResponse)(nil),    // 37: veho.v1.ListEntitlementsResponse
-	(*EntitlementID)(nil),               // 38: veho.v1.EntitlementID
-	(*GetSettingsRequest)(nil),          // 39: veho.v1.GetSettingsRequest
-	(*structpb.Struct)(nil),             // 40: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),       // 41: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),         // 42: google.protobuf.Duration
-	(*Empty)(nil),                       // 43: veho.v1.Empty
+	(*ListDriversRequest)(nil),          // 0: veho.v1.ListDriversRequest
+	(*Driver)(nil),                      // 1: veho.v1.Driver
+	(*ListDriversResponse)(nil),         // 2: veho.v1.ListDriversResponse
+	(*Endpoint)(nil),                    // 3: veho.v1.Endpoint
+	(*EndpointName)(nil),                // 4: veho.v1.EndpointName
+	(*ListEndpointsRequest)(nil),        // 5: veho.v1.ListEndpointsRequest
+	(*ListEndpointsResponse)(nil),       // 6: veho.v1.ListEndpointsResponse
+	(*EndpointCheckName)(nil),           // 7: veho.v1.EndpointCheckName
+	(*Flow)(nil),                        // 8: veho.v1.Flow
+	(*FlowResult)(nil),                  // 9: veho.v1.FlowResult
+	(*NodeCheck)(nil),                   // 10: veho.v1.NodeCheck
+	(*EndpointCheck)(nil),               // 11: veho.v1.EndpointCheck
+	(*ListEndpointChecksResponse)(nil),  // 12: veho.v1.ListEndpointChecksResponse
+	(*EndpointTest)(nil),                // 13: veho.v1.EndpointTest
+	(*PutSecretRequest)(nil),            // 14: veho.v1.PutSecretRequest
+	(*SecretName)(nil),                  // 15: veho.v1.SecretName
+	(*Secret)(nil),                      // 16: veho.v1.Secret
+	(*ListSecretsRequest)(nil),          // 17: veho.v1.ListSecretsRequest
+	(*ListSecretsResponse)(nil),         // 18: veho.v1.ListSecretsResponse
+	(*Tenant)(nil),                      // 19: veho.v1.Tenant
+	(*Quotas)(nil),                      // 20: veho.v1.Quotas
+	(*TenantSettings)(nil),              // 21: veho.v1.TenantSettings
+	(*CreateTenantRequest)(nil),         // 22: veho.v1.CreateTenantRequest
+	(*TenantID)(nil),                    // 23: veho.v1.TenantID
+	(*ListTenantsRequest)(nil),          // 24: veho.v1.ListTenantsRequest
+	(*ListTenantsResponse)(nil),         // 25: veho.v1.ListTenantsResponse
+	(*UpdateTenantRequest)(nil),         // 26: veho.v1.UpdateTenantRequest
+	(*CreateServiceAccountRequest)(nil), // 27: veho.v1.CreateServiceAccountRequest
+	(*ServiceAccount)(nil),              // 28: veho.v1.ServiceAccount
+	(*ServiceAccountName)(nil),          // 29: veho.v1.ServiceAccountName
+	(*ListServiceAccountsRequest)(nil),  // 30: veho.v1.ListServiceAccountsRequest
+	(*ListServiceAccountsResponse)(nil), // 31: veho.v1.ListServiceAccountsResponse
+	(*CreateKeyRequest)(nil),            // 32: veho.v1.CreateKeyRequest
+	(*CreatedKey)(nil),                  // 33: veho.v1.CreatedKey
+	(*ApiKey)(nil),                      // 34: veho.v1.ApiKey
+	(*ListKeysRequest)(nil),             // 35: veho.v1.ListKeysRequest
+	(*ListKeysResponse)(nil),            // 36: veho.v1.ListKeysResponse
+	(*KeyID)(nil),                       // 37: veho.v1.KeyID
+	(*Entitlement)(nil),                 // 38: veho.v1.Entitlement
+	(*ListEntitlementsRequest)(nil),     // 39: veho.v1.ListEntitlementsRequest
+	(*ListEntitlementsResponse)(nil),    // 40: veho.v1.ListEntitlementsResponse
+	(*EntitlementID)(nil),               // 41: veho.v1.EntitlementID
+	(*GetSettingsRequest)(nil),          // 42: veho.v1.GetSettingsRequest
+	(*structpb.Struct)(nil),             // 43: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),       // 44: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),         // 45: google.protobuf.Duration
+	(*Empty)(nil),                       // 46: veho.v1.Empty
 }
 var file_veho_v1_admin_proto_depIdxs = []int32{
-	40, // 0: veho.v1.Endpoint.config:type_name -> google.protobuf.Struct
-	41, // 1: veho.v1.Endpoint.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 2: veho.v1.ListEndpointsResponse.endpoints:type_name -> veho.v1.Endpoint
-	41, // 3: veho.v1.NodeCheck.checked_at:type_name -> google.protobuf.Timestamp
-	6,  // 4: veho.v1.NodeCheck.results:type_name -> veho.v1.FlowResult
-	41, // 5: veho.v1.EndpointCheck.created_at:type_name -> google.protobuf.Timestamp
-	5,  // 6: veho.v1.EndpointCheck.flows:type_name -> veho.v1.Flow
-	7,  // 7: veho.v1.EndpointCheck.nodes:type_name -> veho.v1.NodeCheck
-	8,  // 8: veho.v1.ListEndpointChecksResponse.checks:type_name -> veho.v1.EndpointCheck
-	41, // 9: veho.v1.Secret.created_at:type_name -> google.protobuf.Timestamp
-	41, // 10: veho.v1.Secret.updated_at:type_name -> google.protobuf.Timestamp
-	13, // 11: veho.v1.ListSecretsResponse.secrets:type_name -> veho.v1.Secret
-	17, // 12: veho.v1.Tenant.quotas:type_name -> veho.v1.Quotas
-	18, // 13: veho.v1.Tenant.settings:type_name -> veho.v1.TenantSettings
-	41, // 14: veho.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
-	42, // 15: veho.v1.Quotas.min_retry_initial:type_name -> google.protobuf.Duration
-	42, // 16: veho.v1.Quotas.max_retry_interval:type_name -> google.protobuf.Duration
-	16, // 17: veho.v1.ListTenantsResponse.tenants:type_name -> veho.v1.Tenant
-	17, // 18: veho.v1.UpdateTenantRequest.quotas:type_name -> veho.v1.Quotas
-	41, // 19: veho.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
-	41, // 20: veho.v1.ServiceAccount.disabled_at:type_name -> google.protobuf.Timestamp
-	25, // 21: veho.v1.ListServiceAccountsResponse.service_accounts:type_name -> veho.v1.ServiceAccount
-	41, // 22: veho.v1.ApiKey.created_at:type_name -> google.protobuf.Timestamp
-	41, // 23: veho.v1.ApiKey.expires_at:type_name -> google.protobuf.Timestamp
-	41, // 24: veho.v1.ApiKey.revoked_at:type_name -> google.protobuf.Timestamp
-	41, // 25: veho.v1.ApiKey.last_used_at:type_name -> google.protobuf.Timestamp
-	31, // 26: veho.v1.ListKeysResponse.keys:type_name -> veho.v1.ApiKey
-	41, // 27: veho.v1.Entitlement.created_at:type_name -> google.protobuf.Timestamp
-	35, // 28: veho.v1.ListEntitlementsResponse.entitlements:type_name -> veho.v1.Entitlement
-	0,  // 29: veho.v1.EndpointService.CreateEndpoint:input_type -> veho.v1.Endpoint
-	1,  // 30: veho.v1.EndpointService.GetEndpoint:input_type -> veho.v1.EndpointName
-	2,  // 31: veho.v1.EndpointService.ListEndpoints:input_type -> veho.v1.ListEndpointsRequest
-	0,  // 32: veho.v1.EndpointService.UpdateEndpoint:input_type -> veho.v1.Endpoint
-	1,  // 33: veho.v1.EndpointService.DeleteEndpoint:input_type -> veho.v1.EndpointName
-	1,  // 34: veho.v1.EndpointService.TestEndpoint:input_type -> veho.v1.EndpointName
-	1,  // 35: veho.v1.EndpointService.CheckEndpoint:input_type -> veho.v1.EndpointName
-	1,  // 36: veho.v1.EndpointService.ListEndpointChecks:input_type -> veho.v1.EndpointName
-	4,  // 37: veho.v1.EndpointService.GetEndpointCheck:input_type -> veho.v1.EndpointCheckName
-	11, // 38: veho.v1.SecretService.PutSecret:input_type -> veho.v1.PutSecretRequest
-	12, // 39: veho.v1.SecretService.GetSecret:input_type -> veho.v1.SecretName
-	14, // 40: veho.v1.SecretService.ListSecrets:input_type -> veho.v1.ListSecretsRequest
-	12, // 41: veho.v1.SecretService.DeleteSecret:input_type -> veho.v1.SecretName
-	19, // 42: veho.v1.TenantService.CreateTenant:input_type -> veho.v1.CreateTenantRequest
-	20, // 43: veho.v1.TenantService.GetTenant:input_type -> veho.v1.TenantID
-	21, // 44: veho.v1.TenantService.ListTenants:input_type -> veho.v1.ListTenantsRequest
-	23, // 45: veho.v1.TenantService.UpdateTenant:input_type -> veho.v1.UpdateTenantRequest
-	24, // 46: veho.v1.AdminService.CreateServiceAccount:input_type -> veho.v1.CreateServiceAccountRequest
-	27, // 47: veho.v1.AdminService.ListServiceAccounts:input_type -> veho.v1.ListServiceAccountsRequest
-	26, // 48: veho.v1.AdminService.GetServiceAccount:input_type -> veho.v1.ServiceAccountName
-	26, // 49: veho.v1.AdminService.DisableServiceAccount:input_type -> veho.v1.ServiceAccountName
-	26, // 50: veho.v1.AdminService.EnableServiceAccount:input_type -> veho.v1.ServiceAccountName
-	26, // 51: veho.v1.AdminService.DeleteServiceAccount:input_type -> veho.v1.ServiceAccountName
-	29, // 52: veho.v1.AdminService.CreateKey:input_type -> veho.v1.CreateKeyRequest
-	32, // 53: veho.v1.AdminService.ListKeys:input_type -> veho.v1.ListKeysRequest
-	34, // 54: veho.v1.AdminService.RevokeKey:input_type -> veho.v1.KeyID
-	35, // 55: veho.v1.AdminService.CreateEntitlement:input_type -> veho.v1.Entitlement
-	36, // 56: veho.v1.AdminService.ListEntitlements:input_type -> veho.v1.ListEntitlementsRequest
-	38, // 57: veho.v1.AdminService.DeleteEntitlement:input_type -> veho.v1.EntitlementID
-	39, // 58: veho.v1.AdminService.GetSettings:input_type -> veho.v1.GetSettingsRequest
-	18, // 59: veho.v1.AdminService.UpdateSettings:input_type -> veho.v1.TenantSettings
-	0,  // 60: veho.v1.EndpointService.CreateEndpoint:output_type -> veho.v1.Endpoint
-	0,  // 61: veho.v1.EndpointService.GetEndpoint:output_type -> veho.v1.Endpoint
-	3,  // 62: veho.v1.EndpointService.ListEndpoints:output_type -> veho.v1.ListEndpointsResponse
-	0,  // 63: veho.v1.EndpointService.UpdateEndpoint:output_type -> veho.v1.Endpoint
-	43, // 64: veho.v1.EndpointService.DeleteEndpoint:output_type -> veho.v1.Empty
-	10, // 65: veho.v1.EndpointService.TestEndpoint:output_type -> veho.v1.EndpointTest
-	8,  // 66: veho.v1.EndpointService.CheckEndpoint:output_type -> veho.v1.EndpointCheck
-	9,  // 67: veho.v1.EndpointService.ListEndpointChecks:output_type -> veho.v1.ListEndpointChecksResponse
-	8,  // 68: veho.v1.EndpointService.GetEndpointCheck:output_type -> veho.v1.EndpointCheck
-	13, // 69: veho.v1.SecretService.PutSecret:output_type -> veho.v1.Secret
-	13, // 70: veho.v1.SecretService.GetSecret:output_type -> veho.v1.Secret
-	15, // 71: veho.v1.SecretService.ListSecrets:output_type -> veho.v1.ListSecretsResponse
-	43, // 72: veho.v1.SecretService.DeleteSecret:output_type -> veho.v1.Empty
-	16, // 73: veho.v1.TenantService.CreateTenant:output_type -> veho.v1.Tenant
-	16, // 74: veho.v1.TenantService.GetTenant:output_type -> veho.v1.Tenant
-	22, // 75: veho.v1.TenantService.ListTenants:output_type -> veho.v1.ListTenantsResponse
-	16, // 76: veho.v1.TenantService.UpdateTenant:output_type -> veho.v1.Tenant
-	25, // 77: veho.v1.AdminService.CreateServiceAccount:output_type -> veho.v1.ServiceAccount
-	28, // 78: veho.v1.AdminService.ListServiceAccounts:output_type -> veho.v1.ListServiceAccountsResponse
-	25, // 79: veho.v1.AdminService.GetServiceAccount:output_type -> veho.v1.ServiceAccount
-	25, // 80: veho.v1.AdminService.DisableServiceAccount:output_type -> veho.v1.ServiceAccount
-	25, // 81: veho.v1.AdminService.EnableServiceAccount:output_type -> veho.v1.ServiceAccount
-	43, // 82: veho.v1.AdminService.DeleteServiceAccount:output_type -> veho.v1.Empty
-	30, // 83: veho.v1.AdminService.CreateKey:output_type -> veho.v1.CreatedKey
-	33, // 84: veho.v1.AdminService.ListKeys:output_type -> veho.v1.ListKeysResponse
-	43, // 85: veho.v1.AdminService.RevokeKey:output_type -> veho.v1.Empty
-	35, // 86: veho.v1.AdminService.CreateEntitlement:output_type -> veho.v1.Entitlement
-	37, // 87: veho.v1.AdminService.ListEntitlements:output_type -> veho.v1.ListEntitlementsResponse
-	43, // 88: veho.v1.AdminService.DeleteEntitlement:output_type -> veho.v1.Empty
-	18, // 89: veho.v1.AdminService.GetSettings:output_type -> veho.v1.TenantSettings
-	18, // 90: veho.v1.AdminService.UpdateSettings:output_type -> veho.v1.TenantSettings
-	60, // [60:91] is the sub-list for method output_type
-	29, // [29:60] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	43, // 0: veho.v1.Driver.config_schema:type_name -> google.protobuf.Struct
+	1,  // 1: veho.v1.ListDriversResponse.drivers:type_name -> veho.v1.Driver
+	43, // 2: veho.v1.Endpoint.config:type_name -> google.protobuf.Struct
+	44, // 3: veho.v1.Endpoint.created_at:type_name -> google.protobuf.Timestamp
+	3,  // 4: veho.v1.ListEndpointsResponse.endpoints:type_name -> veho.v1.Endpoint
+	44, // 5: veho.v1.NodeCheck.checked_at:type_name -> google.protobuf.Timestamp
+	9,  // 6: veho.v1.NodeCheck.results:type_name -> veho.v1.FlowResult
+	44, // 7: veho.v1.EndpointCheck.created_at:type_name -> google.protobuf.Timestamp
+	8,  // 8: veho.v1.EndpointCheck.flows:type_name -> veho.v1.Flow
+	10, // 9: veho.v1.EndpointCheck.nodes:type_name -> veho.v1.NodeCheck
+	11, // 10: veho.v1.ListEndpointChecksResponse.checks:type_name -> veho.v1.EndpointCheck
+	44, // 11: veho.v1.Secret.created_at:type_name -> google.protobuf.Timestamp
+	44, // 12: veho.v1.Secret.updated_at:type_name -> google.protobuf.Timestamp
+	16, // 13: veho.v1.ListSecretsResponse.secrets:type_name -> veho.v1.Secret
+	20, // 14: veho.v1.Tenant.quotas:type_name -> veho.v1.Quotas
+	21, // 15: veho.v1.Tenant.settings:type_name -> veho.v1.TenantSettings
+	44, // 16: veho.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
+	45, // 17: veho.v1.Quotas.min_retry_initial:type_name -> google.protobuf.Duration
+	45, // 18: veho.v1.Quotas.max_retry_interval:type_name -> google.protobuf.Duration
+	19, // 19: veho.v1.ListTenantsResponse.tenants:type_name -> veho.v1.Tenant
+	20, // 20: veho.v1.UpdateTenantRequest.quotas:type_name -> veho.v1.Quotas
+	44, // 21: veho.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
+	44, // 22: veho.v1.ServiceAccount.disabled_at:type_name -> google.protobuf.Timestamp
+	28, // 23: veho.v1.ListServiceAccountsResponse.service_accounts:type_name -> veho.v1.ServiceAccount
+	44, // 24: veho.v1.ApiKey.created_at:type_name -> google.protobuf.Timestamp
+	44, // 25: veho.v1.ApiKey.expires_at:type_name -> google.protobuf.Timestamp
+	44, // 26: veho.v1.ApiKey.revoked_at:type_name -> google.protobuf.Timestamp
+	44, // 27: veho.v1.ApiKey.last_used_at:type_name -> google.protobuf.Timestamp
+	34, // 28: veho.v1.ListKeysResponse.keys:type_name -> veho.v1.ApiKey
+	44, // 29: veho.v1.Entitlement.created_at:type_name -> google.protobuf.Timestamp
+	38, // 30: veho.v1.ListEntitlementsResponse.entitlements:type_name -> veho.v1.Entitlement
+	3,  // 31: veho.v1.EndpointService.CreateEndpoint:input_type -> veho.v1.Endpoint
+	4,  // 32: veho.v1.EndpointService.GetEndpoint:input_type -> veho.v1.EndpointName
+	5,  // 33: veho.v1.EndpointService.ListEndpoints:input_type -> veho.v1.ListEndpointsRequest
+	3,  // 34: veho.v1.EndpointService.UpdateEndpoint:input_type -> veho.v1.Endpoint
+	4,  // 35: veho.v1.EndpointService.DeleteEndpoint:input_type -> veho.v1.EndpointName
+	4,  // 36: veho.v1.EndpointService.TestEndpoint:input_type -> veho.v1.EndpointName
+	4,  // 37: veho.v1.EndpointService.CheckEndpoint:input_type -> veho.v1.EndpointName
+	4,  // 38: veho.v1.EndpointService.ListEndpointChecks:input_type -> veho.v1.EndpointName
+	7,  // 39: veho.v1.EndpointService.GetEndpointCheck:input_type -> veho.v1.EndpointCheckName
+	0,  // 40: veho.v1.EndpointService.ListDrivers:input_type -> veho.v1.ListDriversRequest
+	14, // 41: veho.v1.SecretService.PutSecret:input_type -> veho.v1.PutSecretRequest
+	15, // 42: veho.v1.SecretService.GetSecret:input_type -> veho.v1.SecretName
+	17, // 43: veho.v1.SecretService.ListSecrets:input_type -> veho.v1.ListSecretsRequest
+	15, // 44: veho.v1.SecretService.DeleteSecret:input_type -> veho.v1.SecretName
+	22, // 45: veho.v1.TenantService.CreateTenant:input_type -> veho.v1.CreateTenantRequest
+	23, // 46: veho.v1.TenantService.GetTenant:input_type -> veho.v1.TenantID
+	24, // 47: veho.v1.TenantService.ListTenants:input_type -> veho.v1.ListTenantsRequest
+	26, // 48: veho.v1.TenantService.UpdateTenant:input_type -> veho.v1.UpdateTenantRequest
+	27, // 49: veho.v1.AdminService.CreateServiceAccount:input_type -> veho.v1.CreateServiceAccountRequest
+	30, // 50: veho.v1.AdminService.ListServiceAccounts:input_type -> veho.v1.ListServiceAccountsRequest
+	29, // 51: veho.v1.AdminService.GetServiceAccount:input_type -> veho.v1.ServiceAccountName
+	29, // 52: veho.v1.AdminService.DisableServiceAccount:input_type -> veho.v1.ServiceAccountName
+	29, // 53: veho.v1.AdminService.EnableServiceAccount:input_type -> veho.v1.ServiceAccountName
+	29, // 54: veho.v1.AdminService.DeleteServiceAccount:input_type -> veho.v1.ServiceAccountName
+	32, // 55: veho.v1.AdminService.CreateKey:input_type -> veho.v1.CreateKeyRequest
+	35, // 56: veho.v1.AdminService.ListKeys:input_type -> veho.v1.ListKeysRequest
+	37, // 57: veho.v1.AdminService.RevokeKey:input_type -> veho.v1.KeyID
+	38, // 58: veho.v1.AdminService.CreateEntitlement:input_type -> veho.v1.Entitlement
+	39, // 59: veho.v1.AdminService.ListEntitlements:input_type -> veho.v1.ListEntitlementsRequest
+	41, // 60: veho.v1.AdminService.DeleteEntitlement:input_type -> veho.v1.EntitlementID
+	42, // 61: veho.v1.AdminService.GetSettings:input_type -> veho.v1.GetSettingsRequest
+	21, // 62: veho.v1.AdminService.UpdateSettings:input_type -> veho.v1.TenantSettings
+	3,  // 63: veho.v1.EndpointService.CreateEndpoint:output_type -> veho.v1.Endpoint
+	3,  // 64: veho.v1.EndpointService.GetEndpoint:output_type -> veho.v1.Endpoint
+	6,  // 65: veho.v1.EndpointService.ListEndpoints:output_type -> veho.v1.ListEndpointsResponse
+	3,  // 66: veho.v1.EndpointService.UpdateEndpoint:output_type -> veho.v1.Endpoint
+	46, // 67: veho.v1.EndpointService.DeleteEndpoint:output_type -> veho.v1.Empty
+	13, // 68: veho.v1.EndpointService.TestEndpoint:output_type -> veho.v1.EndpointTest
+	11, // 69: veho.v1.EndpointService.CheckEndpoint:output_type -> veho.v1.EndpointCheck
+	12, // 70: veho.v1.EndpointService.ListEndpointChecks:output_type -> veho.v1.ListEndpointChecksResponse
+	11, // 71: veho.v1.EndpointService.GetEndpointCheck:output_type -> veho.v1.EndpointCheck
+	2,  // 72: veho.v1.EndpointService.ListDrivers:output_type -> veho.v1.ListDriversResponse
+	16, // 73: veho.v1.SecretService.PutSecret:output_type -> veho.v1.Secret
+	16, // 74: veho.v1.SecretService.GetSecret:output_type -> veho.v1.Secret
+	18, // 75: veho.v1.SecretService.ListSecrets:output_type -> veho.v1.ListSecretsResponse
+	46, // 76: veho.v1.SecretService.DeleteSecret:output_type -> veho.v1.Empty
+	19, // 77: veho.v1.TenantService.CreateTenant:output_type -> veho.v1.Tenant
+	19, // 78: veho.v1.TenantService.GetTenant:output_type -> veho.v1.Tenant
+	25, // 79: veho.v1.TenantService.ListTenants:output_type -> veho.v1.ListTenantsResponse
+	19, // 80: veho.v1.TenantService.UpdateTenant:output_type -> veho.v1.Tenant
+	28, // 81: veho.v1.AdminService.CreateServiceAccount:output_type -> veho.v1.ServiceAccount
+	31, // 82: veho.v1.AdminService.ListServiceAccounts:output_type -> veho.v1.ListServiceAccountsResponse
+	28, // 83: veho.v1.AdminService.GetServiceAccount:output_type -> veho.v1.ServiceAccount
+	28, // 84: veho.v1.AdminService.DisableServiceAccount:output_type -> veho.v1.ServiceAccount
+	28, // 85: veho.v1.AdminService.EnableServiceAccount:output_type -> veho.v1.ServiceAccount
+	46, // 86: veho.v1.AdminService.DeleteServiceAccount:output_type -> veho.v1.Empty
+	33, // 87: veho.v1.AdminService.CreateKey:output_type -> veho.v1.CreatedKey
+	36, // 88: veho.v1.AdminService.ListKeys:output_type -> veho.v1.ListKeysResponse
+	46, // 89: veho.v1.AdminService.RevokeKey:output_type -> veho.v1.Empty
+	38, // 90: veho.v1.AdminService.CreateEntitlement:output_type -> veho.v1.Entitlement
+	40, // 91: veho.v1.AdminService.ListEntitlements:output_type -> veho.v1.ListEntitlementsResponse
+	46, // 92: veho.v1.AdminService.DeleteEntitlement:output_type -> veho.v1.Empty
+	21, // 93: veho.v1.AdminService.GetSettings:output_type -> veho.v1.TenantSettings
+	21, // 94: veho.v1.AdminService.UpdateSettings:output_type -> veho.v1.TenantSettings
+	63, // [63:95] is the sub-list for method output_type
+	31, // [31:63] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_veho_v1_admin_proto_init() }
@@ -2736,7 +2884,7 @@ func file_veho_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veho_v1_admin_proto_rawDesc), len(file_veho_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   40,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

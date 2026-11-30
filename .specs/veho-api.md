@@ -137,6 +137,8 @@ while an endpoint references it). Referenced from an endpoint as
 `POST|GET|PUT|DELETE /v1/endpoints[/{name}]` — driver, location, config,
 `credential_ref`. `POST /v1/endpoints/{name}:test` performs a connectivity
 and permission probe (list/stat, and a zero-byte write+delete for sinks).
+`GET /v1/drivers` (any role) lists the node's drivers with the JSON Schema of
+an endpoint's configuration (PLG-10), from which the Web UI builds its form.
 
 ### Operational (unauthenticated or admin-only)
 `GET /healthz` (liveness), `GET /readyz` (state store reachable, DBOS

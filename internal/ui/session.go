@@ -260,7 +260,7 @@ func (s *Server) frame(r *http.Request, title, path string) Page {
 	p.Role, p.Tenants = s.role(r)
 	nav := []NavItem{{Path: "/ui/sessions", Label: "Sessions"}}
 	if sess.tenant != "" {
-		nav = append([]NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}}, nav...)
+		nav = append([]NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}, {Path: "/ui/endpoints", Label: "Endpoints"}}, nav...)
 	}
 	for _, n := range nav {
 		n.Current = n.Path == path

@@ -355,6 +355,19 @@ components:
       title: Destination
       additionalProperties: false
       description: Destination is one destination of a job's policy and its progress.
+    veho.v1.Driver:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        config_schema:
+          title: config_schema
+          description: The JSON Schema of an endpoint's configuration.
+          $ref: '#/components/schemas/google.protobuf.Struct'
+      title: Driver
+      additionalProperties: false
+      description: Driver is a storage driver of the node.
     veho.v1.Empty:
       type: object
       title: Empty
@@ -649,6 +662,16 @@ components:
             $ref: '#/components/schemas/veho.v1.Destination'
           title: destinations
       title: Job
+      additionalProperties: false
+    veho.v1.ListDriversResponse:
+      type: object
+      properties:
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/veho.v1.Driver'
+          title: drivers
+      title: ListDriversResponse
       additionalProperties: false
     veho.v1.ListEndpointChecksResponse:
       type: object
@@ -1581,6 +1604,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/veho.v1.AuthConfig'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/drivers:
+    get:
+      tags:
+        - veho.v1.EndpointService
+      summary: ListDrivers
+      description: |-
+        ListDrivers lists this node's drivers and their configuration schemas
+         (PLG-10), for a form of an endpoint's configuration.
+      operationId: veho.v1.EndpointService.ListDrivers
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ListDriversResponse'
         "4XX":
           $ref: '#/components/responses/Problem'
         "5XX":

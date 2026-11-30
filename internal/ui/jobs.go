@@ -35,6 +35,7 @@ type dashboard struct {
 	Running, Accepted, Failed count
 	Failures                  []*vehov1.Job // the last ones, newest first
 	Unreachable               []endpointProblem
+	Checks                    bool // the person may see the endpoints' checks
 }
 
 // home is GET /ui/: the dashboard (veho-webui.md §2): the jobs running,
@@ -65,25 +66,27 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 			d.Failures = list.GetJobs()[:min(5, len(list.GetJobs()))]
 		}
 	}
-	endpoints := vehov1.NewEndpointServiceClient(s.conn)
-	list, err := endpoints.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{})
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	// shortcut: one call per endpoint; a tenant with hundreds of endpoints
-	// wants the last check's outcome in ListEndpoints
-	for _, e := range list.GetEndpoints() {
-		checks, err := endpoints.ListEndpointChecks(ctx, &vehov1.EndpointName{Name: e.GetName()})
+	p := s.frame(r, "Dashboard", "/ui/")
+	if d.Checks = p.Role == "admin"; d.Checks { // the checks are an admin's (NC-5)
+		endpoints := vehov1.NewEndpointServiceClient(s.conn)
+		list, err := endpoints.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{})
 		if err != nil {
 			s.apiError(w, r, err)
 			return
 		}
-		if p := checkProblem(checks.GetChecks()); p != "" {
-			d.Unreachable = append(d.Unreachable, endpointProblem{Name: e.GetName(), Problem: p})
+		// shortcut: one call per endpoint; a tenant with hundreds of endpoints
+		// wants the last check's outcome in ListEndpoints
+		for _, e := range list.GetEndpoints() {
+			checks, err := endpoints.ListEndpointChecks(ctx, &vehov1.EndpointName{Name: e.GetName()})
+			if err != nil {
+				s.apiError(w, r, err)
+				return
+			}
+			if why := checkProblem(checks.GetChecks()); why != "" {
+				d.Unreachable = append(d.Unreachable, endpointProblem{Name: e.GetName(), Problem: why})
+			}
 		}
 	}
-	p := s.frame(r, "Dashboard", "/ui/")
 	p.Content = d
 	s.page(w, r, http.StatusOK, "dashboard", p)
 }

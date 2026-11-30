@@ -50,6 +50,24 @@ service EndpointService {
   rpc GetEndpointCheck(EndpointCheckName) returns (EndpointCheck) {
     option (google.api.http) = {get: "/v1/endpoints/{name}/checks/{id}"};
   }
+  // ListDrivers lists this node's drivers and their configuration schemas
+  // (PLG-10), for a form of an endpoint's configuration.
+  rpc ListDrivers(ListDriversRequest) returns (ListDriversResponse) {
+    option (google.api.http) = {get: "/v1/drivers"};
+  }
+}
+
+message ListDriversRequest {}
+
+// Driver is a storage driver of the node.
+message Driver {
+  string name = 1;
+  // The JSON Schema of an endpoint's configuration.
+  google.protobuf.Struct config_schema = 2;
+}
+
+message ListDriversResponse {
+  repeated Driver drivers = 1;
 }
 
 message Endpoint {

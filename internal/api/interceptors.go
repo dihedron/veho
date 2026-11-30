@@ -49,6 +49,7 @@ var roles = map[string]string{
 	"/veho.v1.EndpointService/CheckEndpoint":      RoleAdmin,
 	"/veho.v1.EndpointService/ListEndpointChecks": RoleAdmin,
 	"/veho.v1.EndpointService/GetEndpointCheck":   RoleAdmin,
+	"/veho.v1.EndpointService/ListDrivers":        RoleViewer,
 
 	"/veho.v1.SecretService/PutSecret":    RoleAdmin,
 	"/veho.v1.SecretService/GetSecret":    RoleAdmin,
