@@ -258,13 +258,18 @@ func (s *Server) frame(r *http.Request, title, path string) Page {
 	sess := current(r)
 	p := Page{Title: title, CSRF: sess.csrf, User: sess.identity, Tenant: sess.tenant}
 	p.Role, p.Tenants = s.role(r)
-	nav := []NavItem{{Path: "/ui/sessions", Label: "Sessions"}}
-	if sess.tenant != "" {
-		nav = append([]NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}, {Path: "/ui/endpoints", Label: "Endpoints"}}, nav...)
+	var nav []NavItem
+	switch {
+	case sess.tenant == platform:
+		nav = []NavItem{{Path: "/ui/tenants", Label: "Tenants"}, {Path: "/ui/accounts", Label: "Service accounts"}}
+	case sess.tenant != "":
+		nav = []NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}, {Path: "/ui/endpoints", Label: "Endpoints"}}
+		if p.Role == "admin" {
+			nav = append(nav, NavItem{Path: "/ui/secrets", Label: "Secrets"}, NavItem{Path: "/ui/webhooks", Label: "Webhooks"},
+				NavItem{Path: "/ui/accounts", Label: "Service accounts"}, NavItem{Path: "/ui/entitlements", Label: "Entitlements"}, NavItem{Path: "/ui/settings", Label: "Settings"})
+		}
 	}
-	if p.Role == "admin" {
-		nav = append(nav[:len(nav)-1], NavItem{Path: "/ui/secrets", Label: "Secrets"}, nav[len(nav)-1])
-	}
+	nav = append(nav, NavItem{Path: "/ui/sessions", Label: "Sessions"})
 	for _, n := range nav {
 		n.Current = n.Path == path
 		p.Nav = append(p.Nav, n)
@@ -382,12 +387,25 @@ type sessionRow struct {
 	Current           bool
 }
 
-// sessionsPage is GET /ui/sessions: the person's own sessions.
+// sessionsList is the sessions page's content.
+type sessionsList struct {
+	All      bool // everyone's, for a platform administrator
+	Sessions []sessionRow
+}
+
+// sessionsPage is GET /ui/sessions: the person's own sessions; a platform
+// administrator's, everyone's (veho-webui.md §2).
 func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 	ctx, sess := r.Context(), current(r)
 	ss := s.o.Config.Session
+	p := s.frame(r, "Sessions", "/ui/sessions")
+	all := p.Role == "platform-admin" && sess.tenant == platform
+	var of *string // everyone's for a platform administrator
+	if !all {
+		of = &sess.identity
+	}
 	rows, err := s.pool.Query(ctx, "select id_sha256, identity, coalesce(tenant, ''), remote, user_agent, created_at, last_seen_at from veho.ui_sessions_of($1, $2, $3)",
-		sess.identity, ss.Idle, ss.Absolute)
+		of, ss.Idle, ss.Absolute)
 	var list []sessionRow
 	if err == nil {
 		var id []byte
@@ -403,8 +421,7 @@ func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 		s.message(w, r, http.StatusServiceUnavailable, "Sessions", "The sessions cannot be listed now. Try again later.")
 		return
 	}
-	p := s.frame(r, "Sessions", "/ui/sessions")
-	p.Content = list
+	p.Content = sessionsList{All: all, Sessions: list}
 	s.page(w, r, http.StatusOK, "sessions", p)
 }
 
@@ -416,8 +433,12 @@ func (s *Server) sessionEnd(w http.ResponseWriter, r *http.Request) {
 		s.message(w, r, http.StatusNotFound, "Sessions", "There is no such session.")
 		return
 	}
+	var of *string // any one for a platform administrator
+	if role, _ := s.role(r); role != "platform-admin" || sess.tenant != platform {
+		of = &sess.identity
+	}
 	var ended bool
-	if err := s.pool.QueryRow(ctx, "select veho.ui_session_end($1, $2)", id, sess.identity).Scan(&ended); err != nil {
+	if err := s.pool.QueryRow(ctx, "select veho.ui_session_end($1, $2)", id, of).Scan(&ended); err != nil {
 		slog.ErrorContext(ctx, "ui: end a session", "error", err)
 		s.message(w, r, http.StatusServiceUnavailable, "Sessions", "The session cannot be ended now. Try again.")
 		return
@@ -426,8 +447,12 @@ func (s *Server) sessionEnd(w http.ResponseWriter, r *http.Request) {
 		s.message(w, r, http.StatusNotFound, "Sessions", "There is no such session.")
 		return
 	}
+	reason := "ended by its person"
+	if of == nil {
+		reason = "ended by a platform administrator"
+	}
 	s.o.Audit.Emit(ctx, audit.Event{Action: "UI_SESSION_ENDED", Outcome: audit.Success, Principal: sess.identity, ResourceType: "session",
-		Details: map[string]string{"reason": "ended by its person"}})
+		Details: map[string]string{"reason": reason, "session": hex.EncodeToString(id[:4])}})
 	if hmac.Equal(id, sess.hash) {
 		setCookie(w, sessionCookie, "", -1, http.SameSiteStrictMode)
 		go2(w, r, "/ui/login")

@@ -1,0 +1,17 @@
+{{define "content"}}<h1>Tenants</h1>
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">Created</th></tr></thead>
+    <tbody>{{range .Content}}
+      <tr><td class="mono"><a href="/ui/tenants/{{.Id}}">{{.Name}}</a></td><td>{{if eq .State "active"}}<span class="badge badge-success">active</span>{{else}}<span class="badge badge-warning">{{.State}}</span>{{end}}</td><td>{{ts .CreatedAt}}</td></tr>{{else}}
+      <tr><td colspan="3" class="muted">No tenant yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+<h2>New tenant</h2>
+<form class="card" method="post" action="/ui/tenants" hx-post="/ui/tenants" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" {{hxnonce}}>
+  <label>Name <input name="name" required class="mono"></label>
+  <p class="hint">Its first administrator is entitled with <span class="mono">veho bootstrap entitlement</span>.</p>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Create</button>
+</form>{{end}}

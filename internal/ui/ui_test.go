@@ -13,6 +13,7 @@ import (
 	"time"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -97,7 +98,15 @@ func escaped(t *testing.T, p *pages, h string) {
 			Checks: []*vehov1.EndpointCheck{{State: h, Error: h, Nodes: []*vehov1.NodeCheck{{Node: h, Region: h, Results: []*vehov1.FlowResult{{Purpose: h, Host: h, Address: h, Status: h, Reason: h}}}}}}},
 		"endpoint-edit": endpointForm{Name: h, Driver: h, Location: h, CredentialRef: h, New: true, Drivers: []string{h},
 			Fields: []configField{{Name: h, Kind: "enum", Options: []string{h}, Value: h, Description: h}, {Name: h, Kind: "json", Value: h}, {Name: h, Kind: "integer", Value: h}}},
-		"secrets": []*vehov1.Secret{{Name: h, Version: 1}},
+		"secrets":      []*vehov1.Secret{{Name: h, Version: 1}},
+		"webhooks":     webhooksPage{Webhooks: []*vehov1.Webhook{{Name: h, Url: h, Events: []string{h}, DisabledReason: h}}, Events: []string{h}},
+		"webhook":      webhookPage{Webhook: &vehov1.Webhook{Name: h, Url: h, Events: []string{h}, DisabledReason: h}, Events: []string{h}},
+		"accounts":     accountsPage{Accounts: []*vehov1.ServiceAccount{{Name: h, Role: h, State: h}}, Roles: []string{h}},
+		"account":      accountPage{Account: &vehov1.ServiceAccount{Name: h, Role: h, State: "active"}, Keys: []*vehov1.ApiKey{{Id: h, ServiceAccount: h}}},
+		"entitlements": entitlementsPage{Entitlements: []*vehov1.Entitlement{{Id: h, Kind: h, Issuer: h, Subject: h, Group: h, Role: h}}, Issuers: []string{h}},
+		"settings":     &vehov1.TenantSettings{InlinePolicies: h},
+		"tenants":      []*vehov1.Tenant{{Id: h, Name: h, State: h}},
+		"tenant-admin": &vehov1.Tenant{Id: h, Name: h, State: h, Quotas: &vehov1.Quotas{MaxDestinations: 3, MinRetryInitial: durationpb.New(time.Second)}, Settings: &vehov1.TenantSettings{InlinePolicies: h}},
 		"submit": submitPage{Editor: editor{Tab: "form", JSON: h, JSONError: h, FormError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h},
 			Form: policyForm{Destinations: []destRow{{Endpoint: h, Path: h}}, MinCopies: h, Spread: []spreadRow{{Level: h, MinDistinct: h}},
 				OnSatisfied: h, Verify: h, Overwrite: h, Deadline: h, RetryInitial: h, RetryMax: h, Errors: map[string]string{h: h}}}, Endpoints: []*vehov1.Endpoint{{Name: h, Driver: h}}, Policies: []*vehov1.Policy{{Name: h, Version: 2}},
@@ -106,7 +115,7 @@ func escaped(t *testing.T, p *pages, h string) {
 			Transfers: []*vehov1.Transfer{{Id: h, Endpoint: h, Path: h, State: h, Object: h, Skipped: h, LastError: &vehov1.Problem{Code: h, Message: h}}},
 			Objects:   []*vehov1.Object{{Key: h, Version: h, ContentType: h, Sha256: h, Digest: h}}, NextTransfers: "/ui/?" + h, NextObjects: "/ui/?" + h},
 		"tenant":   map[string]any{"Tenants": []*vehov1.TenantRole{{Tenant: h, Role: h}}, "Next": h},
-		"sessions": []sessionRow{{ID: h, Identity: h, Tenant: h, Remote: h, UserAgent: h, Created: time.Now()}},
+		"sessions": sessionsList{All: true, Sessions: []sessionRow{{ID: h, Identity: h, Tenant: h, Remote: h, UserAgent: h, Created: time.Now()}}},
 	}
 	for name, tpl := range p.page {
 		c, ok := content[name]

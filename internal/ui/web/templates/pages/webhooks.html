@@ -1,0 +1,22 @@
+{{define "content"}}{{with .Content}}<h1>Webhooks</h1>
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">URL</th><th scope="col">Events</th><th scope="col">State</th><th scope="col">Last success</th><th scope="col">Last failure</th></tr></thead>
+    <tbody>{{range .Webhooks}}
+      <tr><td class="mono"><a href="/ui/webhooks/{{.Name}}">{{.Name}}</a></td><td class="mono">{{.Url}}</td><td>{{range .Events}}<span class="badge">{{.}}</span> {{end}}</td>
+        <td>{{if .Enabled}}<span class="badge badge-success">enabled</span>{{else}}<span class="badge badge-warning">disabled</span> {{.DisabledReason}}{{end}}</td>
+        <td>{{ts .LastSuccessAt}}</td><td>{{ts .LastFailureAt}}</td></tr>{{else}}
+      <tr><td colspan="6" class="muted">No webhook yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+<h2>New webhook</h2>
+<div id="once"></div>
+<form class="card" method="post" action="/ui/webhooks" hx-post="/ui/webhooks" hx-target="#once" hx-swap="innerHTML" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" autocomplete="off" {{hxnonce}}>
+  <label>Name <input name="name" required class="mono"></label>
+  <label>URL <input name="url" type="url" required class="mono" placeholder="https://"></label>
+  <fieldset><legend>Events</legend>{{range .Events}}<label class="field-radio"><input type="checkbox" name="events" value="{{.}}" checked> {{.}}</label>{{end}}</fieldset>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Create</button>
+</form>
+{{end}}{{end}}

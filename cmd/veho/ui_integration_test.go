@@ -842,3 +842,157 @@ func TestUISecrets(t *testing.T) {
 		t.Errorf("a viewer's secrets: %d %s", p.code, p.body)
 	}
 }
+
+var oncePre = regexp.MustCompile(`<pre id="once-value" class="mono">([^<]+)</pre>`)
+
+// UI-T4 and UI-T6 for a tenant's admin and the platform administrator:
+// webhooks (the secret shown once, rotated, tested, disabled, deleted),
+// service accounts and their keys (shown once, revoked), entitlements and
+// settings; the tenants, created, suspended and given quotas; everyone's
+// sessions, one ended.
+func TestUIAdmin(t *testing.T) {
+	l := setupUI(t)
+	l.corp.Set("alice", "2", time.Hour)
+	b := l.browser(t)
+	b.login("/ui/login/corp?next=/ui/")
+	var seen []page
+	get := func(path string) page { p := b.get(uiOrigin + path); seen = append(seen, p); return p }
+
+	// webhooks
+	hooks := get("/ui/webhooks")
+	p := b.post("/ui/webhooks", url.Values{"name": {"h1"}, "url": {"https://localhost:1/hook"}, "events": {"job.failed"}}, hooks)
+	secret := oncePre.FindStringSubmatch(p.body)
+	if p.code != http.StatusOK || secret == nil || !strings.HasPrefix(secret[1], "whsec_") || p.header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("webhook create: %d %s", p.code, p.body)
+	}
+	hook := get("/ui/webhooks/h1")
+	if !strings.Contains(hook.body, "https://localhost:1/hook") || !strings.Contains(hook.body, `value="job.failed" checked`) {
+		t.Errorf("the webhook: %s", hook.body)
+	}
+	rotated := oncePre.FindStringSubmatch(b.post("/ui/webhooks/h1/rotate", url.Values{}, hook).body)
+	if rotated == nil || rotated[1] == secret[1] {
+		t.Errorf("rotate: %v", rotated)
+	}
+	if p := b.post("/ui/webhooks/h1/test", url.Values{}, hook); p.code != http.StatusOK || !strings.Contains(p.body, "The test failed") {
+		t.Errorf("test: %d %s", p.code, p.body)
+	}
+	for _, a := range []string{"events", "disable"} {
+		if p := b.post("/ui/webhooks/h1/"+a, url.Values{"events": {"job.succeeded", "job.failed"}}, hook); p.code != http.StatusOK {
+			t.Errorf("%s: %d %s", a, p.code, p.body)
+		}
+	}
+	if hook = get("/ui/webhooks/h1"); !strings.Contains(hook.body, "/ui/webhooks/h1/enable") || !strings.Contains(hook.body, `value="job.succeeded" checked`) {
+		t.Errorf("after the events and disable: %s", hook.body)
+	}
+	if p := b.post("/ui/webhooks/h1/delete", url.Values{}, hook); p.code != http.StatusOK || strings.Contains(get("/ui/webhooks").body, "/ui/webhooks/h1") {
+		t.Errorf("delete: %d", p.code)
+	}
+
+	// service accounts and keys
+	accts := get("/ui/accounts")
+	if p := b.post("/ui/accounts", url.Values{"name": {"bot"}, "role": {"operator"}}, accts); p.header.Get("HX-Redirect") != "/ui/accounts/bot" {
+		t.Fatalf("account create: %d %s", p.code, p.body)
+	}
+	acct := get("/ui/accounts/bot")
+	key := oncePre.FindStringSubmatch(b.post("/ui/accounts/bot/key", url.Values{"days": {"7"}}, acct).body)
+	if key == nil || !strings.HasPrefix(key[1], "veho_") {
+		t.Fatalf("key: %v", key)
+	}
+	acct = get("/ui/accounts/bot")
+	revoke := regexp.MustCompile(`hx-post="(/ui/keys/[a-z0-9]+/revoke\?account=bot)"`).FindStringSubmatch(acct.body)
+	if revoke == nil {
+		t.Fatalf("no revoke: %s", acct.body)
+	}
+	if p := b.post(revoke[1], url.Values{}, acct); p.header.Get("HX-Redirect") != "/ui/accounts/bot" {
+		t.Errorf("revoke: %d %s", p.code, p.body)
+	}
+	for _, a := range []string{"disable", "delete"} {
+		if p := b.post("/ui/accounts/bot/"+a, url.Values{}, acct); p.code != http.StatusOK {
+			t.Errorf("%s: %d %s", a, p.code, p.body)
+		}
+	}
+	if p := b.post("/ui/accounts/bot/key", url.Values{"days": {"x"}}, acct); p.code != http.StatusUnprocessableEntity {
+		t.Errorf("a lifetime of x days: %d", p.code)
+	}
+
+	// entitlements and settings
+	ents := get("/ui/entitlements")
+	if p := b.post("/ui/entitlements", url.Values{"kind": {"oidc"}, "issuer": {l.corp.URL}, "subject": {"carol"}, "role": {"viewer"}}, ents); p.code != http.StatusOK {
+		t.Fatalf("entitlement create: %d %s", p.code, p.body)
+	}
+	ents = get("/ui/entitlements")
+	del := regexp.MustCompile(`<td class="mono">carol</td>.*?hx-post="(/ui/entitlements/[^"]+/delete)"`).FindStringSubmatch(strings.ReplaceAll(ents.body, "\n", " "))
+	if del == nil {
+		t.Fatalf("carol's entitlement: %s", ents.body)
+	}
+	if p := b.post(del[1], url.Values{}, ents); p.code != http.StatusOK || strings.Contains(get("/ui/entitlements").body, ">carol<") {
+		t.Errorf("entitlement delete: %d", p.code)
+	}
+	set := get("/ui/settings")
+	if p := b.post("/ui/settings", url.Values{"inline_policies": {"none"}}, set); p.code != http.StatusOK || !strings.Contains(get("/ui/settings").body, "<option selected>none</option>") {
+		t.Errorf("settings: %d %s", p.code, p.body)
+	}
+	for _, s := range seen {
+		for _, v := range []string{secret[1], rotated[1], key[1]} {
+			if strings.Contains(s.body, v) {
+				t.Errorf("%s shows a credential shown once", s.url)
+			}
+		}
+	}
+
+	// the platform administrator
+	be := &BootstrapEntitlementCommand{dbOptions: dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}, auditOptions: auditOptions{auditor: &audit.Recorder{}},
+		Kind: "oidc", Issuer: l.corp.URL, Subject: "root", PlatformAdmin: true}
+	_ = stdout(t, func() error { return be.Execute(nil) })
+	l.corp.Set("root", "2", time.Hour)
+	root := l.browser(t)
+	home := root.login("/ui/login/corp?next=/ui/tenants")
+	if home.url.Path != "/ui/tenants" || !strings.Contains(home.body, l.tenants[0]) || strings.Contains(home.body, `href="/ui/jobs"`) {
+		t.Fatalf("the platform's home: %s %s", home.url, home.body)
+	}
+	name := "ui-new-" + uuid.New().String()[:6]
+	p = root.post("/ui/tenants", url.Values{"name": {name}}, home)
+	if p.code != http.StatusOK || !strings.HasPrefix(p.header.Get("HX-Redirect"), "/ui/tenants/") {
+		t.Fatalf("tenant create: %d %s", p.code, p.body)
+	}
+	tp := root.get(uiOrigin + p.header.Get("HX-Redirect"))
+	if p := root.post(p.header.Get("HX-Redirect"), url.Values{"state": {"suspended"}, "max_destinations": {"4"}, "min_retry_initial": {"1500ms"}}, tp); p.code != http.StatusOK {
+		t.Fatalf("tenant update: %d %s", p.code, p.body)
+	}
+	if tp = root.get(uiOrigin + p.header.Get("HX-Redirect")); !strings.Contains(tp.body, "<option selected>suspended</option>") ||
+		!strings.Contains(tp.body, `name="max_destinations" inputmode="numeric" value="4"`) || !strings.Contains(tp.body, `value="1.5s"`) {
+		t.Errorf("the tenant updated: %s", tp.body)
+	}
+	if p := root.post(p.header.Get("HX-Redirect"), url.Values{"max_destinations": {"0"}}, tp); p.code != http.StatusUnprocessableEntity {
+		t.Errorf("a quota of 0: %d", p.code)
+	}
+
+	// everyone's sessions; alice's ended, she signs in again
+	ss := root.get(uiOrigin + "/ui/sessions")
+	aliceRow := regexp.MustCompile(`<td class="mono">oidc:[^<]*#alice</td>.*?hx-post="(/ui/sessions/[0-9a-f]+/end)"`).FindStringSubmatch(strings.ReplaceAll(ss.body, "\n", " "))
+	if aliceRow == nil {
+		t.Fatalf("everyone's sessions: %s", ss.body)
+	}
+	if p := root.post(aliceRow[1], url.Values{}, ss); p.code != http.StatusOK || p.header.Get("HX-Redirect") != "/ui/sessions" {
+		t.Errorf("end alice's: %d %s", p.code, p.body)
+	}
+	b.stop = func(r *http.Request) bool { return r.URL.Path == "/ui/login" }
+	if p := b.get(uiOrigin + "/ui/jobs"); p.code != http.StatusSeeOther {
+		t.Errorf("alice after her session ended: %d", p.code)
+	}
+	// alice's own sessions page is hers only; she may not end root's
+	b.stop = nil
+	l.corp.Set("alice", "2", time.Hour) // the test issuer signs in one subject at a time
+	b.login("/ui/login/corp?next=/ui/sessions")
+	mine := b.get(uiOrigin + "/ui/sessions")
+	if strings.Contains(mine.body, "#root") || strings.Contains(mine.body, "Person") {
+		t.Errorf("alice sees others' sessions: %s", mine.body)
+	}
+	rootID := regexp.MustCompile(`<td class="mono">oidc:[^<]*#root</td>.*?hx-post="(/ui/sessions/[0-9a-f]+/end)"`).FindStringSubmatch(strings.ReplaceAll(root.get(uiOrigin+"/ui/sessions").body, "\n", " "))
+	if rootID == nil {
+		t.Fatal("root's session not listed")
+	}
+	if p := b.post(rootID[1], url.Values{}, mine); p.code != http.StatusNotFound {
+		t.Errorf("alice ends root's session: %d", p.code)
+	}
+}

@@ -1,0 +1,30 @@
+{{define "content"}}{{with .Content}}{{$a := .Account}}<h1>Service account <span class="mono">{{$a.Name}}</span></h1>
+<div class="card">
+  <dl class="facts">
+    <dt>Role</dt><dd>{{$a.Role}}</dd>
+    <dt>State</dt><dd>{{$a.State}}{{with $a.DisabledAt}} since {{ts .}}{{end}}</dd>
+    <dt>Created</dt><dd>{{ts $a.CreatedAt}}</dd>
+  </dl>
+</div>
+<div class="actions">
+  {{if eq $a.State "active"}}<button class="button-secondary" hx-post="/ui/accounts/{{$a.Name}}/disable" hx-confirm="Disable {{$a.Name}}? Its keys are refused at once." {{hxnonce}}>Disable</button>{{else}}<button class="button-secondary" hx-post="/ui/accounts/{{$a.Name}}/enable" {{hxnonce}}>Enable</button>{{end}}
+  <button class="button-danger" hx-post="/ui/accounts/{{$a.Name}}/delete" hx-confirm="Delete {{$a.Name}}, its keys and the grants that name it?" {{hxnonce}}>Delete</button>
+</div>
+<h2>Keys</h2>
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">ID</th><th scope="col">Created</th><th scope="col">Expires</th><th scope="col">Last used</th><th scope="col">Revoked</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{{range .Keys}}
+      <tr><td class="mono">{{.Id}}</td><td>{{ts .CreatedAt}}</td><td>{{ts .ExpiresAt}}</td><td>{{ts .LastUsedAt}}</td><td>{{ts .RevokedAt}}</td>
+        <td>{{if not .RevokedAt}}<button class="button-danger" hx-post="/ui/keys/{{.Id}}/revoke?account={{urlquery $a.Name}}" hx-confirm="Revoke the key {{.Id}}?" {{hxnonce}}>Revoke</button>{{end}}</td></tr>{{else}}
+      <tr><td colspan="6" class="muted">No key.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+<div id="once"></div>
+<form class="card" method="post" action="/ui/accounts/{{$a.Name}}/key" hx-post="/ui/accounts/{{$a.Name}}/key" hx-target="#once" hx-swap="innerHTML" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" {{hxnonce}}>
+  <label>Lifetime in days <input name="days" inputmode="numeric" placeholder="the default"></label>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Create a key</button>
+</form>
+{{end}}{{end}}

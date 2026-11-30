@@ -1,0 +1,25 @@
+{{define "content"}}{{with .Content}}{{$w := .Webhook}}<h1>Webhook <span class="mono">{{$w.Name}}</span></h1>
+<div class="card">
+  <dl class="facts">
+    <dt>URL</dt><dd class="mono">{{$w.Url}}</dd>
+    <dt>State</dt><dd>{{if $w.Enabled}}enabled{{else}}disabled{{with $w.DisabledReason}}: {{.}}{{end}}{{end}}</dd>
+    <dt>Created</dt><dd>{{ts $w.CreatedAt}}</dd>
+    <dt>Last success</dt><dd>{{ts $w.LastSuccessAt}}</dd>
+    <dt>Last failure</dt><dd>{{ts $w.LastFailureAt}}</dd>
+  </dl>
+</div>
+<div id="once"></div>
+<div id="webhook-result" aria-live="polite"></div>
+<div class="actions">
+  <button class="button-secondary" hx-post="/ui/webhooks/{{$w.Name}}/test" hx-target="#webhook-result" hx-swap="innerHTML" {{hxnonce}}>Test</button>
+  {{if $w.Enabled}}<button class="button-secondary" hx-post="/ui/webhooks/{{$w.Name}}/disable" {{hxnonce}}>Disable</button>{{else}}<button class="button-secondary" hx-post="/ui/webhooks/{{$w.Name}}/enable" {{hxnonce}}>Enable</button>{{end}}
+  <button class="button-secondary" hx-post="/ui/webhooks/{{$w.Name}}/rotate" hx-target="#once" hx-swap="innerHTML" hx-confirm="Rotate the secret of {{$w.Name}}? The receiver needs the new one." {{hxnonce}}>Rotate the secret</button>
+  <button class="button-danger" hx-post="/ui/webhooks/{{$w.Name}}/delete" hx-confirm="Delete the webhook {{$w.Name}}?" {{hxnonce}}>Delete</button>
+</div>
+<h2>Events</h2>
+<form class="card" method="post" action="/ui/webhooks/{{$w.Name}}/events" hx-post="/ui/webhooks/{{$w.Name}}/events" hx-status:422="target:#form-errors swap:innerHTML" {{hxnonce}}>
+  <fieldset><legend>Events</legend>{{range $.Content.Events}}<label class="field-radio"><input type="checkbox" name="events" value="{{.}}"{{if has $w.Events .}} checked{{end}}> {{.}}</label>{{end}}</fieldset>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Save the events</button>
+</form>
+{{end}}{{end}}

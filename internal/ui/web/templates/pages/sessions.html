@@ -1,10 +1,10 @@
 {{define "content"}}<h1>Sessions</h1>
 <div class="card table-wrap">
   <table>
-    <caption class="muted">Your sessions in the Web UI. Ending one signs that browser out.</caption>
-    <thead><tr><th scope="col">Started</th><th scope="col">Last seen</th><th scope="col">Tenant</th><th scope="col">Address</th><th scope="col">Browser</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-    <tbody>{{range .Content}}
-      <tr><td>{{when .Created}}</td><td>{{when .LastSeen}}</td><td>{{.Tenant}}</td><td class="mono">{{.Remote}}</td><td>{{.UserAgent}}</td>
+    <caption class="muted">{{if .Content.All}}Everyone's sessions in the Web UI.{{else}}Your sessions in the Web UI.{{end}} Ending one signs that browser out.</caption>
+    <thead><tr>{{if .Content.All}}<th scope="col">Person</th>{{end}}<th scope="col">Started</th><th scope="col">Last seen</th><th scope="col">Tenant</th><th scope="col">Address</th><th scope="col">Browser</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{{range .Content.Sessions}}
+      <tr>{{if $.Content.All}}<td class="mono">{{.Identity}}</td>{{end}}<td>{{when .Created}}</td><td>{{when .LastSeen}}</td><td>{{.Tenant}}</td><td class="mono">{{.Remote}}</td><td>{{.UserAgent}}</td>
         <td>{{if .Current}}<span class="badge">this one</span> {{end}}<button class="button-danger" hx-post="/ui/sessions/{{.ID}}/end" {{hxnonce}}>End</button></td></tr>{{end}}
     </tbody>
   </table>
