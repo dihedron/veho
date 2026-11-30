@@ -200,8 +200,12 @@ func TestCampaignSoak(t *testing.T) {
 				var id string
 				for id == "" && time.Now().Before(deadline.Add(time.Hour)) {
 					node := l.Nodes()[r.IntN(6)]
+					// the key makes a resubmission after a timeout return the
+					// job the first one created, not a second job writing the
+					// same path (found by the soak of 2026-11-30)
 					j, err := tn.Clients(node).Jobs.CreateJob(context.Background(), &vehov1.CreateJobRequest{
-						Source: &vehov1.ObjectRef{Endpoint: "a-source", Path: tn.Prefix + o.path}, Policy: policy})
+						Source: &vehov1.ObjectRef{Endpoint: "a-source", Path: tn.Prefix + o.path}, Policy: policy,
+						IdempotencyKey: "soak-" + tn.Prefix + path})
 					switch status.Code(err) {
 					case codes.OK:
 						id = j.GetId()
