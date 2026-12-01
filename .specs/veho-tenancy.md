@@ -11,10 +11,8 @@ Status: draft, 2026-11-21, for review.
 - **SEC-2** Tenant is derived **only** from the authenticated principal: from its API key's service account, or from its entitlements, among which the caller names one (amended 2026-11-25, `veho-authentication.md` §4).
 - **SEC-3** A tenant owns: endpoints (with credential references), named
   policies, jobs/transfers, quotas, API keys / OIDC mapping.
-- **SEC-4** Roles per tenant: `admin` (endpoints, policies, keys, quotas
-  within limits), `operator` (jobs: submit/cancel/retry/read), `viewer`
-  (read-only). A role is the default; the right to submit a job under a given
-  policy is granted per policy (SEC-21). `member` has only what its grants give, and `integrator` only manages the access it owns (amended 2026-11-25, `veho-authentication.md` §3.2, §9; to be implemented). A global `platform-admin` role manages tenants and global
+- **SEC-4** Roles are sets of permissions (entity · action · scope), built in or defined per tenant, and one is active per call: `veho-authentication.md` §3 and §4 (amended 2026-12-01, draft; it replaces the ladder `viewer` < `operator` < `admin` and the roles `member` and `integrator` of 2026-11-25). The right to submit a job under a given
+  policy is granted per policy (SEC-21). The built-in `platform-admin` manages tenants and global
   limits, and cannot read tenant data without an explicit audited
   break-glass action.
 

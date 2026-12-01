@@ -26,9 +26,9 @@
 In this order, for unary calls and streams alike:
 
 1. **request ID**: the caller's `X-Request-Id` if it is a UUID, else a new one; logged with every line (`request_id`), returned (API-7);
-2. **authentication**: the credential (§4) gives a principal: its ID, tenant (none for a platform admin), role and groups; none or a bad one: `Unauthenticated` (401);
+2. **authentication**: the credential (§4) gives a principal: its ID, tenant (none for a platform admin), active role with its permissions (`veho-authentication.md` §4, amended 2026-12-01, draft) and groups; none or a bad one: `Unauthenticated` (401);
 3. **rate limit** (C7d): per tenant and per principal, token buckets; over: `ResourceExhausted` (429) with `Retry-After`;
-4. **authorisation**: each method declares the role it needs (`viewer` < `operator` < `admin`, and `platform-admin` for tenants); short: `PermissionDenied` (403); a resource of another tenant is `NotFound` (INV-4);
+4. **authorisation**: each method declares the permission it needs, `entity.action` (`veho-authentication.md` §3.2; until A3, the role: `viewer` < `operator` < `admin`, and `platform-admin` for tenants), and the active role must hold it at some scope; the handler then limits the objects to that scope (`own`, `granted`, `tenant`) in its query; short: `PermissionDenied` (403); a resource of another tenant is `NotFound` (INV-4);
 5. **audit context**: `audit.WithRequest` with the principal and the request ID, so that the back end's events carry them;
 6. **errors**: the back end's errors mapped to codes once (§6), with an `ErrorInfo` detail (`reason` = the stable `code`, `metadata.retryable`), sanitised (T-06).
 
@@ -37,6 +37,8 @@ The tenant is the principal's, never the request's (SEC-2, API-2).
 ## 4. Identities (C7a, C7b)
 
 ### 4.1 Tables (in `001_core.sql`)
+
+As of C7; the roles' columns change with A3 (`veho-authentication.md` §3, draft of 2026-12-01): `entitlements.roles text[]`, `service_accounts.role` naming a built-in or custom role, and `veho.roles` for the custom ones.
 
 ```sql
 veho.principals (id uuid, tenant_id uuid NULL, name text, role text CHECK (role IN ('viewer','operator','admin','platform-admin')),
@@ -59,7 +61,7 @@ Row-level security as for the other tenant tables; authentication reads them thr
 
 ### 4.4 OIDC and SPIFFE (C7b)
 
-- **Entitlements decide the tenant and the role.** An **entitlement** gives an identity a role in a tenant (or the platform-admin role); the term replaces "identity binding", so as not to clash with ligo's *binding* (§10). An identity is mapped by `veho.entitlements` rows: `(kind, issuer, subject)` for one identity, or `(kind, issuer, group)` for the members of a group, each with a tenant (none for `platform-admin`) and a role. The token's claims never name the tenant (SEC-2): the `tenant_claim` of §7 is dropped (**amendment**). An identity entitled in more than one tenant is refused (`Unauthenticated`, `ambiguous identity`) rather than guessed; within one tenant the highest role of its entitlements applies.
+- **Entitlements decide the tenant and the role.** An **entitlement** gives an identity a role in a tenant (or the platform-admin role); the term replaces "identity binding", so as not to clash with ligo's *binding* (§10). An identity is mapped by `veho.entitlements` rows: `(kind, issuer, subject)` for one identity, or `(kind, issuer, group)` for the members of a group, each with a tenant (none for `platform-admin`) and a role. The token's claims never name the tenant (SEC-2): the `tenant_claim` of §7 is dropped (**amendment**). An identity entitled in more than one tenant is refused (`Unauthenticated`, `ambiguous identity`) rather than guessed; within one tenant the highest role of its entitlements applies. (Amended 2026-11-25 and, as a draft, 2026-12-01: the caller names the tenant and the role, and entitlements make a set of roles available, `veho-authentication.md` §4.)
 - **OIDC** (`coreos/go-oidc/v3` v3.21.0): the bearer token of an issuer listed in `api.oidc` (`issuer`, `audience`, `groups_claim` [`groups`], `ca_file` for the issuer's TLS), verified by signature (the issuer's JWKS, fetched at start and refreshed by the library), issuer, audience and expiry. Subject is `sub`; groups the configured claim (a list of strings).
 - **SPIFFE X.509-SVID** (`spiffe/go-spiffe/v2` v2.9.0): the API's TLS asks for a client certificate (`RequestClientCert`); a certificate given is verified against the X.509 bundle of `api.spiffe.trust_domain` (`api.spiffe.x509_bundle_file`) with `x509svid.Verify`; the SPIFFE ID (its URI SAN) is the subject, the trust domain the issuer. A call without a certificate uses its bearer credential, as before. Over REST the gateway passes the verified ID to the gRPC server in internal metadata, which the server accepts **only from the in-process connection** (its peer is the pipe), so that a client cannot claim an ID by sending the header.
 - **JWT-SVID**: a bearer JWT whose `sub` is a `spiffe://` ID of the trust domain, verified against the JWT bundle (`api.spiffe.jwt_bundle_file`, a JWKS) for the audience `api.spiffe.audience` (`jwtsvid.ParseAndValidate`). Other bearer JWTs are OIDC tokens; tokens starting with `veho_` are API keys.
@@ -98,6 +100,7 @@ Decided under the overnight delegation of 2026-11-22, for review.
 - **Secrets** (`SecretService`, tenant `admin`): `PUT` (the value in the request only), get and list (metadata), delete (`409 in_use` while an endpoint references it): the `Store` of C3.
 - **Tenants** (`TenantService`, `platform-admin`): create, list, get, update the state (`active`, `suspended`) and the quotas (`max_destinations`, `max_active_jobs`, and FR-12's `min_retry_initial` and `max_retry_interval`); through `SECURITY DEFINER` functions, since a platform administrator has no tenant.
 - **Administration of a tenant** (`AdminService`, tenant `admin`): entitlements (create, list, delete), API keys (create, the key in the answer only; list without secrets; revoke), and the tenant's settings (`inline_policies`).
+- **Roles** (`RoleService`, amended 2026-12-01, draft; `veho-authentication.md` §3.4): `ListPermissions` (the catalogue: entities, actions, the scopes each supports; any caller), and the tenant's roles: create, get, list (built-in ones included, marked), update (the permissions; the name stays), delete (`409 in_use` while an entitlement or a service account names it). An entitlement has `roles` (one or more); a service account has one `role`. Both name built-in or custom roles.
 - **Rate limits** (copied from ligo's `internal/ratelimit`): `api.rate_limit.{tenant_per_second [50], principal_per_second [20], burst [2× the rate]}` after authentication, and `api.rate_limit.failures_per_minute [30]` per client address for refused credentials (C7-2), before; a client's address is the TCP peer's, or for REST the gateway's `X-Forwarded-For`, believed only from the in-process pipe. Over: `429 rate_limited` with `Retry-After`.
 - **OpenAPI 3.1** (`api/openapi/veho.v1.yaml`), generated by `make proto` with `protoc-gen-connect-openapi` v0.30.0 from the `google.api.http` annotations (proto field names, as the gateway writes them) and committed; `internal/tools/openapi` then makes it say what the gateway does: errors as `4XX` and `5XX` `problem+json` responses (not `google.rpc.Status`), `202` for the operations that accept work, and no schema left unreferenced. `make openapi-lint` lints it with Redocly CLI, as ligo does: no warning is accepted.
 
@@ -113,6 +116,7 @@ Decided under the overnight delegation of 2026-11-22, for review.
 | `engine.ErrQuota` | ResourceExhausted | 429 | `quota_exceeded` | yes |
 | rate limited | ResourceExhausted | 429 | `rate_limited` | yes |
 | `engine.ErrSuspended` | PermissionDenied | 403 | `tenant_suspended` | no |
+| several roles available and none named (`veho-authentication.md` §4) | InvalidArgument | 400 | `role_required` | no |
 | the state store unreachable, no quorum, fenced | Unavailable | 503 | `unavailable` | yes |
 | anything else | Internal | 500 | `internal` | yes |
 

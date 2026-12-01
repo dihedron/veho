@@ -16,7 +16,7 @@ Status: **approved** (2026-11-30), with the decisions of §10.
 
 Every page shows the person, the tenant (chosen at login, changed from the header) and the role, and offers only what the role allows; the API refuses the rest anyway.
 
-**A tenant's people** (`admin`, `operator`, `viewer`, `member`):
+**A tenant's people** (by the permissions of their active role, `veho-authentication.md` §3; before A3: `admin`, `operator`, `viewer`):
 
 | Page | What it shows and does | Calls |
 | :--- | :--- | :--- |
@@ -29,7 +29,8 @@ Every page shows the person, the tenant (chosen at login, changed from the heade
 | Secrets | Names, versions and dates, never values; set, replace, delete | `SecretService` |
 | Webhooks | The list, create, test, rotate (the new secret shown once), delete | `WebhookService` |
 | Service accounts | Accounts and their keys; create a key (shown once), revoke, disable | `AdminService` |
-| Entitlements and settings | Who may enter the tenant with which role; the tenant's settings | `AdminService` |
+| Entitlements and settings | Who may enter the tenant with which roles; the tenant's settings | `AdminService` |
+| Roles (amended 2026-12-01, draft) | The built-in and custom roles; a custom role in a matrix: entities as rows, actions as columns, each cell a choice of scope (none and the scopes that the entity supports); a built-in role copied as a start; only the permissions the person's role holds can be set (`veho-authentication.md` §3.4) | `RoleService` |
 | Sessions | The person's sessions; end one | the session store (§4) |
 
 **The platform administrator:** the tenants (create, suspend, quotas), their entitlements, everyone's sessions. A platform administrator does not see inside tenants (SEC-4).
@@ -48,6 +49,8 @@ A policy (a new version, or an inline policy at submission) is edited in two tab
 The two stay aligned both ways, and the server does the conversion, so there is no second parser in the browser: switching tab, or a change in either one (HTMX, debounced 500 ms), posts the current tab's content; the server parses it (`policy.Parse`), validates it (`ValidatePolicy`) and renders both the form and the canonical JSON, with errors on the field or the JSON's line. JSON that does not parse keeps the Advanced tab as typed, with the error, and leaves the form as it was until it parses. Fields the form cannot show (a schema field it does not know yet) are kept: the form shows them as a read-only note pointing to Advanced, and a form edit never drops them. Without JavaScript the Advanced tab alone works, validated on submission.
 
 ## 4. Login and sessions
+
+**Amended 2026-12-01 (draft):** after the tenant, the person picks the role, among those available there (`veho-authentication.md` §4); both are kept in the session, shown in the header, and changed from it. The pages offer what the active role's permissions allow, at their scopes, and the API refuses the rest.
 
 As `veho-authentication.md` §6, which this specification implements (step A5): the sealed login cookie, the callback per issuer, the session row with its tokens envelope-encrypted, idle 30 minutes and absolute 8 hours, refresh under a row lock, logout and back-channel logout, cookies never on `/v1` nor bearers on `/ui`.
 
