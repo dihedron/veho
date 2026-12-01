@@ -9,7 +9,6 @@ import (
 	"time"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
-	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/engine"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -136,11 +135,11 @@ func (s *Server) webhookAction(w http.ResponseWriter, r *http.Request) {
 // --- service accounts and their keys
 
 // accountRoles are the roles of a scope's service accounts.
-func accountRoles(tenant string) []string {
-	if tenant == platform {
+func (s *Server) accountRoles(r *http.Request) []string {
+	if current(r).tenant == platform {
 		return []string{"platform-admin"}
 	}
-	return authz.TenantRoles()
+	return s.roleNames(r)
 }
 
 // platform is the platform administrators' scope, as WhoAmI names it.
@@ -159,7 +158,7 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.frame(r, "Service accounts", "/ui/accounts")
-	p.Content = accountsPage{Accounts: list.GetServiceAccounts(), Roles: accountRoles(current(r).tenant)}
+	p.Content = accountsPage{Accounts: list.GetServiceAccounts(), Roles: s.accountRoles(r)}
 	s.page(w, r, http.StatusOK, "accounts", p)
 }
 
@@ -259,7 +258,7 @@ func (s *Server) entitlements(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	ep := entitlementsPage{Entitlements: list.GetEntitlements(), Roles: authz.TenantRoles()}
+	ep := entitlementsPage{Entitlements: list.GetEntitlements(), Roles: s.roleNames(r)}
 	for _, o := range s.o.OIDC {
 		ep.Issuers = append(ep.Issuers, o.Issuer)
 	}

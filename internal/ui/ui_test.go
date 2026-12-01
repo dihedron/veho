@@ -105,6 +105,8 @@ func escaped(t *testing.T, p *pages, h string) {
 		"account":      accountPage{Account: &vehov1.ServiceAccount{Name: h, Role: h, State: "active"}, Keys: []*vehov1.ApiKey{{Id: h, ServiceAccount: h}}},
 		"entitlements": entitlementsPage{Entitlements: []*vehov1.Entitlement{{Id: h, Kind: h, Issuer: h, Subject: h, Group: h, Roles: []string{h}}}, Issuers: []string{h}, Roles: []string{h}},
 		"settings":     &vehov1.TenantSettings{InlinePolicies: h},
+		"roles":        []*vehov1.Role{{Name: h, Permissions: []string{h}}},
+		"role":         roleForm{Name: h, Editable: true, Rows: []matrixRow{{Entity: h, Cells: []matrixCell{{Action: h, Field: h, Selected: h, Scopes: []string{h}}, {Action: h, Field: h, Selected: h, Scopes: []string{h}, Locked: true}}}}},
 		"tenants":      []*vehov1.Tenant{{Id: h, Name: h, State: h}},
 		"tenant-admin": &vehov1.Tenant{Id: h, Name: h, State: h, Quotas: &vehov1.Quotas{MaxDestinations: 3, MinRetryInitial: durationpb.New(time.Second)}, Settings: &vehov1.TenantSettings{InlinePolicies: h}},
 		"submit": submitPage{Editor: editor{Tab: "form", JSON: h, JSONError: h, FormError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h},

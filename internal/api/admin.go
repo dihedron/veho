@@ -437,8 +437,11 @@ func (as admin) CreateServiceAccount(ctx context.Context, r *vehov1.CreateServic
 	if sc == nil && role == "" {
 		role = authz.PlatformAdmin
 	}
-	if r.GetName() == "" || (sc != nil && !slices.Contains(authz.TenantRoles(), role)) || (sc == nil && role != authz.PlatformAdmin) {
+	if r.GetName() == "" || role == "" || (sc != nil && role == authz.PlatformAdmin) || (sc == nil && role != authz.PlatformAdmin) {
 		return nil, fail(pInvalid, "a name and a role are required: a tenant's role in a tenant, platform-admin in the platform")
+	}
+	if err := as.s.mayGive(ctx, sc, role); err != nil {
+		return nil, err
 	}
 	a, err := as.s.engine.CreateServiceAccount(ctx, sc, r.GetName(), role)
 	if err != nil {
@@ -539,6 +542,9 @@ func toEntitlement(e engine.Entitlement) *vehov1.Entitlement {
 func (as admin) CreateEntitlement(ctx context.Context, r *vehov1.Entitlement) (*vehov1.Entitlement, error) {
 	t, err := tenant(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := as.s.mayGive(ctx, &t, r.GetRoles()...); err != nil {
 		return nil, err
 	}
 	e, err := as.s.engine.CreateEntitlement(ctx, t, engine.Entitlement{Kind: r.GetKind(), Issuer: r.GetIssuer(), Subject: r.GetSubject(),

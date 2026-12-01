@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 	"uuid"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
@@ -158,4 +159,112 @@ func TestRoleOfCall(t *testing.T) {
 	if status.Code(err) != codes.PermissionDenied {
 		t.Errorf("a key naming another role over gRPC: %v", err)
 	}
+}
+
+// AU-T22: a tenant's own roles: no escalation, by a role or by giving one;
+// the catalogue only; a role in use stays; a change applies at the next call
+// and ends a watch it no longer allows.
+func TestCustomRoles(t *testing.T) {
+	f := setupIdentities(t, Options{Reauthorise: 300 * time.Millisecond})
+	admin := f.keys["a-admin"]
+	role := func(key, method, path string, body any) reply {
+		t.Helper()
+		return f.rest(t, method, path, key, body)
+	}
+	if r := role(admin, "POST", "/v1/roles", map[string]any{"name": "triage", "permissions": []string{"job.read:tenant", "job.cancel:tenant", "job.list:tenant"}}); r.code != http.StatusOK {
+		t.Fatalf("create triage: %d %v", r.code, r.body)
+	}
+	for _, c := range []struct {
+		body map[string]any
+		code int
+	}{
+		{map[string]any{"name": "bad", "permissions": []string{"job.fly:tenant"}}, http.StatusBadRequest},
+		{map[string]any{"name": "bad", "permissions": []string{"tenant.create:platform"}}, http.StatusBadRequest},
+		{map[string]any{"name": "Bad", "permissions": []string{}}, http.StatusBadRequest},
+		{map[string]any{"name": authz.Reader, "permissions": []string{}}, http.StatusConflict},
+		{map[string]any{"name": "triage", "permissions": []string{}}, http.StatusConflict},
+	} {
+		if r := role(admin, "POST", "/v1/roles", c.body); r.code != c.code {
+			t.Errorf("create %v: %d %v", c.body, r.code, r.body)
+		}
+	}
+	if r := role(admin, "GET", "/v1/roles", nil); r.code != http.StatusOK || len(r.body["roles"].([]any)) != len(authz.TenantRoles())+1 {
+		t.Errorf("list: %d %v", r.code, r.body)
+	}
+	if r := role(admin, "PATCH", "/v1/roles/"+authz.Operator, map[string]any{"permissions": []string{}}); r.code != http.StatusBadRequest {
+		t.Errorf("change a built-in role: %d", r.code)
+	}
+
+	// a role manager makes roles within its own rights only
+	if r := role(admin, "POST", "/v1/roles", map[string]any{"name": "rolemgr", "permissions": []string{"role.create:tenant", "role.update:tenant",
+		"role.read:tenant", "job.read:tenant", "job.list:tenant", "entitlement.create:tenant"}}); r.code != http.StatusOK {
+		t.Fatalf("create rolemgr: %d %v", r.code, r.body)
+	}
+	mgr := f.key(t, &f.a, "rolemgr", "mgr")
+	if r := role(mgr, "POST", "/v1/roles", map[string]any{"name": "wide", "permissions": []string{"endpoint.create:tenant"}}); r.code != http.StatusForbidden {
+		t.Errorf("escalation by a new role: %d %v", r.code, r.body)
+	}
+	if r := role(mgr, "POST", "/v1/roles", map[string]any{"name": "narrow", "permissions": []string{"job.read:own"}}); r.code != http.StatusOK {
+		t.Errorf("a role within its rights: %d %v", r.code, r.body)
+	}
+	if r := role(mgr, "PATCH", "/v1/roles/triage", map[string]any{"permissions": []string{"job.read:tenant"}}); r.code != http.StatusForbidden {
+		t.Errorf("removing job.cancel, which it lacks: %d %v", r.code, r.body)
+	}
+	for _, give := range []string{authz.TenantAdmin, "triage"} {
+		r := role(mgr, "POST", "/v1/admin/entitlements", map[string]any{"kind": "oidc", "issuer": f.iss, "subject": "eve", "roles": []string{give}})
+		if r.code != http.StatusForbidden {
+			t.Errorf("giving %s, wider than its own: %d %v", give, r.code, r.body)
+		}
+	}
+	if r := role(admin, "POST", "/v1/admin/entitlements", map[string]any{"kind": "oidc", "issuer": f.iss, "subject": "eve", "roles": []string{"nosuch"}}); r.code != http.StatusBadRequest {
+		t.Errorf("an unknown role: %d %v", r.code, r.body)
+	}
+
+	// in use, then free
+	e := role(admin, "POST", "/v1/admin/entitlements", map[string]any{"kind": "oidc", "issuer": f.iss, "subject": "eve", "roles": []string{"triage"}})
+	if e.code != http.StatusOK {
+		t.Fatalf("entitle eve: %d %v", e.code, e.body)
+	}
+	if r := role(admin, "DELETE", "/v1/roles/triage", nil); r.code != http.StatusConflict {
+		t.Errorf("delete a role in use: %d %v", r.code, r.body)
+	}
+	if r := role(admin, "DELETE", "/v1/admin/entitlements/"+e.body["id"].(string), nil); r.code != http.StatusOK {
+		t.Fatalf("delete the entitlement: %d", r.code)
+	}
+	if r := role(admin, "DELETE", "/v1/roles/triage", nil); r.code != http.StatusOK {
+		t.Errorf("delete a free role: %d %v", r.code, r.body)
+	}
+
+	// a change applies at the next call, and ends a watch it no longer allows
+	if r := role(admin, "POST", "/v1/roles", map[string]any{"name": "watcher", "permissions": []string{"job.read:tenant"}}); r.code != http.StatusOK {
+		t.Fatal(r.body)
+	}
+	w := f.key(t, &f.a, "watcher", "w")
+	if r := role(w, "GET", "/v1/endpoints", nil); r.code != http.StatusForbidden {
+		t.Errorf("before the change: %d", r.code)
+	}
+	if r := role(admin, "PATCH", "/v1/roles/watcher", map[string]any{"permissions": []string{"job.read:tenant", "endpoint.list:tenant"}}); r.code != http.StatusOK {
+		t.Fatal(r.body)
+	}
+	if r := role(w, "GET", "/v1/endpoints", nil); r.code != http.StatusOK {
+		t.Errorf("after the change: %d", r.code)
+	}
+	stream, err := f.grpc(t).WatchJob(as(w), &vehov1.JobRef{Id: f.running(t, f.a)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.Recv(); err != nil {
+		t.Fatal(err)
+	}
+	role(admin, "PATCH", "/v1/roles/watcher", map[string]any{"permissions": []string{"endpoint.list:tenant"}})
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := stream.Recv(); err != nil {
+			if status.Code(err) != codes.Unauthenticated {
+				t.Errorf("the watch ended with %v", err)
+			}
+			return
+		}
+	}
+	t.Error("the watch outlived the change of its role")
 }

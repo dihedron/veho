@@ -86,11 +86,18 @@ var permissions = map[string]string{
 	"/veho.v1.AdminService/GetSettings":           "settings.read",
 	"/veho.v1.AdminService/UpdateSettings":        "settings.update",
 
+	"/veho.v1.RoleService/ListPermissions": permIdentified,
+	"/veho.v1.RoleService/ListRoles":       "role.list",
+	"/veho.v1.RoleService/GetRole":         "role.read",
+	"/veho.v1.RoleService/CreateRole":      "role.create",
+	"/veho.v1.RoleService/UpdateRole":      "role.update",
+	"/veho.v1.RoleService/DeleteRole":      "role.delete",
+
 	"/veho.v1.IdentityService/WhoAmI": permIdentified,
 }
 
 // noTenant methods may be called by an OIDC identity that names no tenant.
-var noTenant = map[string]bool{"/veho.v1.IdentityService/WhoAmI": true}
+var noTenant = map[string]bool{"/veho.v1.IdentityService/WhoAmI": true, "/veho.v1.RoleService/ListPermissions": true}
 
 type noTenantKey struct{}
 
@@ -116,6 +123,9 @@ var sensitive = map[string]bool{
 	"/veho.v1.AdminService/CreateEntitlement":     true,
 	"/veho.v1.AdminService/UpdateSettings":        true,
 	"/veho.v1.PolicyService/SetGrants":            true,
+	"/veho.v1.RoleService/CreateRole":             true,
+	"/veho.v1.RoleService/UpdateRole":             true,
+	"/veho.v1.RoleService/DeleteRole":             true,
 }
 
 // steppedUp is false when p's issuer asks for step-up and p's login is not

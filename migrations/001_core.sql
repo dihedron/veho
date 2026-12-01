@@ -559,6 +559,62 @@ GRANT EXECUTE ON FUNCTION veho.quiet_jobs(interval, int), veho.expired_jobs(int)
 	veho.job_tenant(uuid), veho.state_counts() TO veho_worker;
 
 -- ---------------------------------------------------------------------------
+-- A tenant's own roles (veho-authentication.md §3.4): sets of permissions,
+-- entity.action:scope, which the API checks against its catalogue. The
+-- built-in roles are in the code (internal/authz), not here.
+
+CREATE TABLE veho.roles (
+	tenant_id   uuid NOT NULL REFERENCES veho.tenants (id),
+	name        text NOT NULL CHECK (name ~ '^[a-z][a-z0-9-]{0,62}$'
+	              AND name NOT IN ('tenant-admin', 'operator', 'reader', 'submitter', 'integrator', 'platform-admin')),
+	permissions text[] NOT NULL CHECK (cardinality(permissions) <= 256),
+	created_at  timestamptz NOT NULL DEFAULT now(),
+	updated_at  timestamptz NOT NULL DEFAULT now(),
+	PRIMARY KEY (tenant_id, name)
+);
+
+ALTER TABLE veho.roles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON veho.roles
+	USING (tenant_id = veho.current_tenant()) WITH CHECK (tenant_id = veho.current_tenant());
+GRANT SELECT, INSERT, UPDATE, DELETE ON veho.roles TO veho_api;
+
+-- check_roles refuses roles that are neither built in nor the tenant's own,
+-- and platform-admin anywhere but alone and without a tenant. A custom
+-- role's row is locked (KEY SHARE) until the end of the transaction, so that
+-- a concurrent deletion waits and then finds it in use. SQLSTATE VHR02 is
+-- the API's invalid_request.
+CREATE FUNCTION veho.check_roles(p_tenant uuid, p_roles text[]) RETURNS void
+LANGUAGE plpgsql
+AS $$
+DECLARE
+	r text;
+BEGIN
+	FOREACH r IN ARRAY p_roles LOOP
+		IF r = 'platform-admin' THEN
+			IF p_tenant IS NOT NULL OR cardinality(p_roles) <> 1 THEN
+				RAISE EXCEPTION 'platform-admin is a role of the platform, alone' USING ERRCODE = 'VHR02';
+			END IF;
+		ELSIF p_tenant IS NULL THEN
+			RAISE EXCEPTION 'the platform has the role platform-admin only' USING ERRCODE = 'VHR02';
+		ELSIF r NOT IN ('tenant-admin', 'operator', 'reader', 'submitter', 'integrator') THEN
+			PERFORM 1 FROM veho.roles WHERE tenant_id = p_tenant AND name = r FOR KEY SHARE;
+			IF NOT FOUND THEN
+				RAISE EXCEPTION 'no role % in the tenant', r USING ERRCODE = 'VHR02';
+			END IF;
+		END IF;
+	END LOOP;
+END
+$$;
+
+CREATE FUNCTION veho.entitlements_roles() RETURNS trigger
+LANGUAGE plpgsql
+AS $$ BEGIN PERFORM veho.check_roles(NEW.tenant_id, NEW.roles); RETURN NEW; END $$;
+
+CREATE FUNCTION veho.service_accounts_role() RETURNS trigger
+LANGUAGE plpgsql
+AS $$ BEGIN PERFORM veho.check_roles(NEW.tenant_id, ARRAY[NEW.role]); RETURN NEW; END $$;
+
+-- ---------------------------------------------------------------------------
 -- The API's service accounts and their keys (.specs/veho-api-server.md §4,
 -- veho-authentication.md §8.3). A platform service account has no tenant;
 -- every other one has. Grants name the account (key:<name>), so that its
@@ -568,12 +624,14 @@ CREATE TABLE veho.service_accounts (
 	id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	tenant_id   uuid REFERENCES veho.tenants (id),
 	name        text NOT NULL CHECK (name <> ''),
-	-- a built-in role (veho-authentication.md §3.3)
-	role        text NOT NULL CHECK (role IN ('tenant-admin', 'operator', 'reader', 'submitter', 'integrator', 'platform-admin')),
+	-- a built-in role or the tenant's own (veho-authentication.md §3.3, §3.4)
+	role        text NOT NULL,
 	created_at  timestamptz NOT NULL DEFAULT now(),
 	disabled_at timestamptz,
 	CHECK ((role = 'platform-admin') = (tenant_id IS NULL))
 );
+CREATE TRIGGER service_accounts_role BEFORE INSERT OR UPDATE OF role ON veho.service_accounts
+	FOR EACH ROW EXECUTE FUNCTION veho.service_accounts_role();
 CREATE UNIQUE INDEX service_accounts_name ON veho.service_accounts (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), name);
 
 -- A key's expiry is mandatory (AU-14).
@@ -626,7 +684,7 @@ CREATE TRIGGER api_keys_limit BEFORE INSERT ON veho.api_keys
 -- is known; the caller compares the hash. It records the use at most once
 -- a minute.
 CREATE FUNCTION veho.authenticate_key(p_id text)
-RETURNS TABLE (tenant_id uuid, tenant text, name text, role text, sha256 bytea, valid boolean)
+RETURNS TABLE (tenant_id uuid, tenant text, name text, role text, permissions text[], sha256 bytea, valid boolean)
 LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
 	WITH k AS (
@@ -634,7 +692,8 @@ AS $$
 		 WHERE id = p_id AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
 		RETURNING id
 	)
-	SELECT s.tenant_id, coalesce((SELECT t.name FROM veho.tenants t WHERE t.id = s.tenant_id), 'platform'), s.name, s.role, a.sha256,
+	SELECT s.tenant_id, coalesce((SELECT t.name FROM veho.tenants t WHERE t.id = s.tenant_id), 'platform'), s.name, s.role,
+	       (SELECT r.permissions FROM veho.roles r WHERE r.tenant_id = s.tenant_id AND r.name = s.role), a.sha256,
 	       a.revoked_at IS NULL AND a.expires_at > now() AND s.disabled_at IS NULL
 	         AND (s.tenant_id IS NULL OR (SELECT t.state = 'active' FROM veho.tenants t WHERE t.id = s.tenant_id))
 	  FROM veho.api_keys a JOIN veho.service_accounts s ON s.id = a.service_account_id
@@ -659,13 +718,15 @@ CREATE TABLE veho.entitlements (
 	subject    text CHECK (subject <> ''),
 	"group"    text CHECK ("group" <> ''),
 	-- the roles it makes available; a call activates one (veho-authentication.md §4)
-	roles      text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 16
-	             AND roles <@ ARRAY['tenant-admin', 'operator', 'reader', 'submitter', 'integrator', 'platform-admin']),
+	-- built in or the tenant's own (check_roles)
+	roles      text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 16),
 	created_at timestamptz NOT NULL DEFAULT now(),
 	CHECK ((subject IS NULL) <> ("group" IS NULL)),
 	CHECK ((tenant_id IS NULL) = (roles = ARRAY['platform-admin']))
 );
 CREATE INDEX entitlements_lookup ON veho.entitlements (kind, issuer);
+CREATE TRIGGER entitlements_roles BEFORE INSERT OR UPDATE OF roles ON veho.entitlements
+	FOR EACH ROW EXECUTE FUNCTION veho.entitlements_roles();
 
 ALTER TABLE veho.entitlements ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON veho.entitlements
@@ -675,10 +736,12 @@ CREATE POLICY tenant_isolation ON veho.entitlements
 -- that the caller named, or its platform-admin ones for 'platform'; another
 -- tenant's can change nothing (veho-authentication.md §4).
 CREATE FUNCTION veho.entitlements_for(p_tenant text, p_kind text, p_issuer text, p_subject text, p_groups text[])
-RETURNS TABLE (tenant_id uuid, roles text[])
+RETURNS TABLE (tenant_id uuid, roles text[], custom jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
-	SELECT e.tenant_id, e.roles FROM veho.entitlements e
+	SELECT e.tenant_id, e.roles,
+	       (SELECT jsonb_object_agg(r.name, r.permissions) FROM veho.roles r WHERE r.tenant_id = e.tenant_id AND r.name = ANY (e.roles))
+	  FROM veho.entitlements e
 	 WHERE e.kind = p_kind AND e.issuer = p_issuer
 	   AND (e.subject = p_subject OR e."group" = ANY (p_groups))
 	   AND CASE WHEN p_tenant = 'platform' THEN e.tenant_id IS NULL

@@ -164,6 +164,7 @@ func New(o Options) (*Server, error) {
 	vehov1.RegisterEndpointServiceServer(s.grpc, endpoints{s: s})
 	vehov1.RegisterSecretServiceServer(s.grpc, secretsService{s: s})
 	vehov1.RegisterWebhookServiceServer(s.grpc, webhooks{s: s})
+	vehov1.RegisterRoleServiceServer(s.grpc, roles{s: s})
 	vehov1.RegisterTenantServiceServer(s.grpc, tenants{s: s})
 	vehov1.RegisterAdminServiceServer(s.grpc, admin{s: s})
 	vehov1.RegisterAuthServiceServer(s.grpc, authService{s: s})
@@ -217,7 +218,7 @@ func New(o Options) (*Server, error) {
 	}
 	for _, register := range []func(context.Context, *runtime.ServeMux, *grpc.ClientConn) error{
 		vehov1.RegisterPolicyServiceHandler, vehov1.RegisterEndpointServiceHandler, vehov1.RegisterSecretServiceHandler,
-		vehov1.RegisterTenantServiceHandler, vehov1.RegisterAdminServiceHandler, vehov1.RegisterWebhookServiceHandler,
+		vehov1.RegisterTenantServiceHandler, vehov1.RegisterAdminServiceHandler, vehov1.RegisterWebhookServiceHandler, vehov1.RegisterRoleServiceHandler,
 		vehov1.RegisterAuthServiceHandler, vehov1.RegisterIdentityServiceHandler,
 	} {
 		if err := register(context.Background(), mux, conn); err != nil {

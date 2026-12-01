@@ -34,6 +34,7 @@ When the API asks for a stronger login (`step_up` on the issuer, for the methods
 | Every role in a tenant | Dashboard (jobs running, accepted, failed in 24 hours, the last failures); Jobs, filtered and paged, as far as the role reaches; a job, with its destinations refreshed every 2 seconds while it runs, its transfers and objects; Policies and their versions; Endpoints (for the roles that read them); Sessions |
 | A role with `job.submit`, `job.cancel`, `job.retry` | Submit a job; cancel and retry one (its own, for a `submitter`) |
 | Anyone a policy's grants allow | A new policy or version in the policy editor; a policy's grants |
+| A role with `role.list`, `role.create`, `role.update` | Roles: the built-in ones and the tenant's own; a role's permissions in a matrix of entities and actions, a scope for each, those the person's role lacks locked |
 | `tenant-admin` | Endpoints created and changed from a form built from the driver's schema, tested and checked (and their checks on the dashboard); Secrets; Webhooks; Service accounts and keys; Entitlements; Settings |
 | Platform administrator | Tenants (create, suspend, quotas); the platform's service accounts; everyone's sessions |
 

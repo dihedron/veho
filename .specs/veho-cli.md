@@ -13,6 +13,7 @@
 | `veho endpoint create \| show \| list \| update \| delete \| test` | `EndpointService` |
 | `veho secret set \| show \| list \| delete` | `SecretService` |
 | `veho serviceaccount create \| list \| show \| disable \| enable \| delete`, `veho apikey create --service-account \| list \| revoke`, `veho entitlement create \| list \| delete`, `veho settings show \| update` | `AdminService` (a tenant admin) |
+| `veho role permissions \| list \| show \| create \| update \| delete` | `RoleService` (`veho-authentication.md` §3.4) |
 | `veho tenant create \| show \| list \| update` | `TenantService` (a platform administrator) |
 | `veho bootstrap tenant \| apikey \| entitlement` | the database, as `veho_migrator` (`veho-api-server.md` §4.3, §4.4) |
 
@@ -25,7 +26,7 @@
 - **The credential is never on the command line** (the process list shows it): `VEHO_TOKEN` (an API key, an OIDC token or a JWT-SVID) or `--token-file` (`VEHO_TOKEN_FILE`); or a client certificate, `--cert-file` and `--key-file` (an X.509-SVID).
 - `--api grpc|rest` (`VEHO_API`), default `grpc` (API-9). Both transports go through one generic call: for REST the client builds each request from the method's `google.api.http` annotation (the path's variables from the request, the rest in the body or the query) and decodes the answer, so the two cannot disagree on a field, and a new method needs no client code beyond its command.
 - `--timeout` [30s] per call.
-- `--as` (`VEHO_ROLE`), amended 2026-12-01: the active role, sent as `X-Veho-Role`, required when the identity has more than one in the tenant (`veho-authentication.md` §4); `veho auth login --tenant --as` stores defaults. (`--as`, since `--role` already names the roles that `serviceaccount create` and `entitlement create` give.) `veho role permissions|list|show|create|update|delete` manages the tenant's roles; `veho apply` takes the kind `Role` (`name`, `permissions: [entity.action:scope, ...]`). `veho entitlement create --role` may be repeated.
+- `--as` (`VEHO_ROLE`), amended 2026-12-01: the active role, sent as `X-Veho-Role`, required when the identity has more than one in the tenant (`veho-authentication.md` §4); `veho auth login --tenant --as` stores defaults. (`--as`, since `--role` already names the roles that `serviceaccount create` and `entitlement create` give.) `veho role permissions|list|show|create|update|delete` manages the tenant's roles (`--permission entity.action:scope`, repeated; `update` replaces them all); a kind `Role` for `veho apply` waits for `apply` itself. `veho entitlement create --role` may be repeated.
 
 ## 3. Output
 

@@ -57,6 +57,12 @@ info:
     JobService accepts, shows, cancels and retries replication jobs.
 
 
+    ## veho.v1.RoleService
+
+
+    RoleService lists the permission catalogue and manages the tenant's roles.
+
+
     ## veho.v1.WebhookService
 
 
@@ -763,6 +769,16 @@ components:
           title: next_cursor
       title: ListObjectsResponse
       additionalProperties: false
+    veho.v1.ListPermissionsResponse:
+      type: object
+      properties:
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/veho.v1.Permission'
+          title: permissions
+      title: ListPermissionsResponse
+      additionalProperties: false
     veho.v1.ListPoliciesResponse:
       type: object
       properties:
@@ -772,6 +788,16 @@ components:
             $ref: '#/components/schemas/veho.v1.Policy'
           title: policies
       title: ListPoliciesResponse
+      additionalProperties: false
+    veho.v1.ListRolesResponse:
+      type: object
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/veho.v1.Role'
+          title: roles
+      title: ListRolesResponse
       additionalProperties: false
     veho.v1.ListSecretsResponse:
       type: object
@@ -939,6 +965,25 @@ components:
       title: Objects
       additionalProperties: false
       description: Objects counts a destination's objects.
+    veho.v1.Permission:
+      type: object
+      properties:
+        entity:
+          type: string
+          title: entity
+          description: job, policy, endpoint, ...
+        action:
+          type: string
+          title: action
+          description: list, read, submit, ...
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+          description: 'The scopes it supports: own, granted, tenant, platform.'
+      title: Permission
+      additionalProperties: false
     veho.v1.Policy:
       type: object
       properties:
@@ -1027,6 +1072,31 @@ components:
             The largest object a job copies, in bytes; unset is 10 GiB, at most
              5 TiB.
       title: Quotas
+      additionalProperties: false
+    veho.v1.Role:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: '[a-z][a-z0-9-]{0,62}, not a built-in role''s.'
+        permissions:
+          type: array
+          items:
+            type: string
+          title: permissions
+          description: entity.action:scope, sorted.
+        builtin:
+          type: boolean
+          title: builtin
+          description: A built-in role, which cannot be changed.
+        created_at:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updated_at:
+          title: updated_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: Role
       additionalProperties: false
     veho.v1.Secret:
       type: object
@@ -2213,6 +2283,26 @@ paths:
           $ref: '#/components/responses/Problem'
         "5XX":
           $ref: '#/components/responses/Problem'
+  /v1/permissions:
+    get:
+      tags:
+        - veho.v1.RoleService
+      summary: ListPermissions
+      description: |-
+        ListPermissions is the catalogue: every entity and action, with the
+         scopes it supports.
+      operationId: veho.v1.RoleService.ListPermissions
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ListPermissionsResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
   /v1/policies:
     get:
       tags:
@@ -2391,6 +2481,149 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/veho.v1.ValidatePolicyResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/roles:
+    get:
+      tags:
+        - veho.v1.RoleService
+      summary: ListRoles
+      description: ListRoles lists the built-in roles and the tenant's own.
+      operationId: veho.v1.RoleService.ListRoles
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ListRolesResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+    post:
+      tags:
+        - veho.v1.RoleService
+      summary: CreateRole
+      description: |-
+        CreateRole defines a role of the tenant: its author must hold every
+         permission it puts in it.
+      operationId: veho.v1.RoleService.CreateRole
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/veho.v1.Role'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.Role'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/roles/{name}:
+    get:
+      tags:
+        - veho.v1.RoleService
+      summary: GetRole
+      operationId: veho.v1.RoleService.GetRole
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.Role'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags:
+        - veho.v1.RoleService
+      summary: DeleteRole
+      description: DeleteRole deletes a role that no entitlement or service account names.
+      operationId: veho.v1.RoleService.DeleteRole
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: name
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.Empty'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+    patch:
+      tags:
+        - veho.v1.RoleService
+      summary: UpdateRole
+      description: |-
+        UpdateRole replaces a role's permissions: its author must hold every
+         permission it adds, widens, removes or narrows.
+      operationId: veho.v1.RoleService.UpdateRole
+      parameters:
+        - name: name
+          in: path
+          description: '[a-z][a-z0-9-]{0,62}, not a built-in role''s.'
+          required: true
+          schema:
+            type: string
+            title: name
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                permissions:
+                  type: array
+                  items:
+                    type: string
+                  title: permissions
+                  description: entity.action:scope, sorted.
+                builtin:
+                  type: boolean
+                  title: builtin
+                  description: A built-in role, which cannot be changed.
+                created_at:
+                  title: created_at
+                  $ref: '#/components/schemas/google.protobuf.Timestamp'
+                updated_at:
+                  title: updated_at
+                  $ref: '#/components/schemas/google.protobuf.Timestamp'
+              title: Role
+              additionalProperties: false
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.Role'
         "4XX":
           $ref: '#/components/responses/Problem'
         "5XX":
@@ -2823,5 +3056,7 @@ tags:
     description: IdentityService tells a caller who it is.
   - name: veho.v1.JobService
     description: JobService accepts, shows, cancels and retries replication jobs.
+  - name: veho.v1.RoleService
+    description: RoleService lists the permission catalogue and manages the tenant's roles.
   - name: veho.v1.WebhookService
     description: WebhookService manages the tenant's webhooks.

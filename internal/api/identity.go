@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -20,7 +21,6 @@ import (
 	"uuid"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/config"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -258,13 +258,14 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 	if !utf8.ValidString(tenant) || strings.ContainsRune(tenant, 0) { // no text of PostgreSQL's
 		return p, errNotEntitled
 	}
-	rows, err := pool.Query(ctx, "select tenant_id, roles from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
+	rows, err := pool.Query(ctx, "select tenant_id, roles, custom from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
 	if err != nil {
 		return Principal{}, fmt.Errorf("api: entitlements: %w", err)
 	}
 	type entitlement struct {
 		Tenant *uuid.UUID
 		Roles  []string
+		Custom map[string][]string // the tenant's own roles among Roles
 	}
 	es, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entitlement])
 	if err != nil {
@@ -274,8 +275,10 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 		return p, errNotEntitled
 	}
 	var available []string
+	custom := map[string][]string{}
 	for _, e := range es {
 		available = append(available, e.Roles...)
+		maps.Copy(custom, e.Custom)
 	}
 	slices.Sort(available)
 	available = slices.Compact(available)
@@ -287,7 +290,7 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 	case !slices.Contains(available, role):
 		return p, errNotEntitled
 	}
-	r, ok := authz.Builtin(role)
+	r, ok := resolve(role, custom[role])
 	if !ok {
 		return p, errNotEntitled
 	}

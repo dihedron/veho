@@ -20,6 +20,7 @@ type Command struct {
 	ServiceAccount ServiceAccountCommand `command:"serviceaccount" description:"Manage the service accounts, whose API keys rotate under their grants"`
 	APIKey         APIKeyCommand         `command:"apikey" description:"Manage the service accounts' API keys"`
 	Entitlement    EntitlementCommand    `command:"entitlement" description:"Manage the entitlements of OIDC and SPIFFE identities in the tenant"`
+	Role           RoleCommand           `command:"role" description:"List the permissions, and manage the tenant's roles"`
 	Settings       SettingsCommand       `command:"settings" description:"Show and change the tenant's settings"`
 	Tenant         TenantCommand         `command:"tenant" description:"Manage the tenants (platform administrators)"`
 }

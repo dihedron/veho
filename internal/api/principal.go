@@ -131,11 +131,12 @@ func authenticate(ctx context.Context, pool *pgxpool.Pool, token, named, namedRo
 		p      Principal
 		tenant string
 		role   string
+		perms  []string
 		sum    []byte
 		valid  bool
 	)
-	err = pool.QueryRow(ctx, "select tenant_id, tenant, name, role, sha256, valid from veho.authenticate_key($1)", id).
-		Scan(&p.Tenant, &tenant, &p.Name, &role, &sum, &valid)
+	err = pool.QueryRow(ctx, "select tenant_id, tenant, name, role, permissions, sha256, valid from veho.authenticate_key($1)", id).
+		Scan(&p.Tenant, &tenant, &p.Name, &role, &perms, &sum, &valid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, errBadKey
 	}
@@ -149,12 +150,24 @@ func authenticate(ctx context.Context, pool *pgxpool.Pool, token, named, namedRo
 	p.id = identity{kind: "api_key", subject: p.Name}
 	p.Name = "key:" + p.Name
 	p.TenantName = tenant
-	r, ok := authz.Builtin(role)
+	r, ok := resolve(role, perms)
 	if !ok || (named != "" && named != tenant) || (namedRole != "" && namedRole != role) {
 		return Principal{Name: p.Name}, errNotEntitled
 	}
 	p.Role = r
 	return p, nil
+}
+
+// resolve is the role name: a built-in one, or the tenant's own with its
+// stored permissions (nil when the tenant has no such role).
+func resolve(name string, stored []string) (authz.Role, bool) {
+	if r, ok := authz.Builtin(name); ok {
+		return r, true
+	}
+	if stored == nil {
+		return authz.Role{}, false
+	}
+	return authz.Stored(name, stored), true
 }
 
 // grantees are the names a grant can give the principal a permission by.

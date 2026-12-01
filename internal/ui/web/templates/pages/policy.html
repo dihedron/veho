@@ -12,7 +12,7 @@
   <p class="hint">Who may use the policy: <span class="mono">key:&lt;name&gt;</span>, <span class="mono">oidc:&lt;issuer&gt;#&lt;sub&gt;</span>, <span class="mono">group:&lt;issuer&gt;#&lt;group&gt;</span> or a SPIFFE ID; clear a row to remove the grant.</p>
   {{range .Grants}}<div class="row">
     <label>Grantee <input name="grantee" value="{{.Grantee}}" class="mono"></label>
-    <label>Permission <select name="permission">{{$p := .Permission}}<option value="submit"{{if eq $p "submit"}} selected{{end}}>submit</option><option value="read"{{if eq $p "read"}} selected{{end}}>read</option><option value="manage"{{if eq $p "manage"}} selected{{end}}>manage</option></select></label>
+    <label>Permission <select name="permission">{{$p := .Permission}}<option value="submit"{{if eq $p "submit"}} selected{{end}}>submit</option><option value="view"{{if eq $p "view"}} selected{{end}}>view</option><option value="read"{{if eq $p "read"}} selected{{end}}>read</option><option value="manage"{{if eq $p "manage"}} selected{{end}}>manage</option></select></label>
   </div>{{end}}
   <div id="grant-errors" class="errors"></div>
   <button type="submit">Save the grants</button>
