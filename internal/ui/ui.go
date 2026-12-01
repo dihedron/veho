@@ -267,6 +267,7 @@ func funcs() template.FuncMap {
 		"badge":      badge,
 		"meter":      meter,
 		"meterLabel": meterLabel,
+		"rungLabels": func() []string { return []string{"none", "own", "granted", "tenant"} },
 		"segments":   segments,
 		"has":        slices.Contains[[]string],
 		"list":       func(v ...string) []string { return v },

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/dihedron/veho/internal/authz"
 	"html/template"
 	"io/fs"
 	"net/url"
@@ -106,7 +107,9 @@ func escaped(t *testing.T, p *pages, h string) {
 		"entitlements": entitlementsPage{Entitlements: []*vehov1.Entitlement{{Id: h, Kind: h, Issuer: h, Subject: h, Group: h, Roles: []string{h}}}, Issuers: []string{h}, Roles: []string{h}},
 		"settings":     &vehov1.TenantSettings{InlinePolicies: h},
 		"roles":        []*vehov1.Role{{Name: h, Permissions: []string{h}}},
-		"role":         roleForm{Name: h, Editable: true, Rows: []matrixRow{{Entity: h, Cells: []matrixCell{{Action: h, Field: h, Selected: h, Scopes: []string{h}}, {Action: h, Field: h, Selected: h, Scopes: []string{h}, Locked: true}}}}},
+		"role": roleForm{Name: h, Editable: true, Tables: []permTable{{Entity: h, Locked: true, Rows: []permRow{
+			{Action: h, Field: h, Selected: h, Rungs: []rung{{Value: h, Label: h, OK: true, Checked: true}, {Label: h}}},
+			{Action: h, Field: h, Selected: h, Locked: true, Rungs: []rung{{Value: h, Label: h, OK: true}}}}}}},
 		"tenants":      []*vehov1.Tenant{{Id: h, Name: h, State: h}},
 		"tenant-admin": &vehov1.Tenant{Id: h, Name: h, State: h, Quotas: &vehov1.Quotas{MaxDestinations: 3, MinRetryInitial: durationpb.New(time.Second)}, Settings: &vehov1.TenantSettings{InlinePolicies: h}},
 		"submit": submitPage{Editor: editor{Tab: "form", JSON: h, JSONError: h, FormError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h},
@@ -285,5 +288,34 @@ func TestCSRFToken(t *testing.T) {
 	a, b := csrfToken("cookie-a"), csrfToken("cookie-b")
 	if a == b || a != csrfToken("cookie-a") || strings.Contains(a, "cookie") || len(a) != 64 {
 		t.Errorf("csrf tokens %q, %q", a, b)
+	}
+}
+
+// The role page's tables: one per tenant entity, job first, the platform's
+// left out, every rung of the ladder present and the unsupported greyed.
+func TestRoleMatrix(t *testing.T) {
+	author, _ := authz.Builtin(authz.TenantAdmin)
+	ts := matrix(authz.Role{Perms: map[string]authz.Scope{"job.cancel": authz.Own}}, author)
+	if len(ts) == 0 || ts[0].Entity != "job" {
+		t.Fatalf("first table: %+v", ts)
+	}
+	seen := map[string]bool{}
+	for _, tb := range ts {
+		seen[tb.Entity] = true
+		for _, r := range tb.Rows {
+			if len(r.Rungs) != 4 || !r.Rungs[0].OK {
+				t.Errorf("%s.%s: rungs %+v", tb.Entity, r.Action, r.Rungs)
+			}
+			if tb.Entity == "job" && r.Action == "cancel" && (r.Rungs[2].OK || !r.Rungs[1].Checked) {
+				t.Errorf("job.cancel: granted is no rung of it, own is held: %+v", r.Rungs)
+			}
+		}
+	}
+	if seen["tenant"] || seen["location"] || !seen["managedaccess"] {
+		t.Errorf("entities: %v", seen)
+	}
+	b := balance(ts, 3)
+	if len(b) != len(ts) || b[0].Entity != "job" {
+		t.Errorf("balance changed the set or the lead: %d", len(b))
 	}
 }

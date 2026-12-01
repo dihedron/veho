@@ -313,7 +313,7 @@ Firm and compact; the primary is the only filled one.
 - **Do** keep indigo for actions, links, the current nav item, focus and running work.
 - **Do** show state with a tinted badge or the copies meter, wherever a job appears.
 - **Do** set IDs, paths, codes and JSON in mono, and every number in tabular figures; right-align numeric columns (`th.num`, `td.num`: progress, phase, objects, bytes, attempt, size, versions, active keys), left-aligned again in stacked mobile rows.
-- **Do** lay the role matrix out in fixed columns: each action's name and its scope select in a grid cell of at least 12.5rem, so actions line up from one entity to the next.
+- **Do** lay a role's permissions out as one panel table per entity: a row per action, four fixed 3.75rem columns for the rungs none, own, granted and tenant, a radio per rung, and the rungs an action lacks as an empty `--surface-2` cell. The tables flow into CSS columns (three at desktop width, `break-inside: avoid`), ordered server-side so the columns balance by rows with `job` first; an entity whose every action the author lacks carries a lock icon in a round neutral bubble, and its locked rows are dimmed and disabled.
 - **Do** put one primary action on the title row, and secondary actions as white buttons.
 - **Do** separate sections inside a panel with a legend over a hairline.
 - **Do** keep transitions to 120ms ease-out on colour, border and shadow, and honour reduced motion.

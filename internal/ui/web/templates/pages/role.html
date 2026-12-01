@@ -1,18 +1,17 @@
 {{define "content"}}{{with .Content}}<h1>{{if .New}}New role{{else}}Role <span class="mono">{{.Name}}</span>{{end}}</h1>
 {{if .Builtin}}<p class="hint">A built-in role: it cannot be changed.</p>{{end}}
 {{if .Editable}}<p class="hint">Choose a scope for each action: <strong>own</strong>, the objects the caller created; <strong>granted</strong>, those its policy grants reach; <strong>tenant</strong>, all of the tenant's. The actions your own role lacks are locked: a role can hold only what its author holds.</p>{{end}}
-<form id="role-form" class="card" method="post" action="/ui/roles{{if not .New}}/{{.Name}}{{end}}" hx-post="/ui/roles{{if not .New}}/{{.Name}}{{end}}" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" hx-status:403="target:#form-errors swap:innerHTML" {{hxnonce}}>
+<form id="role-form" method="post" action="/ui/roles{{if not .New}}/{{.Name}}{{end}}" hx-post="/ui/roles{{if not .New}}/{{.Name}}{{end}}" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" hx-status:403="target:#form-errors swap:innerHTML" {{hxnonce}}>
   {{if .New}}<label>Name <input name="name" required class="mono" pattern="[a-z][a-z0-9\-]{0,62}" aria-describedby="name-hint"></label>
   <p id="name-hint" class="hint">Lower-case letters, digits and dashes; not the name of a built-in role.</p>{{end}}
-  <div class="table-wrap">
-    <table class="matrix">
-      <thead><tr><th scope="col">Entity</th><th scope="col">Actions and their scopes</th></tr></thead>
-      <tbody>{{$edit := .Editable}}{{range .Rows}}
-        <tr><th scope="row" class="mono">{{.Entity}}</th><td><div class="row">{{range .Cells}}
-          <label>{{.Action}} {{if or (not $edit) .Locked}}<select disabled>{{$sel := .Selected}}<option value="">none</option>{{range .Scopes}}<option{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select>{{if .Selected}}<input type="hidden" name="{{.Field}}" value="{{.Selected}}">{{end}}{{else}}<select name="{{.Field}}">{{$sel := .Selected}}<option value="">none</option>{{range .Scopes}}<option{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select>{{end}}</label>{{end}}
-        </div></td></tr>{{end}}
+  <div class="perms">{{$edit := .Editable}}{{range .Tables}}
+    <div class="card table-wrap perm"><table class="matrix">
+      <colgroup><col><col class="c"><col class="c"><col class="c"><col class="c"></colgroup>
+      <thead><tr><th scope="col"><span class="ent"><span class="mono">{{.Entity}}</span>{{if .Locked}}<span class="lock" role="img" aria-label="locked: your role lacks it" title="Locked: your role lacks it"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span>{{end}}</span></th>{{range rungLabels}}<th scope="col" class="rung">{{.}}</th>{{end}}</tr></thead>
+      <tbody>{{range .Rows}}{{$row := .}}{{$off := or (not $edit) .Locked}}
+        <tr{{if and $edit .Locked}} class="is-off"{{end}}><th scope="row">{{.Action}}{{if and $edit .Locked .Selected}}<input type="hidden" name="{{.Field}}" value="{{.Selected}}">{{end}}</th>{{range .Rungs}}{{if .OK}}<td class="rung"><input type="radio" name="{{$row.Field}}" value="{{.Value}}"{{if .Checked}} checked{{end}}{{if $off}} disabled{{end}} aria-label="{{$row.Field}}: {{.Label}}"></td>{{else}}<td class="rung na"></td>{{end}}{{end}}</tr>{{end}}
       </tbody>
-    </table>
+    </table></div>{{end}}
   </div>
   <div id="form-errors" class="errors"></div>
   {{if .Editable}}<button type="submit">{{if .New}}Create{{else}}Save{{end}}</button>{{end}}

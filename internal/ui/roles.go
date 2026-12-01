@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
@@ -38,18 +40,32 @@ func (s *Server) roles(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, http.StatusOK, "roles", p)
 }
 
-// matrixCell is one action of an entity: a choice of scope.
-type matrixCell struct {
+// rungs are the matrix's columns: no scope, then the ladder up to the
+// tenant (veho-authentication.md §3.2).
+var rungs = []authz.Scope{authz.None, authz.Own, authz.Granted, authz.Tenant}
+
+// rung is one column of an action's row: a radio, or a greyed cell where
+// the action has no such scope.
+type rung struct {
+	Value   string // "" for none
+	Label   string
+	OK      bool
+	Checked bool
+}
+
+// permRow is one action of an entity: its rungs, one radio group.
+type permRow struct {
 	Action, Field, Selected string
-	Scopes                  []string
+	Rungs                   []rung
 	// Locked: the person's role lacks the action, so it cannot change it.
 	Locked bool
 }
 
-// matrixRow is an entity's actions.
-type matrixRow struct {
+// permTable is an entity's table; Locked when every action is.
+type permTable struct {
 	Entity string
-	Cells  []matrixCell
+	Rows   []permRow
+	Locked bool
 }
 
 type roleForm struct {
@@ -57,32 +73,51 @@ type roleForm struct {
 	New      bool
 	Builtin  bool
 	Editable bool
-	Rows     []matrixRow
+	Tables   []permTable
 }
 
-// matrix lays the catalogue out by entity, with role's scopes selected;
-// the scopes past the tenant are left out, and the actions that author does
-// not hold are locked.
-func matrix(role, author authz.Role) []matrixRow {
-	var rows []matrixRow
+// matrix lays the catalogue out as one table per entity, with role's
+// scopes selected and the actions author does not hold locked, ordered for
+// three balanced columns (balance).
+func matrix(role, author authz.Role) []permTable {
+	var ts []permTable
 	for _, e := range authz.Catalogue() {
-		var scopes []string
-		for _, sc := range e.Scopes {
-			if sc <= authz.Tenant {
-				scopes = append(scopes, sc.String())
-			}
-		}
-		if len(scopes) == 0 {
+		if e.Scopes[0] > authz.Tenant { // the platform's entities
 			continue
 		}
 		perm := e.Entity + "." + e.Action
-		if len(rows) == 0 || rows[len(rows)-1].Entity != e.Entity {
-			rows = append(rows, matrixRow{Entity: e.Entity})
+		if len(ts) == 0 || ts[len(ts)-1].Entity != e.Entity {
+			ts = append(ts, permTable{Entity: e.Entity, Locked: true})
 		}
-		c := matrixCell{Action: e.Action, Field: "p:" + perm, Selected: role.Scope(perm).String(), Scopes: scopes, Locked: author.Scope(perm) == authz.None}
-		rows[len(rows)-1].Cells = append(rows[len(rows)-1].Cells, c)
+		sel := role.Scope(perm)
+		r := permRow{Action: e.Action, Field: "p:" + perm, Selected: sel.String(), Locked: author.Scope(perm) == authz.None}
+		for _, sc := range rungs {
+			r.Rungs = append(r.Rungs, rung{Value: sc.String(), Label: cmp.Or(sc.String(), "none"),
+				OK: sc == authz.None || slices.Contains(e.Scopes, sc), Checked: sc == sel})
+		}
+		t := &ts[len(ts)-1]
+		t.Rows = append(t.Rows, r)
+		t.Locked = t.Locked && r.Locked
 	}
-	return rows
+	return balance(ts, 3)
+}
+
+// balance orders tables for n columns of near equal height (a table's
+// rows and its head): the first stays first, the rest go, tallest first,
+// to the shortest column; the columns follow one another.
+func balance(ts []permTable, n int) []permTable {
+	if len(ts) == 0 {
+		return ts
+	}
+	cols, height := make([][]permTable, n), make([]int, n)
+	cols[0], height[0] = []permTable{ts[0]}, len(ts[0].Rows)+1
+	rest := slices.Clone(ts[1:])
+	slices.SortStableFunc(rest, func(a, b permTable) int { return len(b.Rows) - len(a.Rows) })
+	for _, t := range rest {
+		c := slices.Index(height, slices.Min(height))
+		cols[c], height[c] = append(cols[c], t), height[c]+len(t.Rows)+1
+	}
+	return slices.Concat(cols...)
 }
 
 // rolePerms reads the matrix of a submitted form.
@@ -122,7 +157,7 @@ func (s *Server) rolePage(w http.ResponseWriter, r *http.Request) {
 		}
 		rp.Editable = rp.Editable && !rp.Builtin
 	}
-	rp.Rows = matrix(cur, author)
+	rp.Tables = matrix(cur, author)
 	p.Content = rp
 	s.page(w, r, http.StatusOK, "role", p)
 }

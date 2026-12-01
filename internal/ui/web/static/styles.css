@@ -309,12 +309,6 @@ td button { min-height: 1.75rem; padding: 0.25rem 0.625rem; font-size: 0.8125rem
 .tabs [role="tab"]:hover { background: transparent; color: var(--text); }
 .tabs [role="tab"][aria-selected="true"] { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 600; }
 
-/* The roles' permission matrix */
-table.matrix th[scope="row"] { width: 10rem; background: transparent; color: var(--text); font-size: 0.8125rem; }
-table.matrix .row { gap: 0.5rem 1rem; }
-table.matrix label { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 0.375rem; margin: 0; font-weight: 500; color: var(--text-2); }
-table.matrix select { width: auto; min-height: 1.75rem; padding: 0.125rem 0.375rem; font-size: 0.8125rem; }
-
 /* Login and the pages before a tenant */
 .login { margin: 0 auto; }
 .login .card { padding: 2rem; }
@@ -398,7 +392,23 @@ td.mono { white-space: nowrap; }
 @media (max-width: 56rem) { #job-live > .actions { top: 1.25rem; right: 1rem; } }
 th.num { text-align: right; }
 
-/* The role matrix: actions in fixed columns, each action's name beside its scope */
-table.matrix .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 0.5rem 1.5rem; align-items: center; }
-table.matrix label { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: 0.5rem; }
-table.matrix select { width: 100%; }
+/* The role's permissions: a table per entity, a row per action, a radio per
+   rung of the scope ladder; tables flow into balanced columns */
+.perms { columns: 3 19rem; column-gap: 1rem; margin-bottom: 1.25rem; }
+.perms .card { margin: 0 0 1rem; break-inside: avoid; }
+.perm table { table-layout: fixed; }
+.perm col.c { width: 3.75rem; }
+.perm thead th:first-child { color: var(--text); font-size: 0.8125rem; }
+.perm .ent { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 600; }
+.perm .lock { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--neutral-bg); color: var(--neutral-ink); }
+.perm .lock .icon { width: 12px; height: 12px; stroke-width: 2; }
+.perm tbody th[scope="row"] { background: transparent; color: var(--text); font-weight: 500; font-size: 0.8125rem; }
+.perm .rung { text-align: center; padding-inline: 0.25rem; }
+.perm th.rung { font-size: 0.75rem; }
+.perm td.rung input { width: 1rem; height: 1rem; margin: 0; cursor: pointer; }
+.perm td.rung input:disabled { cursor: not-allowed; }
+.perm td.na { background: var(--surface-2); }
+.perm tr.is-off > * { opacity: 0.55; }
+.perm tbody td, .perm tbody th { padding-block: 0.4375rem; }
+#role-form > label { max-width: 40rem; }
+#role-form + .actions { margin-top: 1rem; }
