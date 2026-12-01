@@ -34,6 +34,7 @@ const (
 	EndpointService_CheckEndpoint_FullMethodName      = "/veho.v1.EndpointService/CheckEndpoint"
 	EndpointService_ListEndpointChecks_FullMethodName = "/veho.v1.EndpointService/ListEndpointChecks"
 	EndpointService_GetEndpointCheck_FullMethodName   = "/veho.v1.EndpointService/GetEndpointCheck"
+	EndpointService_ListDrivers_FullMethodName        = "/veho.v1.EndpointService/ListDrivers"
 )
 
 // EndpointServiceClient is the client API for EndpointService service.
@@ -57,6 +58,9 @@ type EndpointServiceClient interface {
 	// ListEndpointChecks lists the endpoint's last checks, newest first.
 	ListEndpointChecks(ctx context.Context, in *EndpointName, opts ...grpc.CallOption) (*ListEndpointChecksResponse, error)
 	GetEndpointCheck(ctx context.Context, in *EndpointCheckName, opts ...grpc.CallOption) (*EndpointCheck, error)
+	// ListDrivers lists this node's drivers and their configuration schemas
+	// (PLG-10), for a form of an endpoint's configuration.
+	ListDrivers(ctx context.Context, in *ListDriversRequest, opts ...grpc.CallOption) (*ListDriversResponse, error)
 }
 
 type endpointServiceClient struct {
@@ -157,6 +161,16 @@ func (c *endpointServiceClient) GetEndpointCheck(ctx context.Context, in *Endpoi
 	return out, nil
 }
 
+func (c *endpointServiceClient) ListDrivers(ctx context.Context, in *ListDriversRequest, opts ...grpc.CallOption) (*ListDriversResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDriversResponse)
+	err := c.cc.Invoke(ctx, EndpointService_ListDrivers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // EndpointServiceServer is the server API for EndpointService service.
 // All implementations must embed UnimplementedEndpointServiceServer
 // for forward compatibility.
@@ -178,6 +192,9 @@ type EndpointServiceServer interface {
 	// ListEndpointChecks lists the endpoint's last checks, newest first.
 	ListEndpointChecks(context.Context, *EndpointName) (*ListEndpointChecksResponse, error)
 	GetEndpointCheck(context.Context, *EndpointCheckName) (*EndpointCheck, error)
+	// ListDrivers lists this node's drivers and their configuration schemas
+	// (PLG-10), for a form of an endpoint's configuration.
+	ListDrivers(context.Context, *ListDriversRequest) (*ListDriversResponse, error)
 	mustEmbedUnimplementedEndpointServiceServer()
 }
 
@@ -214,6 +231,9 @@ func (UnimplementedEndpointServiceServer) ListEndpointChecks(context.Context, *E
 }
 func (UnimplementedEndpointServiceServer) GetEndpointCheck(context.Context, *EndpointCheckName) (*EndpointCheck, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetEndpointCheck not implemented")
+}
+func (UnimplementedEndpointServiceServer) ListDrivers(context.Context, *ListDriversRequest) (*ListDriversResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListDrivers not implemented")
 }
 func (UnimplementedEndpointServiceServer) mustEmbedUnimplementedEndpointServiceServer() {}
 func (UnimplementedEndpointServiceServer) testEmbeddedByValue()                         {}
@@ -398,6 +418,24 @@ func _EndpointService_GetEndpointCheck_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _EndpointService_ListDrivers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDriversRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EndpointServiceServer).ListDrivers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EndpointService_ListDrivers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EndpointServiceServer).ListDrivers(ctx, req.(*ListDriversRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // EndpointService_ServiceDesc is the grpc.ServiceDesc for EndpointService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -440,6 +478,10 @@ var EndpointService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetEndpointCheck",
 			Handler:    _EndpointService_GetEndpointCheck_Handler,
+		},
+		{
+			MethodName: "ListDrivers",
+			Handler:    _EndpointService_ListDrivers_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

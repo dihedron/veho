@@ -1,0 +1,29 @@
+{{define "content"}}{{with .Content}}{{$e := .Endpoint}}<h1>Endpoint <span class="mono">{{$e.Name}}</span></h1>
+{{if .Admin}}<div class="actions">
+  <a class="button" href="/ui/endpoints/{{$e.Name}}/edit">Edit</a>
+  <button class="button-secondary" hx-post="/ui/endpoints/{{$e.Name}}/test" hx-target="#endpoint-result" hx-swap="innerHTML" {{hxnonce}}>Test</button>
+  <button class="button-secondary" hx-post="/ui/endpoints/{{$e.Name}}/check" {{hxnonce}}>Check the network</button>
+</div>
+<div id="endpoint-result" aria-live="polite"></div>{{end}}
+<div class="card">
+  <dl class="facts">
+    <dt>Driver</dt><dd>{{$e.Driver}}</dd>
+    <dt>Location</dt><dd>{{$e.Location}}</dd>
+    <dt>Credential</dt><dd class="mono">{{or $e.CredentialRef "none"}}</dd>
+    <dt>Created</dt><dd>{{ts $e.CreatedAt}}</dd>
+  </dl>
+  <h2>Configuration</h2>
+  <pre class="mono">{{.Config}}</pre>
+</div>
+{{if .Admin}}<h2>Network checks</h2>
+{{range .Checks}}<div class="card table-wrap">
+  <p>{{ts .CreatedAt}}: <span class="badge">{{.State}}</span>{{with .Error}} <span class="alert">{{.}}</span>{{end}}</p>
+  <table>
+    <thead><tr><th scope="col">Node</th><th scope="col">Region</th><th scope="col">Flow</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
+    <tbody>{{range $n := .Nodes}}{{if not .Answered}}<tr><td class="mono">{{.Node}}</td><td>{{.Region}}</td><td colspan="4" class="muted">did not answer</td></tr>{{end}}{{range .Results}}
+      <tr><td class="mono">{{$n.Node}}</td><td>{{$n.Region}}</td><td>{{.Purpose}} <span class="mono">{{.Host}}:{{.Port}}</span></td><td class="mono">{{.Address}}</td>
+        <td><span class="badge{{if eq .Status "reachable"}} badge-success{{else if eq .Status "unreachable"}} badge-danger{{end}}">{{.Status}}</span></td><td>{{.Reason}}</td></tr>{{end}}{{end}}
+    </tbody>
+  </table>
+</div>{{else}}<p class="muted">No check yet.</p>{{end}}{{end}}
+{{end}}{{end}}

@@ -28,6 +28,11 @@ func TestEndpoints(t *testing.T) {
 	if r := f.rest(t, "GET", "/v1/endpoints/e1", f.keys["a-viewer"], nil); r.code != http.StatusOK || r.body["location"] != "lab-a" {
 		t.Errorf("get: %d %v", r.code, r.body)
 	}
+	// the drivers and their schemas, for a viewer
+	if r := f.rest(t, "GET", "/v1/drivers", f.keys["a-viewer"], nil); r.code != http.StatusOK || len(r.body["drivers"].([]any)) == 0 ||
+		r.body["drivers"].([]any)[0].(map[string]any)["config_schema"].(map[string]any)["type"] != "object" {
+		t.Errorf("drivers: %d %v", r.code, r.body)
+	}
 	if r := f.rest(t, "GET", "/v1/endpoints", f.keys["a-viewer"], nil); len(r.body["endpoints"].([]any)) != 4 {
 		t.Errorf("list: %v", r.body)
 	}

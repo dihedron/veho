@@ -1,0 +1,7 @@
+{{define "once"}}<div class="card card-danger" role="alert">
+  <h2>{{.What}}</h2>
+  <p><strong>Copy it now: veho shows it this once, and keeps only what verifies it.</strong></p>
+  <pre id="once-value" class="mono">{{.Value}}</pre>
+  <p class="actions"><button type="button" class="button-secondary" data-copy="once-value">Copy</button> <a class="button" href="{{.Back}}">Done</a></p>
+</div>{{end}}
+{{define "webhook-test"}}{{if .Ok}}<p class="alert badge-success" role="status">The receiver answered {{.Status}}.</p>{{else}}<p class="alert" role="alert">The test failed: {{.Class}}{{with .Status}} (HTTP {{.}}){{end}}.</p>{{end}}{{end}}

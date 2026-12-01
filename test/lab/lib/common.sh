@@ -95,7 +95,7 @@ lab_gateway() { printf '%s.1' "$(prefix24 "$LAB_SUBNET")"; }
 lxd_ip() { printf '%s.%s' "$(prefix24 "$LAB_SUBNET")" "$LAB_LXD_HOST"; }
 
 # inner_ip NAME: an inner instance's address: db-X .10, s3-X .20, veho-X1 .31,
-# veho-X2 .32, in region X's subnet.
+# veho-X2 .32, kc-X .70, in region X's subnet.
 inner_ip() {
 	local name="$1" region host
 	case "$name" in
@@ -105,6 +105,7 @@ inner_ip() {
 	proxy-?) region="${name#proxy-}" host=50 ;;
 	zot-?) region="${name#zot-}" host=60 ;;
 	dist-?) region="${name#dist-}" host=61 ;;
+	kc-?) region="${name#kc-}" host=70 ;;
 	veho-??) region="${name:5:1}" host="3${name:6:1}" ;;
 	*) die "no address for $name" ;;
 	esac

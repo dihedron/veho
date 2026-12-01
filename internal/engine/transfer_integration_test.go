@@ -219,6 +219,7 @@ type jobState struct {
 	Transfers           map[string]string
 	Attempts            map[string]int
 	LastError           map[string]string
+	JobError            string // the job's own last error's class
 }
 
 func (j job) state(t *testing.T) jobState {
@@ -227,7 +228,8 @@ func (j job) state(t *testing.T) jobState {
 	s := jobState{Transfers: map[string]string{}, Attempts: map[string]int{}, LastError: map[string]string{}}
 	if err := store.InTenant(ctx, j.f.api, j.f.tenant, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `select state, copies_done, satisfied_at is not null, completed_at is not null, settled_at is not null,
-			coalesce((select digest from veho.job_objects o where o.job_id = j.id and o.object_no = 0), '') from veho.jobs j where id = $1`, j.id).Scan(&s.State, &s.Copies, &s.Satisfied, &s.Complete, &s.Settled, &s.Digest); err != nil {
+			coalesce((select digest from veho.job_objects o where o.job_id = j.id and o.object_no = 0), ''), coalesce(j.last_error->>'class', '')
+			from veho.jobs j where id = $1`, j.id).Scan(&s.State, &s.Copies, &s.Satisfied, &s.Complete, &s.Settled, &s.Digest, &s.JobError); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `select e.name, t.state, t.attempt, coalesce(t.last_error->>'class', '') from veho.transfers t
@@ -366,7 +368,8 @@ func TestRetries(t *testing.T) {
 	f.flaky.set(func(int) error { return plugin.Wrapf(plugin.Permanent, "forbidden") })
 	j = f.submit(t, srcDir, 6*mib, destPolicy(2, "", "ok", "fl"))
 	j.run(t, "fl")
-	if s := j.state(t); s.State != "FAILED" || s.Transfers["fl"] != "FAILED" || s.Attempts["fl"] != 1 || s.Transfers["ok"] != "CANCELLED" || !s.Settled {
+	if s := j.state(t); s.State != "FAILED" || s.Transfers["fl"] != "FAILED" || s.Attempts["fl"] != 1 || s.Transfers["ok"] != "CANCELLED" || !s.Settled ||
+		s.JobError != s.LastError["fl"] || s.JobError == "" { // the job says why, from its failed destination
 		t.Errorf("permanent, 2 of 2: %+v", s)
 	}
 	j.run(t, "ok") // its workflow finds it cancelled and ends

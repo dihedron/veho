@@ -1,0 +1,1 @@
+{{define "endpoint-test"}}{{if .Ok}}<p class="alert badge-success" role="status">The test passed: the endpoint opens, and its stat, write and delete work.</p>{{else}}<p class="alert" role="alert">The test failed at <strong>{{.Step}}</strong>: <span class="mono">{{.Code}}</span> {{.Message}}</p>{{end}}{{end}}

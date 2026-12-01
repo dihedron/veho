@@ -1,0 +1,25 @@
+{{define "content"}}{{with .Content}}<h1>Tenant <span class="mono">{{.Name}}</span></h1>
+<div class="card">
+  <dl class="facts">
+    <dt>ID</dt><dd class="mono">{{.Id}}</dd>
+    <dt>State</dt><dd>{{.State}}</dd>
+    <dt>Created</dt><dd>{{ts .CreatedAt}}</dd>
+    {{with .Settings}}<dt>Inline policies</dt><dd>{{.InlinePolicies}}</dd>{{end}}
+  </dl>
+</div>
+<form class="card" method="post" action="/ui/tenants/{{.Id}}" hx-post="/ui/tenants/{{.Id}}" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" {{hxnonce}}>
+  <label>State <select name="state">{{$st := .State}}{{range list "active" "suspended"}}<option{{if eq . $st}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <p class="hint">A suspended tenant's people and keys are refused, and its jobs stop.</p>
+  <fieldset><legend>Quotas</legend>{{with .Quotas}}
+    <label>Destinations of a policy, at most <input name="max_destinations" inputmode="numeric" value="{{with .MaxDestinations}}{{.}}{{end}}"></label>
+    <label>Active jobs, at most <input name="max_active_jobs" inputmode="numeric" value="{{with .MaxActiveJobs}}{{.}}{{end}}"></label>
+    <label>Objects of a job, at most <input name="max_objects_per_job" inputmode="numeric" value="{{with .MaxObjectsPerJob}}{{.}}{{end}}"></label>
+    <label>Transfers of a job, at most <input name="max_transfers_per_job" inputmode="numeric" value="{{with .MaxTransfersPerJob}}{{.}}{{end}}"></label>
+    <label>An object's size in bytes, at most <input name="max_object_size" inputmode="numeric" value="{{with .MaxObjectSize}}{{.}}{{end}}"></label>
+    <label>A policy's first retry, at least <input name="min_retry_initial" value="{{with .MinRetryInitial}}{{.AsDuration}}{{end}}" placeholder="1s"></label>
+    <label>A policy's retry interval, at most <input name="max_retry_interval" value="{{with .MaxRetryInterval}}{{.AsDuration}}{{end}}" placeholder="1h"></label>
+  {{end}}<p class="hint">An empty field stays as it is.</p></fieldset>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Save</button>
+</form>
+{{end}}{{end}}

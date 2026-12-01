@@ -11,8 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/dihedron/veho/pkg/plugin"
 	"github.com/dihedron/veho/pkg/plugin/conformance"
@@ -95,7 +94,7 @@ func TestSource(t *testing.T) {
 	f := newFakeGlance(t, 9)
 	c := open(t, f, "")
 	ctx := context.Background()
-	id := uuid.NewString()
+	id := uuid.New().String()
 	f.add(id, "src", []byte("0123456789"))
 	ref := plugin.Ref{Key: id}
 	info, err := c.Stat(ctx, ref)
@@ -226,7 +225,7 @@ func TestDestination(t *testing.T) {
 	}
 	_ = u.Abort(ctx)
 	// a name that is a UUID, and a destination without formats
-	if _, err := c.Begin(ctx, plugin.Ref{Key: uuid.NewString()}, plugin.ObjectInfo{}, plugin.PutOptions{}); plugin.ClassOf(err) != plugin.Permanent {
+	if _, err := c.Begin(ctx, plugin.Ref{Key: uuid.New().String()}, plugin.ObjectInfo{}, plugin.PutOptions{}); plugin.ClassOf(err) != plugin.Permanent {
 		t.Fatalf("UUID name: %v", err)
 	}
 	ca, _ := json.Marshal(f.ca())

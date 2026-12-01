@@ -204,6 +204,8 @@ func RewrapDEKs(ctx context.Context, conn *pgx.Conn, src UnwrapKeySource, batch 
 	}
 	rows, err := conn.Query(ctx, `update veho.kek k set state = 'retired', retired_at = now()
 		where state = 'retiring' and not exists (select 1 from veho.secrets s where s.kek_version = k.version)
+			and not exists (select 1 from veho.ui_keys u where u.kek_version = k.version)
+			and not exists (select 1 from veho.ui_sessions u where u.kek_version = k.version)
 		returning version`)
 	if err != nil {
 		return res, fmt.Errorf("secrets: retire: %w", err)

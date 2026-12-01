@@ -1,0 +1,7 @@
+{{define "content"}}<h1>Settings</h1>
+<form class="card" method="post" action="/ui/settings" hx-post="/ui/settings" hx-status:422="target:#form-errors swap:innerHTML" {{hxnonce}}>
+  <label>Inline policies <select name="inline_policies" aria-describedby="inline-hint">{{$v := .Content.InlinePolicies}}{{range list "all" "granted" "none"}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <p id="inline-hint" class="hint">Who may submit a job with a policy of its own rather than a named one: everyone, those granted <span class="mono">submit_inline</span>, or no one.</p>
+  <div id="form-errors" class="errors"></div>
+  <button type="submit">Save</button>
+</form>{{end}}

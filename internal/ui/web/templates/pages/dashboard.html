@@ -1,0 +1,25 @@
+{{define "content"}}{{with .Content}}<h1>Dashboard</h1>
+<div class="grid">
+  <a class="card" href="/ui/jobs?state=RUNNING"><p class="muted">Running</p><p class="stat">{{template "count" .Running}}</p></a>
+  <a class="card" href="/ui/jobs?state=ACCEPTED"><p class="muted">Accepted</p><p class="stat">{{template "count" .Accepted}}</p></a>
+  <a class="card{{if .Failed.N}} card-danger{{end}}" href="/ui/jobs?state=FAILED&amp;since=24h"><p class="muted">Failed in the last 24 hours</p><p class="stat">{{template "count" .Failed}}</p></a>
+</div>
+<h2>Last failures</h2>
+{{if .Failures}}<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Job</th><th scope="col">Source</th><th scope="col">Created</th><th scope="col">Error</th></tr></thead>
+    <tbody>{{range .Failures}}
+      <tr><td class="mono"><a href="/ui/jobs/{{.Id}}">{{.Id}}</a></td><td class="mono">{{.Source.Endpoint}}:{{.Source.Path}}</td><td>{{ts .CreatedAt}}</td>
+        <td>{{with .LastError}}<span class="mono">{{.Code}}</span> {{.Message}}{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>{{else}}<p class="muted">No job failed in the last 24 hours.</p>{{end}}
+{{if .Checks}}<h2>Endpoints</h2>
+{{if .Unreachable}}<div class="card card-danger table-wrap">
+  <table>
+    <caption class="muted">Endpoints whose last network check failed.</caption>
+    <thead><tr><th scope="col">Endpoint</th><th scope="col">Problem</th></tr></thead>
+    <tbody>{{range .Unreachable}}<tr><td class="mono">{{.Name}}</td><td>{{.Problem}}</td></tr>{{end}}</tbody>
+  </table>
+</div>{{else}}<p class="muted">No endpoint's last network check failed.</p>{{end}}{{end}}
+{{end}}{{end}}

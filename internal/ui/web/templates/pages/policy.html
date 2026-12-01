@@ -1,0 +1,20 @@
+{{define "content"}}{{with .Content}}<h1>Policy <span class="mono">{{.Policy.Name}}</span></h1>
+<p><a class="button" href="/ui/policies/{{.Policy.Name}}/edit">New version</a></p>
+<nav aria-label="Versions" class="versions">Versions: {{$cur := .Policy.Version}}{{$name := .Policy.Name}}{{range .Versions}}<a href="/ui/policies/{{$name}}?version={{.}}"{{if eq . $cur}} aria-current="page"{{end}}>{{.}}</a> {{end}}</nav>
+<div class="card">
+  <h2>Version {{.Policy.Version}}{{if eq .Policy.Version .Latest}} (the latest){{end}}</h2>
+  <p class="muted">Created {{ts .Policy.CreatedAt}}</p>
+  <pre id="policy-document" class="mono">{{.Document}}</pre>
+  <button type="button" class="button-secondary" data-copy="policy-document">Copy</button>
+</div>
+<h2>Grants</h2>
+<form id="grants" class="card" method="post" action="/ui/policies/{{.Policy.Name}}/grants" hx-post="/ui/policies/{{.Policy.Name}}/grants" hx-status:422="target:#grant-errors swap:innerHTML" hx-status:409="target:#grant-errors swap:innerHTML" {{hxnonce}}>
+  <p class="hint">Who may use the policy: <span class="mono">key:&lt;name&gt;</span>, <span class="mono">oidc:&lt;issuer&gt;#&lt;sub&gt;</span>, <span class="mono">group:&lt;issuer&gt;#&lt;group&gt;</span> or a SPIFFE ID; clear a row to remove the grant.</p>
+  {{range .Grants}}<div class="row">
+    <label>Grantee <input name="grantee" value="{{.Grantee}}" class="mono"></label>
+    <label>Permission <select name="permission">{{$p := .Permission}}<option value="submit"{{if eq $p "submit"}} selected{{end}}>submit</option><option value="read"{{if eq $p "read"}} selected{{end}}>read</option><option value="manage"{{if eq $p "manage"}} selected{{end}}>manage</option></select></label>
+  </div>{{end}}
+  <div id="grant-errors" class="errors"></div>
+  <button type="submit">Save the grants</button>
+</form>
+{{end}}{{end}}

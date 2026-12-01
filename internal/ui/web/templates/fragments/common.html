@@ -1,0 +1,2 @@
+{{define "count"}}{{.N}}{{if .More}}+{{end}}{{end}}
+{{define "labels"}}{{range $k, $v := .}}<span class="badge mono">{{$k}}={{$v}}</span> {{end}}{{end}}

@@ -1,0 +1,12 @@
+{{define "jobs-table"}}<div id="jobs" class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Job</th><th scope="col">State</th><th scope="col">Source</th><th scope="col">Copies</th><th scope="col">Progress</th><th scope="col">Labels</th><th scope="col">Created</th></tr></thead>
+    <tbody>{{range .Jobs}}
+      <tr><td class="mono"><a href="/ui/jobs/{{.Id}}">{{.Id}}</a></td><td><span class="{{badge .State}}">{{.State}}</span></td>
+        <td class="mono">{{.Source.Endpoint}}:{{.Source.Path}}</td><td>{{with .Copies}}{{.Done}}/{{.Total}}{{end}}</td><td>{{pct .Progress}}</td>
+        <td>{{template "labels" .Labels}}</td><td>{{ts .CreatedAt}}</td></tr>{{else}}
+      <tr><td colspan="7" class="muted">No job matches.</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{with .Next}}<p><a href="{{.}}" hx-get="{{.}}" hx-target="#jobs" hx-swap="outerHTML" hx-push-url="true" {{hxnonce}}>Next page</a> · <a href="/ui/jobs">First page</a></p>{{end}}
+</div>{{end}}

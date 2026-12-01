@@ -355,6 +355,19 @@ components:
       title: Destination
       additionalProperties: false
       description: Destination is one destination of a job's policy and its progress.
+    veho.v1.Driver:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        config_schema:
+          title: config_schema
+          description: The JSON Schema of an endpoint's configuration.
+          $ref: '#/components/schemas/google.protobuf.Struct'
+      title: Driver
+      additionalProperties: false
+      description: Driver is a storage driver of the node.
     veho.v1.Empty:
       type: object
       title: Empty
@@ -385,6 +398,10 @@ components:
           type: string
           title: problem
           description: 'With ListEndpointsRequest.invalid: why the drivers refuse it.'
+        last_check:
+          title: last_check
+          description: 'With ListEndpointsRequest.last_check: the newest complete check, if any.'
+          $ref: '#/components/schemas/veho.v1.EndpointCheck'
       title: Endpoint
       additionalProperties: false
     veho.v1.EndpointCheck:
@@ -642,6 +659,9 @@ components:
           title: progress
         last_error:
           title: last_error
+          description: |-
+            Why the job failed: its own error, or that of its transfers that
+             failed last.
           $ref: '#/components/schemas/veho.v1.Problem'
         destinations:
           type: array
@@ -649,6 +669,16 @@ components:
             $ref: '#/components/schemas/veho.v1.Destination'
           title: destinations
       title: Job
+      additionalProperties: false
+    veho.v1.ListDriversResponse:
+      type: object
+      properties:
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/veho.v1.Driver'
+          title: drivers
+      title: ListDriversResponse
       additionalProperties: false
     veho.v1.ListEndpointChecksResponse:
       type: object
@@ -1585,6 +1615,26 @@ paths:
           $ref: '#/components/responses/Problem'
         "5XX":
           $ref: '#/components/responses/Problem'
+  /v1/drivers:
+    get:
+      tags:
+        - veho.v1.EndpointService
+      summary: ListDrivers
+      description: |-
+        ListDrivers lists this node's drivers and their configuration schemas
+         (PLG-10), for a form of an endpoint's configuration.
+      operationId: veho.v1.EndpointService.ListDrivers
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ListDriversResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
   /v1/endpoints:
     get:
       tags:
@@ -1600,6 +1650,14 @@ paths:
           schema:
             type: boolean
             title: invalid
+        - name: last_check
+          in: query
+          description: |-
+            Each endpoint with its newest complete check, in one call (admin only,
+             as the checks are: NC-5).
+          schema:
+            type: boolean
+            title: last_check
       responses:
         "200":
           description: Success
@@ -1698,6 +1756,10 @@ paths:
                   type: string
                   title: problem
                   description: 'With ListEndpointsRequest.invalid: why the drivers refuse it.'
+                last_check:
+                  title: last_check
+                  description: 'With ListEndpointsRequest.last_check: the newest complete check, if any.'
+                  $ref: '#/components/schemas/veho.v1.EndpointCheck'
               title: Endpoint
               additionalProperties: false
         required: true

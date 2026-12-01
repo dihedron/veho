@@ -50,6 +50,24 @@ service EndpointService {
   rpc GetEndpointCheck(EndpointCheckName) returns (EndpointCheck) {
     option (google.api.http) = {get: "/v1/endpoints/{name}/checks/{id}"};
   }
+  // ListDrivers lists this node's drivers and their configuration schemas
+  // (PLG-10), for a form of an endpoint's configuration.
+  rpc ListDrivers(ListDriversRequest) returns (ListDriversResponse) {
+    option (google.api.http) = {get: "/v1/drivers"};
+  }
+}
+
+message ListDriversRequest {}
+
+// Driver is a storage driver of the node.
+message Driver {
+  string name = 1;
+  // The JSON Schema of an endpoint's configuration.
+  google.protobuf.Struct config_schema = 2;
+}
+
+message ListDriversResponse {
+  repeated Driver drivers = 1;
 }
 
 message Endpoint {
@@ -62,6 +80,8 @@ message Endpoint {
   google.protobuf.Timestamp created_at = 6;
   // With ListEndpointsRequest.invalid: why the drivers refuse it.
   string problem = 7;
+  // With ListEndpointsRequest.last_check: the newest complete check, if any.
+  EndpointCheck last_check = 8;
 }
 
 message EndpointName {
@@ -72,6 +92,9 @@ message ListEndpointsRequest {
   // Revalidate the endpoints and list only those the drivers now refuse,
   // each with its problem (veho-config-validation.md, decision 6).
   bool invalid = 1;
+  // Each endpoint with its newest complete check, in one call (admin only,
+  // as the checks are: NC-5).
+  bool last_check = 2;
 }
 
 message ListEndpointsResponse {

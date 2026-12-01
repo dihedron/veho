@@ -1,0 +1,14 @@
+{{define "content"}}{{with .Content}}<h1>Endpoints</h1>
+{{if .Admin}}<p><a class="button" href="/ui/endpoints/new">New endpoint</a></p>{{end}}
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Driver</th><th scope="col">Location</th>{{if .Admin}}<th scope="col">Last network check</th>{{end}}<th scope="col">Created</th></tr></thead>
+    <tbody>{{range .Endpoints}}{{$adm := $.Content.Admin}}
+      <tr><td class="mono"><a href="/ui/endpoints/{{.Endpoint.Name}}">{{.Endpoint.Name}}</a></td><td>{{.Endpoint.Driver}}</td><td>{{.Endpoint.Location}}</td>
+        {{if $adm}}<td>{{if eq .Check "ok"}}<span class="badge badge-success">ok</span>{{else if .Check}}<span class="badge badge-danger">failed</span> {{.Check}}{{else}}<span class="muted">none yet</span>{{end}}</td>{{end}}
+        <td>{{ts .Endpoint.CreatedAt}}</td></tr>{{else}}
+      <tr><td colspan="5" class="muted">No endpoint yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}{{end}}

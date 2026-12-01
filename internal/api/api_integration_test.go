@@ -138,7 +138,7 @@ api: {tls: {cert_file: /unused, key_file: /unused}}
 		t.Fatal(err)
 	}
 	for _, q := range []string{"select pg_advisory_lock(hashtext('veho-test-kek'))",
-		"update veho.endpoints set credential_ref = null where credential_ref like 'db://%'", "delete from veho.secrets", "delete from veho.kek"} {
+		"update veho.endpoints set credential_ref = null where credential_ref like 'db://%'", "delete from veho.secrets", "delete from veho.ui_sessions", "delete from veho.ui_keys", "delete from veho.kek"} {
 		if _, err := conn.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}
@@ -518,6 +518,16 @@ func TestAuthentication(t *testing.T) {
 	}
 	if r := f.rest(t, "POST", "/v1/jobs", f.keys["a-viewer"], job("x")); r.code != http.StatusForbidden {
 		t.Errorf("REST create as viewer: %d %v", r.code, r.body)
+	}
+	// the endpoints' checks are an admin's (NC-5), in the list too
+	if r := f.rest(t, "GET", "/v1/endpoints", f.keys["a-viewer"], nil); r.code != http.StatusOK {
+		t.Errorf("endpoints as viewer: %d %v", r.code, r.body)
+	}
+	if r := f.rest(t, "GET", "/v1/endpoints?last_check=true", f.keys["a-viewer"], nil); r.code != http.StatusForbidden {
+		t.Errorf("endpoints' checks as viewer: %d %v", r.code, r.body)
+	}
+	if r := f.rest(t, "GET", "/v1/endpoints?last_check=true", f.keys["a-admin"], nil); r.code != http.StatusOK {
+		t.Errorf("endpoints' checks as admin: %d %v", r.code, r.body)
 	}
 }
 

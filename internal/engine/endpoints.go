@@ -312,3 +312,13 @@ func (e *Engine) emitEndpoint(ctx context.Context, action string, tenant uuid.UU
 	}
 	e.audit.Emit(ctx, ev)
 }
+
+// DriverSchemas are the configuration schemas of the node's drivers, by
+// name (PLG-10).
+func (e *Engine) DriverSchemas() map[string][]byte {
+	out := map[string][]byte{}
+	for name, d := range e.drivers {
+		out[name] = d.ConfigSchema()
+	}
+	return out
+}

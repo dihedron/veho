@@ -1,0 +1,26 @@
+{{define "content"}}{{with .Content}}{{$job := .Live.Job}}<h1>Job <span class="mono">{{$job.Id}}</span></h1>
+<div class="card">
+  <dl class="facts">{{with $job.Source}}
+    <dt>Source</dt><dd class="mono">{{.Endpoint}}:{{.Path}}</dd>
+    {{with .Pinned}}<dt>Pinned</dt><dd class="mono">{{.}}</dd>{{end}}
+    {{with .Version}}<dt>Version</dt><dd class="mono">{{.}}</dd>{{end}}
+    {{with .Format}}<dt>Format</dt><dd>{{.}}</dd>{{end}}
+    {{with .Oci}}{{with .Platforms}}<dt>Platforms</dt><dd class="mono">{{range .}}{{.}} {{end}}</dd>{{end}}{{with .Referrers}}<dt>Referrers</dt><dd>{{.}}</dd>{{end}}{{with .RefName}}<dt>Reference name</dt><dd class="mono">{{.}}</dd>{{end}}{{end}}
+    <dt>Objects</dt><dd>{{.Objects}}, {{bytes .Size}}</dd>{{end}}
+    <dt>Policy</dt><dd>{{with $job.PolicyRef}}<span class="mono">{{.Name}}</span>{{with .Version}} version {{.}}{{end}}{{else}}inline{{end}}</dd>
+    {{with $job.Labels}}<dt>Labels</dt><dd>{{template "labels" .}}</dd>{{end}}
+  </dl>
+</div>
+{{template "job-live" .Live}}
+<h2>Transfers</h2>
+<form class="filters" method="get" action="/ui/jobs/{{$job.Id}}" hx-get="/ui/jobs/{{$job.Id}}" hx-target="#transfers" hx-swap="outerHTML" {{hxnonce}}>
+  <input type="hidden" name="part" value="transfers">
+  <label>Destination <input name="destination" value="{{.Filter.Destination}}" placeholder="index or endpoint"></label>
+  <label>State <select name="state"><option value="">any</option>{{$state := .Filter.State}}{{range $s := transferStates}}<option{{if eq $s $state}} selected{{end}}>{{$s}}</option>{{end}}</select></label>
+  <label>Written <select name="written">{{$w := .Filter.Written}}<option value="">any</option><option value="yes"{{if eq $w "yes"}} selected{{end}}>written by veho</option><option value="no"{{if eq $w "no"}} selected{{end}}>skipped</option></select></label>
+  <button type="submit">Filter</button>
+</form>
+{{template "transfers-table" .}}
+{{if .Objects}}<h2>Objects</h2>
+{{template "objects-table" .}}{{end}}
+{{end}}{{end}}

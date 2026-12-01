@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 	"uuid"
 
@@ -117,6 +119,15 @@ func (es endpoints) ListEndpoints(ctx context.Context, r *vehov1.ListEndpointsRe
 	if r.GetInvalid() {
 		return es.invalidEndpoints(ctx, t)
 	}
+	var last map[string]engine.EndpointCheck
+	if r.GetLastCheck() {
+		if !principal(ctx).may(RoleAdmin) {
+			return nil, fail(pPermission, "only an admin reads the endpoints' checks")
+		}
+		if last, err = es.s.engine.LastEndpointChecks(ctx, t); err != nil {
+			return nil, err
+		}
+	}
 	all, err := es.s.engine.ListEndpoints(ctx, t)
 	if err != nil {
 		return nil, err
@@ -127,7 +138,24 @@ func (es endpoints) ListEndpoints(ctx context.Context, r *vehov1.ListEndpointsRe
 		if err != nil {
 			return nil, err
 		}
+		if c, ok := last[ep.Name]; ok {
+			e.LastCheck = toCheck(c)
+		}
 		out.Endpoints = append(out.Endpoints, e)
+	}
+	return out, nil
+}
+
+// ListDrivers implements EndpointService: the node's drivers, by name.
+func (es endpoints) ListDrivers(context.Context, *vehov1.ListDriversRequest) (*vehov1.ListDriversResponse, error) {
+	schemas := es.s.engine.DriverSchemas()
+	out := &vehov1.ListDriversResponse{}
+	for _, name := range slices.Sorted(maps.Keys(schemas)) {
+		st := &structpb.Struct{}
+		if err := protojson.Unmarshal(schemas[name], st); err != nil {
+			return nil, fmt.Errorf("driver %s: its schema: %w", name, err)
+		}
+		out.Drivers = append(out.Drivers, &vehov1.Driver{Name: name, ConfigSchema: st})
 	}
 	return out, nil
 }

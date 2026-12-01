@@ -24,6 +24,12 @@ import (
 // node starts veho serve on the lab and returns its URL and CA file.
 func node(t *testing.T, api ...string) (string, string) {
 	t.Helper()
+	return nodeWith(t, "", api...)
+}
+
+// nodeWith is node with more top-level configuration.
+func nodeWith(t *testing.T, top string, api ...string) (string, string) {
+	t.Helper()
 	if os.Getenv("VEHO_TEST_DATABASE_URL") == "" {
 		t.Skip("VEHO_TEST_DATABASE_URL is not set: run with test/lab/lab.sh test")
 	}
@@ -44,7 +50,7 @@ func node(t *testing.T, api ...string) (string, string) {
 	for _, q := range []string{
 		"select pg_advisory_lock(hashtext('veho-test-kek'))",
 		"update veho.endpoints set credential_ref = null where credential_ref like 'db://%'",
-		"delete from veho.secrets", "delete from veho.kek",
+		"delete from veho.secrets", "delete from veho.ui_sessions", "delete from veho.ui_keys", "delete from veho.kek",
 		"select veho.put_location('lab-a', 'region', null)",
 		// the nodes of earlier tests, and the lab's veho nodes that lab.sh
 		// test stops, are gone though they beat moments ago: an endpoint
@@ -73,7 +79,7 @@ engine: {part_size_mib: 5}
 metrics: {listen: "off"}
 notifications: {enabled: true, allow_cidrs: [127.0.0.0/8]}
 api: {listen: "127.0.0.1:18445", tls: {cert_file: "`+crt+`", key_file: "`+keyFile+`"}`+strings.Join(append([]string{""}, api...), ", ")+`}
-`), 0o600); err != nil {
+`+top), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ready := make(chan *engine.Engine, 1)

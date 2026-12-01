@@ -64,12 +64,15 @@ func TestParseDefaults(t *testing.T) {
 
 func TestParseRejects(t *testing.T) {
 	for name, in := range map[string]string{
-		"unknown field":   `{"destinations":[],"bogus":1}`,
-		"trailing data":   `{"destinations":[]} {}`,
-		"not an object":   `[]`,
-		"bad duration":    `{"deadline":"soon"}`,
-		"empty":           ``,
-		"negative copies": `{"completion":{"min_copies":-1}}`,
+		"unknown field":       `{"destinations":[],"bogus":1}`,
+		"a key's case":        `{"destinations":[{"endpoint":"a","pAtH":"x"}]}`,
+		"a nested key's case": `{"destinations":[],"completion":{"Min_Copies":1}}`,
+		"a duration's key":    `{"destinations":[],"Retry":{"initial":"1s"}}`,
+		"trailing data":       `{"destinations":[]} {}`,
+		"not an object":       `[]`,
+		"bad duration":        `{"deadline":"soon"}`,
+		"empty":               ``,
+		"negative copies":     `{"completion":{"min_copies":-1}}`,
 	} {
 		p, err := Parse([]byte(in))
 		if name == "negative copies" {

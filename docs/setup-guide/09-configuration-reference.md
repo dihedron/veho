@@ -76,6 +76,14 @@ Every key of `veho.yaml`. Durations are Go durations (`30s`, `168h`). A node ref
 | `checks.quorum` | `refuse` | `synchronous_standby_names` not a quorum over other regions: `refuse` or `warn` |
 | `checks.clock` | `refuse` | The node's clock off the database's by more than `checks.max_clock_offset`: `refuse` or `warn` |
 | `checks.max_clock_offset` | `1s` | The largest difference between the node's clock and the database's |
+| `ui.enabled` | `false` | Serve the Web UI under `/ui/` on `api.listen` |
+| `ui.external_origin` | (required when enabled) | The origin people use, `https://host[:port]`: the redirect URIs (`<origin>/ui/callback/<name>`) and the CSRF origin check |
+| `ui.issuers[].name` | (required) | The `api.oidc[].name` of an issuer people sign in with; its tokens are verified as the API's |
+| `ui.issuers[].client_id` | (required) | The UI's confidential client at that issuer; it must differ from every `audience` |
+| `ui.issuers[].client_secret_file` | (required) | The file with the client's secret, mode `0600` or tighter |
+| `ui.issuers[].scopes` | `openid offline_access` | The scopes the UI asks for; `offline_access` gives the refresh token that keeps a session going where the identity provider needs it (Entra ID, Okta); with Keycloak use `openid` alone, so that signing out at Keycloak ends the session |
+| `ui.session.idle` | `30m` | A session unused this long ends |
+| `ui.session.absolute` | `8h` | A session ends this long after its login, used or not; at least `idle`, at most 168h |
 
 :::
 
