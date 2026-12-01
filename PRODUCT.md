@@ -42,12 +42,12 @@ A control plane shared by nodes in three regions, so that a job survives the los
 
 - **Visual reference (chosen 2026-12-01):** the Web UI follows the Stripe dashboard's style and craft level: the category standard executed impeccably, after four rounds of other worlds were declined. Linear and Vercel set the same craft bar.
 - **Dark is first-class:** the user asked for dark by default; both themes are complete, and the UI follows the system's preference.
-- The veho symbol stays the mark; its palette does not bind the UI.
+- **The mark (chosen 2026-12-01):** an indigo tile with a white v and a green dot, a copy landed (`internal/ui/web/static/veho-symbol.svg`, and the lockup `docs/common/artwork/veho-logo.svg`); it replaces the gradient V and gold cube of 2026-11-25. The PDF guides take the UI's look (Source Sans 3, JetBrains Mono, its palette).
 
 ## Evidence on Hand
 
 - Product documentation: `README.md`, the Setup Guide, the Operator's Guide (`docs/operators-guide/09-web-ui.md`) and Architecture and Design (`docs/architecture`).
-- The veho symbol, `internal/ui/web/static/veho-symbol.svg` (its palette is not binding for the UI).
+- The veho mark, `internal/ui/web/static/veho-symbol.svg`, and the lockup `docs/common/artwork/veho-logo.svg`.
 - No customers, testimonials or benchmarks for the UI; none may be invented.
 
 ## Product Principles

@@ -1,8 +1,27 @@
 {
-  "theme": "neutral",
+  "theme": "base",
   "themeVariables": {
     "fontSize": "18px",
-    "fontFamily": "DejaVu Sans, sans-serif"
+    "fontFamily": "\"Source Sans 3\", \"DejaVu Sans\", sans-serif",
+    "primaryColor": "#EEEDFF",
+    "primaryBorderColor": "#635BFF",
+    "primaryTextColor": "#1A1F36",
+    "secondaryColor": "#F6F8FA",
+    "secondaryBorderColor": "#D0D6DE",
+    "tertiaryColor": "#FFFFFF",
+    "lineColor": "#5C6474",
+    "textColor": "#1A1F36",
+    "actorBkg": "#EEEDFF",
+    "actorBorder": "#635BFF",
+    "actorLineColor": "#D0D6DE",
+    "signalColor": "#1A1F36",
+    "signalTextColor": "#1A1F36",
+    "labelBoxBkgColor": "#EEEDFF",
+    "labelBoxBorderColor": "#635BFF",
+    "loopTextColor": "#1A1F36",
+    "noteBkgColor": "#FFF1C2",
+    "noteBorderColor": "#C67600",
+    "noteTextColor": "#1A1F36"
   },
   "sequence": {
     "mirrorActors": false,

@@ -15,8 +15,17 @@
 # one per commit, oldest first.
 
 set datafile separator ","
-set terminal pdfcairo size 16cm,9cm font "DejaVu Sans,9" linewidth 1.5
-set grid lc rgb "#d0d0d0"
+set terminal pdfcairo size 16cm,9cm font "Source Sans 3,10" linewidth 1.5
+# the series in the Web UI's palette (DESIGN.md)
+set linetype 1 lc rgb "#635BFF" pt 7
+set linetype 2 lc rgb "#1F9D55" pt 5
+set linetype 3 lc rgb "#C67600" pt 9
+set linetype 4 lc rgb "#2F4FB8" pt 11
+set linetype 5 lc rgb "#8B85FF" pt 13
+set linetype 6 lc rgb "#5C6474" pt 3
+set linetype cycle 6
+set border lc rgb "#5C6474"
+set grid lc rgb "#E3E8EE"
 set key outside right top box
 
 # the columns, by number (the header names them)
@@ -42,7 +51,7 @@ plot for [i = 1:words(jitters)] byrtt skip 1 using (pick(last, word(jitters, i),
        with linespoints lt i pt 7 title "p99, jitter " . word(jitters, i) . " %", \
      for [i = 1:words(jitters)] byrtt skip 1 using (pick(last, word(jitters, i), c_rtt)):(column(c_p50)) \
        with linespoints lt i dt 3 pt 6 title "p50, jitter " . word(jitters, i) . " %", \
-     nfr4(x) with lines dt 2 lc rgb "#c00000" title "NFR-4: p99 < 1 s"
+     nfr4(x) with lines dt 2 lc rgb "#DF1B41" title "NFR-4: p99 < 1 s"
 
 # 2. jobs done in a cell by jitter and round trip, for the last commit
 set output out . "/latency-envelope-throughput.pdf"
@@ -67,4 +76,4 @@ set xtics (25, 50, 100, 200, 400, 800)
 set yrange [100:*]
 plot for [i = 1:words(commits)] byrtt skip 1 using (pick(word(commits, i), "0", c_rtt)):(column(c_p99)) \
        with linespoints lt i pt 7 title word(versions, i), \
-     nfr4(x) with lines dt 2 lc rgb "#c00000" title "NFR-4: p99 < 1 s"
+     nfr4(x) with lines dt 2 lc rgb "#DF1B41" title "NFR-4: p99 < 1 s"

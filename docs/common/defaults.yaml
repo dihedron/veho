@@ -20,17 +20,25 @@ variables:
   book: true
   classoption: [oneside, open=any]
   papersize: a4
-  fontsize: 10pt
-  mainfont: DejaVu Serif
-  sansfont: DejaVu Sans
-  monofont: DejaVu Sans Mono
+  # the Web UI's faces and colours (DESIGN.md), the faces from
+  # docs/common/fonts through docs/build.sh's fontconfig
+  fontsize: 11pt
+  mainfont: Source Sans 3
+  sansfont: Source Sans 3
+  monofont: JetBrains Mono
+  monofontoptions: [Scale=0.85]
   colorlinks: true
-  linkcolor: blue
-  urlcolor: blue
+  linkcolor: vehoindigo
+  urlcolor: vehoindigo
+  toccolor: vehoink
+  # only the page numbers of the contents are links: the titles read in ink
+  hyperrefoptions: [linktoc=page]
   titlepage: true
-  titlepage-logo: docs/common/artwork/logo.png
-  logo-width: 60mm
-  titlepage-rule-color: "1E4E79"
+  titlepage-logo: docs/common/artwork/veho-logo.pdf
+  logo-width: 52mm
+  titlepage-text-color: "1A1F36"
+  titlepage-rule-color: "635BFF"
+  titlepage-rule-height: 6
   toc-own-page: true
   footer-left: "veho"
   code-block-font-size: \small
@@ -46,3 +54,33 @@ variables:
     \newif\iflandscapepage
     \AddToHook{shipout/background}{\iflandscapepage\put(0,0){\special{pdf: put @thispage <</Rotate 90>>}}\fi}
     \setlist[description]{style=nextline, leftmargin=1.5em}
+    % the Web UI's palette (DESIGN.md): ink headings, indigo numbers and
+    % links, its greys for tables, code and quotes; the template defines its
+    % own colours after these lines, so they are set again at the start
+    \definecolor{vehoink}{HTML}{1A1F36}
+    \definecolor{vehoindigo}{HTML}{5851EC}
+    \definecolor{vehoslate}{HTML}{5C6474}
+    \AtBeginDocument{%
+      \definecolor{heading-color}{HTML}{1A1F36}%
+      \definecolor{table-row-color}{HTML}{F6F8FA}%
+      \definecolor{table-rule-color}{HTML}{D0D6DE}%
+      \definecolor{caption-color}{HTML}{5C6474}%
+      \definecolor{blockquote-border}{HTML}{635BFF}%
+      \definecolor{blockquote-text}{HTML}{5C6474}%
+      \definecolor{shadecolor}{HTML}{F6F8FA}%
+    }
+    \renewcommand*{\chapterformat}{\textcolor{vehoindigo}{\thechapter}\enskip}
+    \renewcommand*{\sectionformat}{\textcolor{vehoindigo}{\thesection}\enskip}
+    \renewcommand*{\subsectionformat}{\textcolor{vehoindigo}{\thesubsection}\enskip}
+    \setkomafont{chapter}{\fontsize{26}{30}\selectfont}
+    \setkomafont{section}{\Large}
+    \setkomafont{subsection}{\large}
+    \setkomafont{pageheadfoot}{\small\color{vehoslate}}
+    % the title page's title at display size (the template sets it \huge)
+    \renewcommand{\huge}{\fontsize{34}{40}\selectfont}
+    % the template ends that paragraph outside the size's group: lines too
+    % close for their leading keep at least this gap
+    \setlength{\lineskiplimit}{0pt}
+    \setlength{\lineskip}{0.35em}
+    % tables one step smaller than the text, as the Web UI's
+    \AtBeginEnvironment{longtable}{\small}
