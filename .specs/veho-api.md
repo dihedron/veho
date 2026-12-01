@@ -20,7 +20,7 @@ Two interfaces to one service: **gRPC** (protobuf over HTTP/2) and **REST/JSON**
 
 - **API-2** Auth: `Authorization: Bearer <JWT>` (OIDC) or API key; the tenant
   is named by `X-Veho-Tenant` and the active role by `X-Veho-Role` (amended 2026-12-01,
-  draft; `veho-authentication.md` §4), never taken from the URL or body.
+  `veho-authentication.md` §4), never taken from the URL or body.
 - **API-3** Errors: RFC 9457 `application/problem+json` with `code`
   (stable machine string), `retryable` bool.
 - **API-4** `Idempotency-Key` header on `POST /v1/jobs` (FR-2); same key +
@@ -176,7 +176,7 @@ displays an object is `show`, and the process commands are `serve`, `migrate`,
 | `veho endpoint create \| show \| list \| update \| delete \| test` | tenant endpoints |
 | `veho secret set \| show \| list \| delete` | tenant secrets (the value is read from a file or standard input, never from an argument) |
 | `veho serviceaccount create \| list \| show \| disable \| enable \| delete`, `veho apikey create --service-account \| list \| revoke`, `veho entitlement create \| list \| delete`, `veho settings show \| update` | a tenant admin's administration of its tenant |
-| `veho role permissions \| list \| show \| create \| update \| delete` (amended 2026-12-01, draft) | the permission catalogue and the tenant's roles: `GET /v1/permissions`, `GET\|POST /v1/roles`, `GET\|PATCH\|DELETE /v1/roles/{name}`; an entitlement's `roles` is a list |
+| `veho role permissions \| list \| show \| create \| update \| delete` (amended 2026-12-01) | the permission catalogue and the tenant's roles: `GET /v1/permissions`, `GET\|POST /v1/roles`, `GET\|PATCH\|DELETE /v1/roles/{name}`; an entitlement's `roles` is a list |
 | `veho tenant create \| show \| list \| update` | the tenants, for platform administrators |
 | `veho version [--verbose]` | the build metadata (name, version, license, author, build and packaging environments) |
 | `veho completion bash \| zsh` | shell completions: a function that asks the binary (go-flags), so they always match it |

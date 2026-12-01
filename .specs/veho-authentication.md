@@ -2,7 +2,7 @@
 
 This file specifies backlog items 37 and 38: how people (Web UI, CLI) and applications authenticate to veho, what their identities may do, and how veho takes part in the ligo ecosystem. It is part of `veho_specification.md`; it extends `veho-api-server.md` §3 and §4, `veho-cli.md` §2 and `veho-tenancy.md` §6, which it amends (§12). The pages of the Web UI are backlog 19; the local users of the development mode are `veho-development-mode.md`.
 
-Status: approved, 2026-11-25, with the open points of §15; steps A1, A2, A4 (A4a and A4b) and A5 implemented (§13), the rest not. The decisions of §2 were taken with the maintainer the same day. **Draft amendment, 2026-12-01, for approval:** the authorisation model of §3 and §4 (a permission matrix, built-in and custom roles, one role active per call) replaces the ladder of roles; A3 is rescoped on it (§13). The implemented steps keep their roles until A3 maps them (§3.3).
+Status: approved, 2026-11-25, with the open points of §15; steps A1, A2, A4 (A4a and A4b) and A5 implemented (§13), the rest not. The decisions of §2 were taken with the maintainer the same day. **Amended and approved 2026-12-01:** the authorisation model of §3 and §4 (a permission matrix, built-in and custom roles, one role active per call) replaces the ladder of roles; A3 is rescoped on it (§13). The implemented steps keep their roles until A3 maps them (§3.3).
 
 ## 1. Today
 
@@ -297,7 +297,7 @@ Applied on 2026-11-25, at the approval; the amended texts say that the implement
 - `veho-api-server.md`: §3 (the tenant step), §4 (principals, tables, ambiguous identities, fail-fast issuers), §5 (idempotency, own jobs), §5.1 (grantees, `view`), §6 (`tenant_required`, `not_entitled`, `step_up_required`, `managed`, `tenant_deleting`).
 - `veho-cli.md`: §1 and §2 (`auth`, `serviceaccount`, `--tenant`, the cache).
 - `veho-threat-model.md`: T-01 (the tenant no longer comes from a claim), T-32, T-34; AU-1 to AU-17.
-- On 2026-12-01 (the matrix, draft): `veho-tenancy.md` SEC-4; `veho-api-server.md` §3, §4, §5, §5.1, §6 and `RoleService`; `veho-api.md` (`X-Veho-Role`, roles, `/v1/roles`); `veho-cli.md` (`role`, `--role`); `veho-webui.md` (the role at login, the role editor); `veho-threat-model.md` (AU-18 to AU-20).
+- On 2026-12-01 (the matrix): `veho-tenancy.md` SEC-4; `veho-api-server.md` §3, §4, §5, §5.1, §6 and `RoleService`; `veho-api.md` (`X-Veho-Role`, roles, `/v1/roles`); `veho-cli.md` (`role`, `--role`); `veho-webui.md` (the role at login, the role editor); `veho-threat-model.md` (AU-18 to AU-20).
 - The schema is edited in place in `migrations/001_core.sql` (`veho-store.md` §5).
 
 ## 13. Steps

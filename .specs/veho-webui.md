@@ -30,7 +30,7 @@ Every page shows the person, the tenant (chosen at login, changed from the heade
 | Webhooks | The list, create, test, rotate (the new secret shown once), delete | `WebhookService` |
 | Service accounts | Accounts and their keys; create a key (shown once), revoke, disable | `AdminService` |
 | Entitlements and settings | Who may enter the tenant with which roles; the tenant's settings | `AdminService` |
-| Roles (amended 2026-12-01, draft) | The built-in and custom roles; a custom role in a matrix: entities as rows, actions as columns, each cell a choice of scope (none and the scopes that the entity supports); a built-in role copied as a start; only the permissions the person's role holds can be set (`veho-authentication.md` §3.4) | `RoleService` |
+| Roles (amended 2026-12-01) | The built-in and custom roles; a custom role in a matrix: entities as rows, actions as columns, each cell a choice of scope (none and the scopes that the entity supports); a built-in role copied as a start; only the permissions the person's role holds can be set (`veho-authentication.md` §3.4) | `RoleService` |
 | Sessions | The person's sessions; end one | the session store (§4) |
 
 **The platform administrator:** the tenants (create, suspend, quotas), their entitlements, everyone's sessions. A platform administrator does not see inside tenants (SEC-4).
@@ -50,7 +50,7 @@ The two stay aligned both ways, and the server does the conversion, so there is 
 
 ## 4. Login and sessions
 
-**Amended 2026-12-01 (draft):** after the tenant, the person picks the role, among those available there (`veho-authentication.md` §4); both are kept in the session, shown in the header, and changed from it. The pages offer what the active role's permissions allow, at their scopes, and the API refuses the rest.
+**Amended 2026-12-01:** after the tenant, the person picks the role, among those available there (`veho-authentication.md` §4); both are kept in the session, shown in the header, and changed from it. The pages offer what the active role's permissions allow, at their scopes, and the API refuses the rest.
 
 As `veho-authentication.md` §6, which this specification implements (step A5): the sealed login cookie, the callback per issuer, the session row with its tokens envelope-encrypted, idle 30 minutes and absolute 8 hours, refresh under a row lock, logout and back-channel logout, cookies never on `/v1` nor bearers on `/ui`.
 
