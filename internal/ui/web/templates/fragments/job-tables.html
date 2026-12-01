@@ -1,11 +1,11 @@
 {{define "transfers-table"}}<div id="transfers" class="card table-wrap">
   <table>
-    <thead><tr><th scope="col">Destination</th><th scope="col">Object</th><th scope="col">State</th><th scope="col">Bytes</th><th scope="col">Attempt</th><th scope="col">Finished</th><th scope="col">Last error</th></tr></thead>
+    <thead><tr><th scope="col">Destination</th><th scope="col">Object</th><th scope="col">State</th><th scope="col" class="num">Bytes</th><th scope="col" class="num">Attempt</th><th scope="col">Finished</th><th scope="col">Last error</th></tr></thead>
     <tbody>{{range .Transfers}}
-      <tr><td>{{.Destination}} <span class="mono">{{.Endpoint}}</span></td><td class="mono">{{.Object}}</td>
-        <td><span class="{{badge .State}}">{{.State}}</span>{{with .Skipped}} <span class="muted">skipped: {{.}}</span>{{end}}</td>
-        <td>{{bytes .BytesDone}} of {{bytes .BytesTotal}}</td><td>{{.Attempt}}</td><td>{{ts .FinishedAt}}</td>
-        <td>{{with .LastError}}<span class="mono">{{.Code}}</span> {{.Message}}{{end}}</td></tr>{{else}}
+      <tr><td>{{.Destination}} <span class="mono">{{.Endpoint}}</span></td><td class="mono" data-label="Object">{{.Object}}</td>
+        <td data-label="State"><span class="{{badge .State}}">{{.State}}</span>{{with .Skipped}} <span class="muted">skipped: {{.}}</span>{{end}}</td>
+        <td class="num" data-label="Bytes">{{bytes .BytesDone}} of {{bytes .BytesTotal}}</td><td class="num" data-label="Attempt">{{.Attempt}}</td><td data-label="Finished">{{ts .FinishedAt}}</td>
+        <td data-label="Last error">{{with .LastError}}<span class="mono">{{.Code}}</span> {{.Message}}{{end}}</td></tr>{{else}}
       <tr><td colspan="7" class="muted">No transfer matches.</td></tr>{{end}}
     </tbody>
   </table>
@@ -13,9 +13,9 @@
 </div>{{end}}
 {{define "objects-table"}}<div id="objects" class="card table-wrap">
   <table>
-    <thead><tr><th scope="col">Key</th><th scope="col">Phase</th><th scope="col">Size</th><th scope="col">Content type</th><th scope="col">Digest</th></tr></thead>
+    <thead><tr><th scope="col">Key</th><th scope="col" class="num">Phase</th><th scope="col" class="num">Size</th><th scope="col">Content type</th><th scope="col">Digest</th></tr></thead>
     <tbody>{{range .Objects}}
-      <tr><td class="mono">{{.Key}}</td><td>{{.Phase}}</td><td>{{bytes .Size}}</td><td class="mono">{{.ContentType}}</td><td class="mono">{{or .Digest .Sha256}}</td></tr>{{end}}
+      <tr><td class="mono">{{.Key}}</td><td class="num" data-label="Phase">{{.Phase}}</td><td class="num" data-label="Size">{{bytes .Size}}</td><td class="mono" data-label="Content type">{{.ContentType}}</td><td class="mono" data-label="Digest">{{or .Digest .Sha256}}</td></tr>{{end}}
     </tbody>
   </table>
   {{with .NextObjects}}<p><a href="{{.}}" hx-get="{{.}}&part=objects" hx-target="#objects" hx-swap="outerHTML" {{hxnonce}}>Next objects</a></p>{{end}}

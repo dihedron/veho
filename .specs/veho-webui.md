@@ -14,7 +14,7 @@ Status: **approved** (2026-11-30), with the decisions of §10.
 
 ## 2. Pages
 
-Every page shows the person, the tenant (chosen at login, changed from the header) and the role, and offers only what the role allows; the API refuses the rest anyway.
+Every page shows the person, the tenant (chosen at login, changed from the sidebar's switcher) and the role, and offers only what the role allows; the API refuses the rest anyway. The look is recorded in `DESIGN.md` (redesigned 2026-12-01: a sidebar shell at Stripe-dashboard craft, light and dark following the system, and the copies meter, one segment per destination, on the dashboard, the jobs and a job's page).
 
 **A tenant's people** (by the permissions of their active role, `veho-authentication.md` §3; before A3: `admin`, `operator`, `viewer`):
 

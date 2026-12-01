@@ -1,0 +1,756 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T21:44:29+00:00",
+  "title": "Design System: veho Web UI",
+  "extensions": {
+    "colorMeta": {
+      "accent-indigo": {
+        "role": "primary",
+        "displayName": "Accent Indigo",
+        "canonical": "#635bff",
+        "cssVar": "--accent",
+        "dark": "#635bff",
+        "tonalRamp": [
+          "#08091a",
+          "#1d1e4d",
+          "#35328c",
+          "#4e47d1",
+          "#6c6cf9",
+          "#919afe",
+          "#bcc4ff",
+          "#e9edff"
+        ]
+      },
+      "accent-indigo-hover": {
+        "role": "primary",
+        "displayName": "Deep Indigo",
+        "canonical": "#4f46e5",
+        "cssVar": "--accent-hover",
+        "dark": "#4f46e5",
+        "tonalRamp": [
+          "#080919",
+          "#1c1e4d",
+          "#33338b",
+          "#4b49cf",
+          "#696ef7",
+          "#8f9bfd",
+          "#bbc5ff",
+          "#e8edff"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Indigo Ink",
+        "canonical": "#5851ec",
+        "cssVar": "--accent-ink",
+        "dark": "#8b85ff",
+        "tonalRamp": [
+          "#080919",
+          "#1d1e4c",
+          "#343389",
+          "#4d49cc",
+          "#6b6ef4",
+          "#919bfb",
+          "#bcc5ff",
+          "#e9edff"
+        ]
+      },
+      "accent-tint": {
+        "role": "primary",
+        "displayName": "Indigo Tint",
+        "canonical": "#eeedff",
+        "cssVar": "--accent-tint",
+        "dark": "#232045",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#252429",
+          "#41414a",
+          "#60606d",
+          "#81818f",
+          "#a4a4ae",
+          "#c9c8cf",
+          "#eeeef1"
+        ]
+      },
+      "accent-tint-ink": {
+        "role": "primary",
+        "displayName": "Indigo Tint Ink",
+        "canonical": "#4b44d6",
+        "cssVar": "--accent-tint-ink",
+        "dark": "#b4adff",
+        "tonalRamp": [
+          "#080918",
+          "#1d1f4a",
+          "#333586",
+          "#4c4cc8",
+          "#6a70ef",
+          "#919cf7",
+          "#bcc5fd",
+          "#e9edff"
+        ]
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "On Accent White",
+        "canonical": "#ffffff",
+        "cssVar": "--on-accent",
+        "dark": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "cool-grey-ground": {
+        "role": "neutral",
+        "displayName": "Cool Grey Ground",
+        "canonical": "#f6f8fa",
+        "cssVar": "--bg",
+        "dark": "#0e1117",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252526",
+          "#414243",
+          "#606163",
+          "#818284",
+          "#a4a5a6",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "sidebar-paper": {
+        "role": "neutral",
+        "displayName": "Sidebar Paper",
+        "canonical": "#fbfcfd",
+        "cssVar": "--sidebar",
+        "dark": "#11151c",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#414242",
+          "#606162",
+          "#828283",
+          "#a4a5a6",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "panel-white": {
+        "role": "neutral",
+        "displayName": "Panel White",
+        "canonical": "#ffffff",
+        "cssVar": "--surface",
+        "dark": "#161b24",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "panel-inset": {
+        "role": "neutral",
+        "displayName": "Panel Inset",
+        "canonical": "#f9fafb",
+        "cssVar": "--surface-2",
+        "dark": "#131821",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#414242",
+          "#606162",
+          "#828283",
+          "#a4a5a6",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "canonical": "#f3f5f8",
+        "cssVar": "--hover",
+        "dark": "#1c2330",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#414243",
+          "#606163",
+          "#818285",
+          "#a4a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e3e8ee",
+        "cssVar": "--border",
+        "dark": "#262d3a",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242527",
+          "#404245",
+          "#5e6266",
+          "#7f8387",
+          "#a2a5a9",
+          "#c7c9cb",
+          "#eeeeef"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "#d0d6de",
+        "cssVar": "--border-strong",
+        "dark": "#343c4c",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242527",
+          "#3f4246",
+          "#5d6268",
+          "#7e8389",
+          "#a2a5aa",
+          "#c7c9cc",
+          "#edeef0"
+        ]
+      },
+      "navy-ink": {
+        "role": "neutral",
+        "displayName": "Navy Ink",
+        "canonical": "#1a1f36",
+        "cssVar": "--text",
+        "dark": "#e6e9f0",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22252d",
+          "#3d4151",
+          "#5a6078",
+          "#7a819a",
+          "#9fa4b7",
+          "#c5c9d4",
+          "#edeef3"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#5c6474",
+        "cssVar": "--text-2",
+        "dark": "#9aa3b5",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#23252a",
+          "#3d424b",
+          "#5a616f",
+          "#7b8291",
+          "#a0a5b0",
+          "#c6c9d0",
+          "#edeef1"
+        ]
+      },
+      "copied-green": {
+        "role": "state",
+        "displayName": "Copied Green",
+        "canonical": "#1f9d55",
+        "cssVar": "--ok",
+        "dark": "#3fcf7f",
+        "tonalRamp": [
+          "#050e07",
+          "#0c2c17",
+          "#0a5028",
+          "#007539",
+          "#36985a",
+          "#77b689",
+          "#afd4b8",
+          "#e4f3e7"
+        ]
+      },
+      "ok-tint": {
+        "role": "state",
+        "displayName": "Success Tint",
+        "canonical": "#d7f7e1",
+        "cssVar": "--ok-bg",
+        "dark": "rgb(63 207 127 / 14%)",
+        "tonalRamp": [
+          "#090c0a",
+          "#1f2722",
+          "#36473c",
+          "#506858",
+          "#708a78",
+          "#98aa9e",
+          "#c1ccc5",
+          "#ebf0ec"
+        ]
+      },
+      "ok-ink": {
+        "role": "state",
+        "displayName": "Success Ink",
+        "canonical": "#0b6b3a",
+        "cssVar": "--ok-ink",
+        "dark": "#6fe0a1",
+        "tonalRamp": [
+          "#060d08",
+          "#142b1c",
+          "#1f4d30",
+          "#2a7146",
+          "#4e9466",
+          "#83b291",
+          "#b5d2bd",
+          "#e6f2e9"
+        ]
+      },
+      "failure-red": {
+        "role": "state",
+        "displayName": "Failure Red",
+        "canonical": "#df1b41",
+        "cssVar": "--bad",
+        "dark": "#ff6b81",
+        "tonalRamp": [
+          "#170506",
+          "#440f14",
+          "#7a1222",
+          "#b50a31",
+          "#de4051",
+          "#ee7f82",
+          "#fab5b4",
+          "#ffe6e6"
+        ]
+      },
+      "bad-tint": {
+        "role": "state",
+        "displayName": "Failure Tint",
+        "canonical": "#ffe4e6",
+        "cssVar": "--bad-bg",
+        "dark": "rgb(255 107 129 / 14%)",
+        "tonalRamp": [
+          "#0d0a0b",
+          "#2a2324",
+          "#4b3e3f",
+          "#6f5b5d",
+          "#917c7e",
+          "#b0a1a2",
+          "#d0c6c7",
+          "#f1eded"
+        ]
+      },
+      "bad-ink": {
+        "role": "state",
+        "displayName": "Failure Ink",
+        "canonical": "#b42340",
+        "cssVar": "--bad-ink",
+        "dark": "#ff8f9f",
+        "tonalRamp": [
+          "#150707",
+          "#3f151a",
+          "#71222d",
+          "#a72e42",
+          "#cf5361",
+          "#e2878d",
+          "#f1b9bb",
+          "#ffe8e8"
+        ]
+      },
+      "bad-fill": {
+        "role": "state",
+        "displayName": "Bad Fill",
+        "canonical": "#b42340",
+        "cssVar": "--bad-fill",
+        "dark": "#c4314b",
+        "tonalRamp": [
+          "#150707",
+          "#3f151a",
+          "#71222d",
+          "#a72e42",
+          "#cf5361",
+          "#e2878d",
+          "#f1b9bb",
+          "#ffe8e8"
+        ]
+      },
+      "waiting-grey": {
+        "role": "state",
+        "displayName": "Waiting Grey",
+        "canonical": "#8a93a6",
+        "cssVar": "--seg-wait",
+        "dark": "#6b7385",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#22252b",
+          "#3d424c",
+          "#5a6171",
+          "#7b8293",
+          "#9fa5b1",
+          "#c6c9d1",
+          "#edeef2"
+        ]
+      },
+      "warn-amber": {
+        "role": "state",
+        "displayName": "Warn Amber",
+        "canonical": "#c67600",
+        "cssVar": "--warn",
+        "dark": "#f0a93b",
+        "tonalRamp": [
+          "#110903",
+          "#361f05",
+          "#613600",
+          "#904e00",
+          "#b5701e",
+          "#cc9968",
+          "#e2c3a6",
+          "#f9ece0"
+        ]
+      },
+      "warn-tint": {
+        "role": "state",
+        "displayName": "Warning Tint",
+        "canonical": "#fff1c2",
+        "cssVar": "--warn-bg",
+        "dark": "rgb(240 169 59 / 15%)",
+        "tonalRamp": [
+          "#0c0b07",
+          "#292518",
+          "#49422a",
+          "#6c613d",
+          "#8d825d",
+          "#ada58a",
+          "#cec9b9",
+          "#f0eee8"
+        ]
+      },
+      "warn-ink": {
+        "role": "state",
+        "displayName": "Warning Ink",
+        "canonical": "#8a4b00",
+        "cssVar": "--warn-ink",
+        "dark": "#f5c66b",
+        "tonalRamp": [
+          "#100905",
+          "#34200f",
+          "#5d3817",
+          "#89521e",
+          "#ad7342",
+          "#c69b79",
+          "#dec4af",
+          "#f7ece4"
+        ]
+      },
+      "info-tint": {
+        "role": "state",
+        "displayName": "Info Tint",
+        "canonical": "#e1ecff",
+        "cssVar": "--info-bg",
+        "dark": "rgb(122 140 255 / 16%)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#22252a",
+          "#3d424c",
+          "#596270",
+          "#7a8392",
+          "#9fa5b0",
+          "#c5c9d0",
+          "#edeef1"
+        ]
+      },
+      "info-ink": {
+        "role": "state",
+        "displayName": "Info Ink",
+        "canonical": "#2f4fb8",
+        "cssVar": "--info-ink",
+        "dark": "#a9b8ff",
+        "tonalRamp": [
+          "#070b16",
+          "#172343",
+          "#283d79",
+          "#3b5ab4",
+          "#5a7cdb",
+          "#87a3e8",
+          "#b7c9f3",
+          "#e7efff"
+        ]
+      },
+      "neutral-tint": {
+        "role": "neutral",
+        "displayName": "Neutral Tint",
+        "canonical": "#ebeef1",
+        "cssVar": "--neutral-bg",
+        "dark": "rgb(255 255 255 / 7%)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#414244",
+          "#5f6164",
+          "#808385",
+          "#a3a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "neutral-ink": {
+        "role": "neutral",
+        "displayName": "Neutral Ink",
+        "canonical": "#4a5160",
+        "cssVar": "--neutral-ink",
+        "dark": "#c4cad6",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#23252a",
+          "#3e424b",
+          "#5b616f",
+          "#7c8291",
+          "#a0a5b0",
+          "#c6c9d0",
+          "#edeef1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The dashboard's summary figures only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The page title, one per page, balanced."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings (h2)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything else; hints cap at 72ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form labels, summary captions, the tenant switcher, hints."
+      },
+      "column-head": {
+        "displayName": "Column Head",
+        "purpose": "Table headers on the inset band, sentence case."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "IDs, paths, error codes, label pairs and JSON; ligatures off."
+      }
+    },
+    "shadows": [
+      {
+        "name": "rest",
+        "cssVar": "--shadow-1",
+        "value": "0 1px 1px rgb(16 24 40 / 4%), 0 1px 3px rgb(16 24 40 / 6%)",
+        "dark": "0 1px 2px rgb(0 0 0 / 40%)",
+        "purpose": "Panels, the summary strip, the tenant switcher, secondary and danger buttons."
+      },
+      {
+        "name": "float",
+        "cssVar": "--shadow-2",
+        "value": "0 2px 4px rgb(16 24 40 / 6%), 0 12px 32px rgb(16 24 40 / 14%)",
+        "dark": "0 4px 8px rgb(0 0 0 / 35%), 0 16px 40px rgb(0 0 0 / 45%)",
+        "purpose": "The account menu panel and the focused skip link."
+      },
+      {
+        "name": "field-inset",
+        "value": "inset 0 1px 1px rgb(16 24 40 / 4%)",
+        "purpose": "Inputs at rest."
+      },
+      {
+        "name": "button-bevel",
+        "value": "0 1px 1px rgb(16 24 40 / 8%), inset 0 1px 0 rgb(255 255 255 / 14%)",
+        "purpose": "The primary button."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px var(--accent-tint)",
+        "purpose": "Focused fields; invalid fields use var(--bad-bg)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-change",
+        "value": "120ms ease-out",
+        "purpose": "Colour, border and shadow changes on rows, nav items, fields and buttons."
+      },
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The copying segment's 1.6s breathing (alternate, 100% to 40% opacity) and progress bar width (400ms)."
+      },
+      {
+        "name": "indicator-fade",
+        "value": "200ms ease-out",
+        "purpose": "The htmx request indicator."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Turns every transition and animation off."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "56rem",
+        "purpose": "Below it the sidebar becomes a bar above the page and table panels become stacked records."
+      }
+    ],
+    "layout": {
+      "sidebar": "14.5rem",
+      "mainMaxWidth": "76rem",
+      "mainPadding": "2rem 2.5rem 4rem",
+      "formMaxWidth": "44rem",
+      "inputMaxWidth": "40rem"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled action; sits right of the page title.",
+      "html": "<button class=\"ds-btn-primary\">Submit a job</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; min-height: 2rem; padding: 0.375rem 0.875rem; font-family: var(--font); font-size: 0.875rem; font-weight: 600; line-height: 1.2; white-space: nowrap; border-radius: var(--radius-s); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out; color: var(--on-accent); background: var(--accent); border: 1px solid var(--accent); box-shadow: 0 1px 1px rgb(16 24 40 / 8%), inset 0 1px 0 rgb(255 255 255 / 14%); } .ds-btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White button for every action that is not the primary one.",
+      "html": "<button class=\"ds-btn-secondary\">Retry</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; min-height: 2rem; padding: 0.375rem 0.875rem; font-family: var(--font); font-size: 0.875rem; font-weight: 600; line-height: 1.2; white-space: nowrap; border-radius: var(--radius-s); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-1); } .ds-btn-secondary:hover { background: var(--hover); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Looks secondary with red ink; fills red only on hover.",
+      "html": "<button class=\"ds-btn-danger\">Cancel job</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; min-height: 2rem; padding: 0.375rem 0.875rem; font-family: var(--font); font-size: 0.875rem; font-weight: 600; line-height: 1.2; white-space: nowrap; border-radius: var(--radius-s); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out; color: var(--bad-ink); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-1); } .ds-btn-danger:hover { color: var(--on-accent); background: var(--bad-fill); border-color: var(--bad-fill); } .ds-btn-danger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above, hint below; indigo border and tint halo on focus.",
+      "html": "<label class=\"ds-label\">Path<input class=\"ds-input\" placeholder=\"images/base.qcow2\"></label><p class=\"ds-hint\">A file or a prefix on the source endpoint.</p>",
+      "css": ".ds-label { display: flex; flex-direction: column; gap: 0.375rem; font-family: var(--font); font-size: 0.8125rem; font-weight: 500; color: var(--text); max-width: 40rem; } .ds-input { width: 100%; min-height: 2.25rem; padding: 0.4375rem 0.625rem; font-family: var(--font); font-size: 0.875rem; line-height: 1.5; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-s); box-shadow: inset 0 1px 1px rgb(16 24 40 / 4%); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; } .ds-input::placeholder { color: var(--text-2); opacity: 1; } .ds-input:hover { border-color: var(--text-2); } .ds-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); } .ds-hint { margin: 0.375rem 0 0; font-family: var(--font); font-size: 0.8125rem; color: var(--text-2); max-width: 72ch; }"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Icon plus label; the current page on the indigo tint.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h14l-3.5-3.5M20 16H6l3.5 3.5\"/></svg><span>Dashboard</span></a><a href=\"#\" aria-current=\"page\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h14l-3.5-3.5M20 16H6l3.5 3.5\"/></svg><span>Jobs</span></a><a href=\"#\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h14l-3.5-3.5M20 16H6l3.5 3.5\"/></svg><span>Policies</span></a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 1px; width: 13rem; padding: 0.75rem; background: var(--sidebar); font-family: var(--font); font-size: 0.875rem; line-height: 1.5; } .ds-nav a { display: flex; align-items: center; gap: 0.625rem; padding: 0.375rem 0.625rem; border-radius: var(--radius-s); color: var(--text-2); font-weight: 500; text-decoration: none; transition: background-color 120ms ease-out, color 120ms ease-out; } .ds-nav a:hover { background: var(--hover); color: var(--text); } .ds-nav a[aria-current=\"page\"] { background: var(--accent-tint); color: var(--accent-tint-ink); font-weight: 600; } .ds-nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }"
+    },
+    {
+      "name": "State Badges",
+      "kind": "chip",
+      "refersTo": "badge-neutral",
+      "description": "Tinted pills with their own ink; mono for label pairs.",
+      "html": "<span class=\"ds-badge ds-ok\">SUCCEEDED</span> <span class=\"ds-badge ds-bad\">FAILED</span> <span class=\"ds-badge ds-warn\">RUNNING</span> <span class=\"ds-badge ds-info\">RUNNING</span> <span class=\"ds-badge\">ACCEPTED</span> <span class=\"ds-badge ds-mono\">env=prod</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; height: 1.25rem; padding: 0 0.5rem; border-radius: 4px; font-family: var(--font); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; background: var(--neutral-bg); color: var(--neutral-ink); } .ds-ok { background: var(--ok-bg); color: var(--ok-ink); } .ds-bad { background: var(--bad-bg); color: var(--bad-ink); } .ds-warn { background: var(--warn-bg); color: var(--warn-ink); } .ds-info { background: var(--info-bg); color: var(--info-ink); } .ds-mono { font-family: var(--font-mono); font-weight: 500; }"
+    },
+    {
+      "name": "Summary Strip",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The dashboard's three counts in one panel divided by hairlines.",
+      "html": "<div class=\"ds-summary\"><a href=\"#\"><p class=\"ds-cap\">Running</p><p class=\"ds-stat\">12</p></a><a href=\"#\"><p class=\"ds-cap\">Accepted</p><p class=\"ds-stat\">3</p></a><a href=\"#\" class=\"ds-danger\"><p class=\"ds-cap\">Failed in 24 h</p><p class=\"ds-stat\">2</p></a></div>",
+      "css": ".ds-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); overflow: hidden; font-family: var(--font); font-size: 0.875rem; line-height: 1.5; } .ds-summary a { display: block; padding: 1rem 1.5rem 1.125rem; color: var(--text); text-decoration: none; border-left: 1px solid var(--border); transition: background-color 120ms ease-out; } .ds-summary a:first-child { border-left: 0; } .ds-summary a:hover { background: var(--hover); } .ds-summary a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; outline-offset: -2px; } .ds-summary p { margin: 0; } .ds-cap { color: var(--text-2); font-size: 0.8125rem; font-weight: 500; } .ds-stat { margin-top: 0.25rem; font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } .ds-danger .ds-stat { color: var(--bad-ink); }"
+    },
+    {
+      "name": "Copies Meter",
+      "kind": "custom",
+      "refersTo": "meter-segment",
+      "description": "veho's signature: one segment per copy in lists, per destination on the job page.",
+      "html": "<span class=\"ds-copies\"><span class=\"ds-meter\" role=\"img\" aria-label=\"4 destinations: 1 copied, 1 copying, 1 failed, 1 not copied\"><i class=\"ds-seg ds-done\"></i><i class=\"ds-seg ds-run\"></i><i class=\"ds-seg ds-fail\"></i><i class=\"ds-seg\"></i></span><span class=\"ds-num\">1/4</span></span>",
+      "css": ".ds-copies { white-space: nowrap; font-family: var(--font); font-size: 0.875rem; } .ds-meter { display: inline-flex; gap: 2px; vertical-align: middle; margin-right: 0.5rem; } .ds-seg { display: block; width: 0.75rem; height: 0.5rem; border-radius: 2px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--seg-wait); } .ds-done { background: var(--ok); box-shadow: none; } .ds-fail { box-shadow: inset 0 0 0 1.5px var(--bad); background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); } .ds-run { background: var(--accent); box-shadow: none; animation: ds-seg-run 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite alternate; } @keyframes ds-seg-run { from { opacity: 1; } to { opacity: 0.4; } } @media (prefers-reduced-motion: reduce) { .ds-run { animation: none; } } .ds-num { color: var(--text-2); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Data Table Panel",
+      "kind": "card",
+      "refersTo": "table-head",
+      "description": "A padless panel whose rows reach its border; inset header band.",
+      "html": "<div class=\"ds-table\"><table><thead><tr><th>Job</th><th>Source</th><th class=\"ds-r\">Progress</th></tr></thead><tbody><tr><td class=\"ds-m\"><a href=\"#\">j-7f3a9c</a></td><td class=\"ds-m\">s3-eu:images/base.qcow2</td><td class=\"ds-r\">64%</td></tr><tr><td class=\"ds-m\"><a href=\"#\">j-12be04</a></td><td class=\"ds-m\">nexus:oci/app</td><td class=\"ds-r\">100%</td></tr></tbody></table></div>",
+      "css": ".ds-table { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); overflow: hidden; font-family: var(--font); font-size: 0.875rem; line-height: 1.5; color: var(--text); } .ds-table table { width: 100%; border-collapse: collapse; } .ds-table th, .ds-table td { padding: 0.625rem 1rem; text-align: left; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; } .ds-table th { font-size: 0.75rem; font-weight: 600; color: var(--text-2); background: var(--surface-2); white-space: nowrap; } .ds-table tbody tr:last-child td { border-bottom: 0; } .ds-table tbody tr { transition: background-color 120ms ease-out; } .ds-table tbody tr:hover { background: var(--hover); } .ds-table a { color: var(--accent-ink); text-decoration: none; font-weight: 500; } .ds-table a:hover { text-decoration: underline; } .ds-table a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-m { font-family: var(--font-mono); font-size: 0.8125rem; white-space: nowrap; } .ds-r { text-align: right; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Replication Ledger",
+    "overview": "**Creative North Star: \"The Replication Ledger\"**\n\nThe veho Web UI is the category standard for an operations console, executed at Stripe-dashboard craft: a cool grey ground, white panels held by a hairline and the faintest shadow, navy ink, slate secondary text, and one indigo accent that marks what you can act on and where you are. Nothing is decorative. Density is moderate and even: 14px body, tight 4px-step spacing, tables as the main reading surface. The operator reads state; the interface stays out of the way.\n\nThe one thing that is veho's own is the copies meter: a row of small segments that makes a job's copies countable at a glance. It appears wherever a job appears (the dashboard's failures, the jobs table, the job page). In lists each segment is a copy the job counts, filled as it lands; on the job page each segment is one destination in its own state (copied, copying, failed, waiting), so the shape of a job's progress is readable before any word is.\n\nDark is first-class, not a filter: both palettes are complete and the UI follows the system's preference, or an explicit `data-theme`. The dark palette overrides tokens only; components never carry theme-specific rules. Everything is vendored and served under a strict CSP: system fonts, an inline SVG sprite, no external asset.",
+    "keyCharacteristics": [
+      "Cool grey ground, white hairline panels, one indigo accent.",
+      "System UI sans with tabular figures; monospace only for IDs, paths, codes and JSON.",
+      "Tinted state pills (green, red, amber, blue, neutral), never solid colour blocks.",
+      "A fixed 232px sidebar with icon-plus-label navigation; a 1216px main column with the title and the primary action on one row.",
+      "The copies meter as the signature: one segment per copy in lists, one per destination on the job page.",
+      "Tokens drive both themes; 120ms ease-out on every interactive change; reduced motion turns all of it off."
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "Indigo is the only accent. It marks actions, links, the current place and running work; nothing decorative is ever indigo.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tint, Not Block Rule",
+        "body": "State is shown as a tinted pill or an outlined field with its own ink. Solid status colour is kept for the meter's segments, the error banner and a hovered danger button.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tokens Only Rule",
+        "body": "Colours, type and radii come only from the custom properties on `:root`; the dark palette redefines those tokens and never a component.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Every cell, figure, count and definition uses tabular numerals so that columns of numbers align.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Means Copyable Rule",
+        "body": "Monospace marks IDs, paths, codes and documents only; prose and labels never use it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Title Row Rule",
+        "body": "A page's title and its single primary action share the first row; the action sits right, never below as its own block.",
+        "section": "layout"
+      },
+      {
+        "name": "The No Box In A Box Rule",
+        "body": "A section inside a panel is a legend over a hairline, not a nested bordered box. Panels never sit inside panels.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every colour, radius and font from the `:root` tokens, and theme by redefining tokens only.",
+      "**Do** keep indigo for actions, links, the current nav item, focus and running work.",
+      "**Do** show state with a tinted badge or the copies meter, wherever a job appears.",
+      "**Do** set IDs, paths, codes and JSON in mono, and every number in tabular figures.",
+      "**Do** put one primary action on the title row, and secondary actions as white buttons.",
+      "**Do** separate sections inside a panel with a legend over a hairline.",
+      "**Do** keep transitions to 120ms ease-out on colour, border and shadow, and honour reduced motion."
+    ],
+    "donts": [
+      "**Don't** add a second accent hue or use status colours decoratively.",
+      "**Don't** nest a bordered box inside a panel, or wrap every block in a card.",
+      "**Don't** uppercase column heads or labels, or add eyebrow text above titles.",
+      "**Don't** load external fonts, icons or images; icons come from the inline sprite.",
+      "**Don't** fill a danger button red at rest; red arrives on hover or in the error banner.",
+      "**Don't** show a destination's state only by colour; the meter's failed hatching and outlines carry it too."
+    ]
+  }
+}

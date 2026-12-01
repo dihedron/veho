@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	vehov1 "github.com/dihedron/veho/api/veho/v1"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -264,6 +265,10 @@ func funcs() template.FuncMap {
 		"bytes":      size,
 		"pct":        func(f float64) string { return strconv.FormatFloat(100*f, 'f', 0, 64) + "%" },
 		"badge":      badge,
+		"meter":      meter,
+		"meterLabel": meterLabel,
+		"rungLabels": func() []string { return []string{"none", "own", "granted", "tenant"} },
+		"segments":   segments,
 		"has":        slices.Contains[[]string],
 		"list":       func(v ...string) []string { return v },
 		"transferStates": func() []string {
@@ -321,8 +326,66 @@ func badge(state string) string {
 		return "badge badge-danger"
 	case "CANCELLED":
 		return "badge badge-warning"
+	case "RUNNING", "COPYING", "VERIFYING":
+		return "badge badge-info"
 	}
 	return "badge"
+}
+
+// meter is a job's copies meter where only its counts are known (the
+// lists): one segment per destination, the copied ones first; the others
+// are not copied, without guessing why (a destination's own state is
+// segments').
+func meter(done, total int32) []string {
+	out := make([]string, 0, total)
+	for i := range total {
+		if i < done {
+			out = append(out, "done")
+		} else {
+			out = append(out, "wait")
+		}
+	}
+	return out
+}
+
+// meterLabel names a meter's segments for assistive technology: how many
+// destinations are in each state.
+func meterLabel(segs []string) string {
+	words := map[string]string{"done": "copied", "run": "copying", "fail": "failed", "wait": "not copied"}
+	n := map[string]int{}
+	for _, s := range segs {
+		n[s]++
+	}
+	var parts []string
+	for _, s := range []string{"done", "run", "fail", "wait"} {
+		if n[s] > 0 {
+			parts = append(parts, strconv.Itoa(n[s])+" "+words[s])
+		}
+	}
+	dest := "destinations"
+	if len(segs) == 1 {
+		dest = "destination"
+	}
+	return strconv.Itoa(len(segs)) + " " + dest + ": " + strings.Join(parts, ", ")
+}
+
+// segments is the copies meter of a job whose destinations are known: one
+// segment per destination, in its own state.
+func segments(ds []*vehov1.Destination) []string {
+	out := make([]string, 0, len(ds))
+	for _, d := range ds {
+		switch d.GetState() {
+		case "SUCCEEDED":
+			out = append(out, "done")
+		case "FAILED", "CANCELLED":
+			out = append(out, "fail")
+		case "RUNNING", "COPYING", "VERIFYING":
+			out = append(out, "run")
+		default:
+			out = append(out, "wait")
+		}
+	}
+	return out
 }
 
 func parse() (*pages, error) {
@@ -376,6 +439,9 @@ func (p Page) Can(perm string) bool {
 type NavItem struct {
 	Path, Label string
 	Current     bool
+	// Icon names a symbol of the layout's sprite; Group the sidebar's
+	// section, separated from the next by a rule.
+	Icon, Group string
 }
 
 // page renders the page name with the layout.

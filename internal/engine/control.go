@@ -135,6 +135,9 @@ type JobStatus struct {
 	PolicyVersion *int
 	// Dests are the destinations' progress; Status only.
 	Dests []DestinationStatus
+	// BytesDone and BytesTotal are the job's progress over all its
+	// destinations, an object succeeded counting whole, as Dests sum them.
+	BytesDone, BytesTotal int64
 }
 
 // DestinationStatus is one destination's progress (veho-multi-object.md §5).
@@ -174,11 +177,15 @@ const jobColumns = `j.id, j.state, e.name, j.source_path, case when j.objects_to
 	coalesce((select o.version from veho.job_objects o where o.job_id = j.id and j.objects_total = 1), ''),
 	coalesce(j.source_pinned, ''), j.objects_total, j.source_format, j.source_options,
 	j.labels, j.copies_done, (select count(*)::int from veho.job_destinations d where d.job_id = j.id), j.created_at, j.updated_at, j.deadline_at, j.satisfied_at, j.completed_at, j.settled_at, j.last_error,
-	(select p.name from veho.policies p where p.id = j.policy_ref), (select p.version from veho.policies p where p.id = j.policy_ref)`
+	(select p.name from veho.policies p where p.id = j.policy_ref), (select p.version from veho.policies p where p.id = j.policy_ref),
+	coalesce((select sum(case when t.state = 'SUCCEEDED' then o.size else t.bytes_done end) from veho.transfers t
+		join veho.job_objects o on o.job_id = t.job_id and o.object_no = t.object_no where t.job_id = j.id), 0)::bigint,
+	coalesce(j.bytes_total, 0) * (select count(*) from veho.job_destinations d where d.job_id = j.id)`
 
 func scanJob(row pgx.Row, s *JobStatus) error {
 	return row.Scan(&s.ID, &s.State, &s.SourceEndpoint, &s.SourcePath, &s.SourceSize, &s.SourceVersion, &s.SourcePinned, &s.Objects, &s.SourceFormat, &s.SourceOptions, &s.Labels, &s.Copies, &s.Destinations,
-		&s.CreatedAt, &s.UpdatedAt, &s.DeadlineAt, &s.SatisfiedAt, &s.CompletedAt, &s.SettledAt, &s.LastError, &s.PolicyName, &s.PolicyVersion)
+		&s.CreatedAt, &s.UpdatedAt, &s.DeadlineAt, &s.SatisfiedAt, &s.CompletedAt, &s.SettledAt, &s.LastError, &s.PolicyName, &s.PolicyVersion,
+		&s.BytesDone, &s.BytesTotal)
 }
 
 // Status returns a job and its destinations.

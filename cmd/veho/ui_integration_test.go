@@ -823,7 +823,7 @@ func TestUISecrets(t *testing.T) {
 		pg = b.get(uiOrigin + "/ui/secrets")
 		seen = append(seen, p, pg)
 	}
-	if !strings.Contains(pg.body, `<td class="mono">s1</td><td>2</td>`) {
+	if !strings.Contains(pg.body, `<td class="mono">s1</td><td class="num">2</td>`) {
 		t.Errorf("the secret, version 2: %s", pg.body)
 	}
 	var stored int
@@ -951,7 +951,8 @@ func TestUIAdmin(t *testing.T) {
 	if p := b.post("/ui/roles", url.Values{"name": {"triage"}, "p:job.read": {"tenant"}, "p:job.cancel": {"tenant"}}, rs); p.code != http.StatusOK {
 		t.Fatalf("role create: %d %s", p.code, p.body)
 	}
-	if tr := get("/ui/roles/triage"); !strings.Contains(tr.body, "<option selected>tenant</option>") {
+	if tr := get("/ui/roles/triage"); !strings.Contains(tr.body, `name="p:job.read" value="tenant" checked`) ||
+		strings.Contains(tr.body, `name="p:job.cancel" value="granted"`) { // granted is no rung of cancel
 		t.Errorf("the role triage: %s", tr.body)
 	}
 	if p := b.post("/ui/roles", url.Values{"name": {"bad"}, "p:job.cancel": {"granted"}}, rs); p.code == http.StatusOK && p.header.Get("HX-Redirect") != "" {

@@ -1,0 +1,33 @@
+{
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "internal/ui/web/static/styles.css"
+        ],
+        "createdAt": "2026-12-01T21:10:33.640Z",
+        "reason": "Agent: the failed segment of the copies meter is hatched as a non-colour cue for 'failed' (WCAG 1.4.1), as the finish reviewer required; no decorative stripes"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "*",
+        "files": [
+          "internal/ui/web/templates/**"
+        ],
+        "createdAt": "2026-12-01T22:09:53.380Z",
+        "reason": "Agent: the detector reads html/template fragments without their stylesheet, so text shows the browser default rgb(0,0,0); rendered pages draw every colour from styles.css tokens (detect on the live pages is clean)"
+      }
+    ]
+  }
+}

@@ -376,15 +376,15 @@ func toJob(s engine.JobStatus) *vehov1.Job {
 	if o := s.SourceOptions; len(o.Platforms) > 0 || o.Referrers != "" || o.RefName != "" {
 		j.Source.Oci = &vehov1.OCIOptions{Platforms: o.Platforms, Referrers: o.Referrers, RefName: o.RefName}
 	}
-	var done, total int64
 	for _, d := range s.Dests {
 		j.Destinations = append(j.Destinations, &vehov1.Destination{Endpoint: d.Endpoint, Path: d.Path, Position: d.Position, State: d.State,
 			Phase: int32(d.Phase), BytesDone: d.BytesDone, BytesTotal: d.BytesTotal, LastError: toProblem(d.LastError), //nolint:gosec // small counts
 			Objects: &vehov1.Objects{Done: int32(d.Succeeded), Failed: int32(d.Failed), Total: int32(d.Total)}}) //nolint:gosec // small counts
-		done, total = done+d.BytesDone, total+d.BytesTotal
 	}
-	if total > 0 {
-		j.Progress = float64(done) / float64(total)
+	// from the job's own sums, so that a list, which reads no destinations,
+	// says the same as the job's page
+	if s.BytesTotal > 0 {
+		j.Progress = float64(s.BytesDone) / float64(s.BytesTotal)
 	}
 	return j
 }
