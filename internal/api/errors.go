@@ -58,6 +58,7 @@ var backend = []struct {
 	{engine.ErrState, problem{codes.FailedPrecondition, http.StatusConflict, "invalid_state", false}},
 	{secrets.ErrInUse, problem{codes.FailedPrecondition, http.StatusConflict, "in_use", false}},
 	{engine.ErrInUse, problem{codes.FailedPrecondition, http.StatusConflict, "in_use", false}},
+	{engine.ErrManaged, problem{codes.FailedPrecondition, http.StatusConflict, "managed", false}},
 	{engine.ErrConflict, problem{codes.AlreadyExists, http.StatusConflict, "already_exists", false}},
 	{engine.ErrTooManyKeys, problem{codes.FailedPrecondition, http.StatusConflict, "too_many_keys", false}},
 	{secrets.ErrInvalid, problem{codes.InvalidArgument, http.StatusBadRequest, "invalid_request", false}},

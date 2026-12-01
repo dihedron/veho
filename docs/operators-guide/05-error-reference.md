@@ -28,7 +28,8 @@ The gRPC API answers errors with a status and an `ErrorInfo` detail (domain `veh
 | `already_exists` | `ALREADY_EXISTS` | 409 | no | A tenant, endpoint, service account or entitlement with that name exists |
 | `idempotency_key_reuse` | `ALREADY_EXISTS` | 409 | no | The caller used the idempotency key for a different request |
 | `invalid_state` | `FAILED_PRECONDITION` | 409 | no | The job's state forbids it: cancelling a settled job, retrying one that did not fail |
-| `in_use` | `FAILED_PRECONDITION` | 409 | no | The endpoint, secret or policy is referenced and cannot be deleted |
+| `in_use` | `FAILED_PRECONDITION` | 409 | no | The endpoint, secret, policy or role is referenced and cannot be deleted (a policy also while a managed access grants on it); or a role that a pattern names would no longer be workload-safe |
+| `managed` | `FAILED_PRECONDITION` | 409 | no | The entitlement or grant belongs to a managed access (ligo's plugin): change it there, or suspend or delete the access |
 | `too_many_keys` | `FAILED_PRECONDITION` | 409 | no | The service account has 3 active keys: revoke one first |
 | `not_modified` | `ABORTED` | 304 | no | A long poll with `If-None-Match`: the job has not changed |
 | `quota_exceeded` | `RESOURCE_EXHAUSTED` | 429 | yes | The tenant has `max_active_jobs` jobs not yet settled. In a failed job's `last_error`: the job is beyond `max_objects_per_job`, `max_transfers_per_job` or `max_object_size`, named in the message |

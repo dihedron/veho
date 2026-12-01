@@ -83,10 +83,14 @@ message ValidatePolicyResponse {
 }
 
 message Grant {
-  // key:<name>, oidc:<issuer>#<sub>, spiffe://<id> or group:<issuer>#<group>.
+  // key:<name>, oidc:<issuer>#<sub>, spiffe://<id>, group:<issuer>#<group>
+  // or entitlement:<id>.
   string grantee = 1;
   // submit, view, read or manage; submit_inline without a policy.
   string permission = 2;
+  // A managed access's grant (to entitlement:<id>): SetGrants keeps it, and
+  // cannot give or take it.
+  bool managed = 3;
 }
 
 message Grants {

@@ -21,6 +21,7 @@ type Command struct {
 	APIKey         APIKeyCommand         `command:"apikey" description:"Manage the service accounts' API keys"`
 	Entitlement    EntitlementCommand    `command:"entitlement" description:"Manage the entitlements of OIDC and SPIFFE identities in the tenant"`
 	Role           RoleCommand           `command:"role" description:"List the permissions, and manage the tenant's roles"`
+	ManagedAccess  ManagedAccessCommand  `command:"managedaccess" description:"See, suspend and delete the accesses that ligo's plugin manages"`
 	Settings       SettingsCommand       `command:"settings" description:"Show and change the tenant's settings"`
 	Tenant         TenantCommand         `command:"tenant" description:"Manage the tenants (platform administrators)"`
 }

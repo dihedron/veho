@@ -456,7 +456,7 @@ func TestJobs(t *testing.T) {
 func TestAuthentication(t *testing.T) {
 	f := setup(t, Options{})
 	for _, sd := range []grpc.ServiceDesc{vehov1.JobService_ServiceDesc, vehov1.PolicyService_ServiceDesc, vehov1.EndpointService_ServiceDesc,
-		vehov1.SecretService_ServiceDesc, vehov1.TenantService_ServiceDesc, vehov1.AdminService_ServiceDesc, vehov1.RoleService_ServiceDesc} {
+		vehov1.SecretService_ServiceDesc, vehov1.TenantService_ServiceDesc, vehov1.AdminService_ServiceDesc, vehov1.RoleService_ServiceDesc, vehov1.ManagedAccessService_ServiceDesc} {
 		for _, m := range sd.Methods {
 			if _, ok := permissions["/"+sd.ServiceName+"/"+m.MethodName]; !ok {
 				t.Errorf("%s/%s has no permission", sd.ServiceName, m.MethodName)

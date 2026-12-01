@@ -26,6 +26,9 @@ type Principal struct {
 	Name string
 	// Groups are its OIDC groups, as <issuer>#<group>.
 	Groups []string
+	// Entitlements are the entitlements that match it in its tenant: grants
+	// to entitlement:<id> are its too (veho-authentication.md §3.1).
+	Entitlements []uuid.UUID
 	// Tenant is nil for a platform administrator.
 	Tenant *uuid.UUID
 	// Role is the active role (§4): its permissions decide.
@@ -175,6 +178,9 @@ func (p Principal) grantees() []string {
 	out := []string{p.Name}
 	for _, g := range p.Groups {
 		out = append(out, "group:"+g)
+	}
+	for _, e := range p.Entitlements {
+		out = append(out, "entitlement:"+e.String())
 	}
 	return out
 }

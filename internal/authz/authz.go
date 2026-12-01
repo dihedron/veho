@@ -68,7 +68,9 @@ var catalogue = func() []Entry {
 	add("role", tenantOnly, "list", "read", "create", "update", "delete")
 	add("serviceaccount", tenantPlatform, "list", "read", "create", "update", "delete", "key-create", "key-list", "key-revoke")
 	add("settings", tenantOnly, "read", "update")
-	add("managedaccess", ownTenant, "list", "read", "put", "delete", "suspend")
+	add("managedaccess", ownTenant, "list", "read", "put", "delete")
+	// suspending contains an integrator: never its own (§9)
+	add("managedaccess", tenantOnly, "suspend")
 	add("tenant", platformOnly, "list", "read", "create", "update", "delete")
 	add("location", platformOnly, "list", "read", "create", "delete")
 	add("session", platformOnly, "list", "delete")
@@ -187,7 +189,8 @@ var builtins = func() map[string]Role {
 		Reader: {"job.list:tenant", "job.read:tenant", "policy.list:tenant", "policy.read:tenant", "endpoint.list:tenant", "endpoint.read:tenant"},
 		Submitter: {"job.submit:granted", "job.list:granted", "job.read:granted", "job.cancel:own", "job.retry:own",
 			"policy.list:granted", "policy.read:granted"},
-		Integrator:    append(all(Own, "managedaccess"), "policy.list:tenant", "policy.read:tenant"),
+		Integrator: {"managedaccess.list:own", "managedaccess.read:own", "managedaccess.put:own", "managedaccess.delete:own",
+			"policy.list:tenant", "policy.read:tenant"},
 		PlatformAdmin: all(Platform, "tenant", "location", "serviceaccount", "session"),
 	}
 	out := map[string]Role{}

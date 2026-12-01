@@ -724,6 +724,31 @@ GRANT SELECT, INSERT, UPDATE ON veho.api_keys TO veho_api;
 -- (an OIDC issuer or a SPIFFE trust domain) a role in a tenant, or the
 -- platform-admin role.
 
+-- Managed access (veho-authentication.md §9): what ligo's plugin, an
+-- integrator, keeps in step with its bindings: an entitlement of a pattern
+-- with the role submitter, and its grants on one policy. external_ref is
+-- unique per owner, the identity that created it; a suspended one matches
+-- nobody, and a put does not lift that.
+CREATE TABLE veho.managed_access (
+	id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+	tenant_id    uuid NOT NULL REFERENCES veho.tenants (id),
+	owner        text NOT NULL CHECK (owner <> ''),
+	external_ref text NOT NULL CHECK (external_ref ~ '^[A-Za-z0-9._:-]{1,128}$'),
+	trust_domain text NOT NULL CHECK (trust_domain <> ''),
+	pattern      text NOT NULL CHECK (pattern <> '' AND octet_length(pattern) <= 512),
+	policy       text NOT NULL CHECK (policy <> ''),
+	permissions  text[] NOT NULL CHECK (cardinality(permissions) >= 1 AND permissions <@ ARRAY['submit', 'view']),
+	suspended_at timestamptz,
+	created_at   timestamptz NOT NULL DEFAULT now(),
+	updated_at   timestamptz NOT NULL DEFAULT now(),
+	UNIQUE (tenant_id, owner, external_ref)
+);
+
+ALTER TABLE veho.managed_access ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON veho.managed_access
+	USING (tenant_id = veho.current_tenant()) WITH CHECK (tenant_id = veho.current_tenant());
+GRANT SELECT, INSERT, UPDATE, DELETE ON veho.managed_access TO veho_api;
+
 CREATE TABLE veho.entitlements (
 	id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	tenant_id  uuid REFERENCES veho.tenants (id),
@@ -733,6 +758,8 @@ CREATE TABLE veho.entitlements (
 	"group"    text CHECK ("group" <> ''),
 	-- an RE2 pattern of SPIFFE IDs, matched whole by the API (§8.1)
 	subject_pattern text CHECK (subject_pattern <> '' AND octet_length(subject_pattern) <= 512),
+	-- the managed access it belongs to, if any: it goes with it (§9)
+	managed_access_id uuid REFERENCES veho.managed_access (id) ON DELETE CASCADE,
 	-- the roles it makes available; a call activates one (veho-authentication.md §4)
 	-- built in or the tenant's own (check_roles)
 	roles      text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 16),
@@ -754,15 +781,17 @@ CREATE POLICY tenant_isolation ON veho.entitlements
 -- tenant's can change nothing (veho-authentication.md §4). It returns the issuer's
 -- patterns in that tenant too, which the caller matches (RE2, §8.1).
 CREATE FUNCTION veho.entitlements_for(p_tenant text, p_kind text, p_issuer text, p_subject text, p_groups text[])
-RETURNS TABLE (tenant_id uuid, roles text[], custom jsonb, pattern text)
+RETURNS TABLE (id uuid, tenant_id uuid, roles text[], custom jsonb, pattern text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
-	SELECT e.tenant_id, e.roles,
+	SELECT e.id, e.tenant_id, e.roles,
 	       (SELECT jsonb_object_agg(r.name, r.permissions) FROM veho.roles r WHERE r.tenant_id = e.tenant_id AND r.name = ANY (e.roles)),
 	       e.subject_pattern
 	  FROM veho.entitlements e
 	 WHERE e.kind = p_kind AND e.issuer = p_issuer
 	   AND (e.subject = p_subject OR e."group" = ANY (p_groups) OR e.subject_pattern IS NOT NULL)
+	   -- a suspended managed access matches nobody (§9)
+	   AND NOT EXISTS (SELECT 1 FROM veho.managed_access m WHERE m.id = e.managed_access_id AND m.suspended_at IS NOT NULL)
 	   AND CASE WHEN p_tenant = 'platform' THEN e.tenant_id IS NULL
 	            ELSE e.tenant_id = (SELECT t.id FROM veho.tenants t WHERE t.name = p_tenant AND t.state = 'active') END
 $$;
@@ -795,7 +824,10 @@ GRANT EXECUTE ON FUNCTION veho.entitlements_of(text, text, text, text[]) TO veho
 CREATE TABLE veho.policy_grants (
 	tenant_id  uuid NOT NULL REFERENCES veho.tenants (id),
 	policy     text CHECK (policy <> ''),
-	grantee    text NOT NULL CHECK (grantee ~ '^(key:.+|(oidc|group):[^#]+#.+|spiffe://.+)$'),
+	grantee    text NOT NULL CHECK (grantee ~ '^(key:.+|(oidc|group):[^#]+#.+|spiffe://.+|entitlement:[0-9a-f-]{36})$'),
+	-- an entitlement:<id> grant goes with its entitlement (§3.1)
+	entitlement_id uuid REFERENCES veho.entitlements (id) ON DELETE CASCADE,
+	CHECK ((entitlement_id IS NOT NULL) = (grantee LIKE 'entitlement:%')),
 	permission text NOT NULL CHECK (permission IN ('submit', 'view', 'read', 'manage', 'submit_inline')),
 	created_at timestamptz NOT NULL DEFAULT now(),
 	CHECK ((permission = 'submit_inline') = (policy IS NULL))

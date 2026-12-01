@@ -14,6 +14,7 @@
 | `veho secret set \| show \| list \| delete` | `SecretService` |
 | `veho serviceaccount create \| list \| show \| disable \| enable \| delete`, `veho apikey create --service-account \| list \| revoke`, `veho entitlement create \| list \| delete`, `veho settings show \| update` | `AdminService` (a tenant admin) |
 | `veho role permissions \| list \| show \| create \| update \| delete` | `RoleService` (`veho-authentication.md` §3.4) |
+| `veho managedaccess list \| show \| put \| suspend \| resume \| delete` (`--owner` for another's) | `ManagedAccessService` (`veho-authentication.md` §9) |
 | `veho tenant create \| show \| list \| update` | `TenantService` (a platform administrator) |
 | `veho bootstrap tenant \| apikey \| entitlement` | the database, as `veho_migrator` (`veho-api-server.md` §4.3, §4.4) |
 

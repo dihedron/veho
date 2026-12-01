@@ -177,6 +177,7 @@ displays an object is `show`, and the process commands are `serve`, `migrate`,
 | `veho secret set \| show \| list \| delete` | tenant secrets (the value is read from a file or standard input, never from an argument) |
 | `veho serviceaccount create \| list \| show \| disable \| enable \| delete`, `veho apikey create --service-account \| list \| revoke`, `veho entitlement create \| list \| delete`, `veho settings show \| update` | a tenant admin's administration of its tenant |
 | `veho role permissions \| list \| show \| create \| update \| delete` (amended 2026-12-01) | the permission catalogue and the tenant's roles: `GET /v1/permissions`, `GET\|POST /v1/roles`, `GET\|PATCH\|DELETE /v1/roles/{name}`; an entitlement's `roles` is a list |
+| `veho managedaccess list \| show \| put \| suspend \| resume \| delete` (2026-12-01) | `GET /v1/managed-access`, `GET\|PUT\|DELETE /v1/managed-access/{external_ref}` (`?owner=`), `POST /v1/managed-access/{external_ref}:suspend\|:resume` (`veho-authentication.md` §9) |
 | `veho tenant create \| show \| list \| update` | the tenants, for platform administrators |
 | `veho version [--verbose]` | the build metadata (name, version, license, author, build and packaging environments) |
 | `veho completion bash \| zsh` | shell completions: a function that asks the binary (go-flags), so they always match it |

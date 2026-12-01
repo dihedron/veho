@@ -55,6 +55,8 @@ func TestBuiltin(t *testing.T) {
 		{Submitter, "policy.read", Granted},
 		{Submitter, "endpoint.read", None},
 		{Integrator, "managedaccess.put", Own},
+		{Integrator, "managedaccess.suspend", None},
+		{TenantAdmin, "managedaccess.suspend", Tenant},
 		{Integrator, "policy.read", Tenant},
 		{Integrator, "job.read", None},
 		{PlatformAdmin, "tenant.create", Platform},

@@ -468,10 +468,14 @@ func (x *ValidatePolicyResponse) GetMessage() string {
 
 type Grant struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// key:<name>, oidc:<issuer>#<sub>, spiffe://<id> or group:<issuer>#<group>.
+	// key:<name>, oidc:<issuer>#<sub>, spiffe://<id>, group:<issuer>#<group>
+	// or entitlement:<id>.
 	Grantee string `protobuf:"bytes,1,opt,name=grantee,proto3" json:"grantee,omitempty"`
 	// submit, view, read or manage; submit_inline without a policy.
-	Permission    string `protobuf:"bytes,2,opt,name=permission,proto3" json:"permission,omitempty"`
+	Permission string `protobuf:"bytes,2,opt,name=permission,proto3" json:"permission,omitempty"`
+	// A managed access's grant (to entitlement:<id>): SetGrants keeps it, and
+	// cannot give or take it.
+	Managed       bool `protobuf:"varint,3,opt,name=managed,proto3" json:"managed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -518,6 +522,13 @@ func (x *Grant) GetPermission() string {
 		return x.Permission
 	}
 	return ""
+}
+
+func (x *Grant) GetManaged() bool {
+	if x != nil {
+		return x.Managed
+	}
+	return false
 }
 
 type Grants struct {
@@ -653,12 +664,13 @@ const file_veho_v1_policies_proto_rawDesc = "" +
 	"\x16ValidatePolicyResponse\x12\x14\n" +
 	"\x05valid\x18\x01 \x01(\bR\x05valid\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"A\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"[\n" +
 	"\x05Grant\x12\x18\n" +
 	"\agrantee\x18\x01 \x01(\tR\agrantee\x12\x1e\n" +
 	"\n" +
 	"permission\x18\x02 \x01(\tR\n" +
-	"permission\"D\n" +
+	"permission\x12\x18\n" +
+	"\amanaged\x18\x03 \x01(\bR\amanaged\"D\n" +
 	"\x06Grants\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12&\n" +
 	"\x06grants\x18\x02 \x03(\v2\x0e.veho.v1.GrantR\x06grants\"N\n" +

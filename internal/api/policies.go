@@ -198,7 +198,7 @@ func (ps policies) GetGrants(ctx context.Context, r *vehov1.PolicyName) (*vehov1
 	}
 	out := &vehov1.Grants{Name: r.GetName()}
 	for _, g := range gs {
-		out.Grants = append(out.Grants, &vehov1.Grant{Grantee: g.Grantee, Permission: g.Permission})
+		out.Grants = append(out.Grants, &vehov1.Grant{Grantee: g.Grantee, Permission: g.Permission, Managed: g.Managed})
 	}
 	return out, nil
 }
