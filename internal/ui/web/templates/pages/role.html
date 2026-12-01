@@ -1,0 +1,21 @@
+{{define "content"}}{{with .Content}}<h1>{{if .New}}New role{{else}}Role <span class="mono">{{.Name}}</span>{{end}}</h1>
+{{if .Builtin}}<p class="hint">A built-in role: it cannot be changed.</p>{{end}}
+{{if .Editable}}<p class="hint">Choose a scope for each action: <strong>own</strong>, the objects the caller created; <strong>granted</strong>, those its policy grants reach; <strong>tenant</strong>, all of the tenant's. The actions your own role lacks are locked: a role can hold only what its author holds.</p>{{end}}
+<form id="role-form" class="card" method="post" action="/ui/roles{{if not .New}}/{{.Name}}{{end}}" hx-post="/ui/roles{{if not .New}}/{{.Name}}{{end}}" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" hx-status:403="target:#form-errors swap:innerHTML" {{hxnonce}}>
+  {{if .New}}<label>Name <input name="name" required class="mono" pattern="[a-z][a-z0-9\-]{0,62}" aria-describedby="name-hint"></label>
+  <p id="name-hint" class="hint">Lower-case letters, digits and dashes; not the name of a built-in role.</p>{{end}}
+  <div class="table-wrap">
+    <table class="matrix">
+      <thead><tr><th scope="col">Entity</th><th scope="col">Actions and their scopes</th></tr></thead>
+      <tbody>{{$edit := .Editable}}{{range .Rows}}
+        <tr><th scope="row" class="mono">{{.Entity}}</th><td><div class="row">{{range .Cells}}
+          <label>{{.Action}} {{if or (not $edit) .Locked}}<select disabled>{{$sel := .Selected}}<option value="">none</option>{{range .Scopes}}<option{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select>{{if .Selected}}<input type="hidden" name="{{.Field}}" value="{{.Selected}}">{{end}}{{else}}<select name="{{.Field}}">{{$sel := .Selected}}<option value="">none</option>{{range .Scopes}}<option{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select>{{end}}</label>{{end}}
+        </div></td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  <div id="form-errors" class="errors"></div>
+  {{if .Editable}}<button type="submit">{{if .New}}Create{{else}}Save{{end}}</button>{{end}}
+</form>
+{{if and (not .New) (not .Builtin) ($.Can "role.delete")}}<div class="actions"><button class="button-danger" hx-post="/ui/roles/{{.Name}}/delete" hx-confirm="Delete the role {{.Name}}?" {{hxnonce}}>Delete</button></div>{{end}}
+{{end}}{{end}}

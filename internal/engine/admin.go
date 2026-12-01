@@ -12,7 +12,6 @@ import (
 	"uuid"
 
 	"github.com/dihedron/veho/internal/audit"
-	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/policy"
 	"github.com/dihedron/veho/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -204,7 +203,7 @@ func (e *Engine) CreateServiceAccount(ctx context.Context, scope *uuid.UUID, nam
 			returning name, role, created_at, disabled_at, 0`, name, role).Scan(&out.Name, &out.Role, &out.CreatedAt, &out.DisabledAt, &out.ActiveKeys)
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
 			return fmt.Errorf("%w: service account %q", ErrConflict, name)
-		} else if ok && pgErr.Code == "23514" {
+		} else if ok && (pgErr.Code == "23514" || pgErr.Code == "VHR02") {
 			return fmt.Errorf("%w: service account %q with role %q", ErrInvalid, name, role)
 		}
 		return err
@@ -386,8 +385,8 @@ type Entitlement struct {
 func (e *Engine) CreateEntitlement(ctx context.Context, tenant uuid.UUID, en Entitlement) (Entitlement, error) {
 	var out Entitlement
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
-		if (en.Subject == "") == (en.Group == "") || len(en.Roles) == 0 || slices.ContainsFunc(en.Roles, func(r string) bool { return !slices.Contains(authz.TenantRoles(), r) }) {
-			return fmt.Errorf("%w: an entitlement has a subject or a group, and roles of the tenant: %v", ErrInvalid, authz.TenantRoles())
+		if (en.Subject == "") == (en.Group == "") || len(en.Roles) == 0 {
+			return fmt.Errorf("%w: an entitlement has a subject or a group, and roles of the tenant", ErrInvalid)
 		}
 		roles := slices.Compact(slices.Sorted(slices.Values(en.Roles)))
 		rows, err := tx.Query(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", roles)
@@ -398,8 +397,8 @@ func (e *Engine) CreateEntitlement(ctx context.Context, tenant uuid.UUID, en Ent
 			return err
 		}
 		out, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Entitlement])
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23514" {
-			return fmt.Errorf("%w: entitlement %+v", ErrInvalid, en)
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && (pgErr.Code == "23514" || pgErr.Code == "VHR02") {
+			return fmt.Errorf("%w: entitlement %+v: %s", ErrInvalid, en, pgErr.Message)
 		}
 		return err
 	})

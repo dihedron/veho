@@ -272,7 +272,7 @@ func (s *Server) role(r *http.Request) (string, []string, int) {
 // navPerm is the permission that shows an administration page in the
 // navigation.
 var navPerm = map[string]string{"/ui/secrets": "secret.list", "/ui/webhooks": "webhook.list", "/ui/accounts": "serviceaccount.list",
-	"/ui/entitlements": "entitlement.list", "/ui/settings": "settings.read"}
+	"/ui/entitlements": "entitlement.list", "/ui/roles": "role.list", "/ui/settings": "settings.read"}
 
 // frame is the layout's data for a signed-in page: the person's role in
 // the session's tenant as the API says, the navigation.
@@ -287,7 +287,7 @@ func (s *Server) frame(r *http.Request, title, path string) Page {
 	case sess.tenant != "":
 		nav = []NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}, {Path: "/ui/endpoints", Label: "Endpoints"}}
 		for _, n := range []NavItem{{Path: "/ui/secrets", Label: "Secrets"}, {Path: "/ui/webhooks", Label: "Webhooks"},
-			{Path: "/ui/accounts", Label: "Service accounts"}, {Path: "/ui/entitlements", Label: "Entitlements"}, {Path: "/ui/settings", Label: "Settings"}} {
+			{Path: "/ui/accounts", Label: "Service accounts"}, {Path: "/ui/entitlements", Label: "Entitlements"}, {Path: "/ui/roles", Label: "Roles"}, {Path: "/ui/settings", Label: "Settings"}} {
 			if p.Can(navPerm[n.Path]) {
 				nav = append(nav, n)
 			}

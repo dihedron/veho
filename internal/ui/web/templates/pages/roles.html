@@ -1,0 +1,12 @@
+{{define "content"}}<h1>Roles</h1>
+<p class="hint">A role is a set of permissions: an action on an entity, at a scope (its own objects, those its grants reach, or the whole tenant). The built-in roles cannot be changed; the tenant's own are made from them or from scratch.</p>
+{{if $.Can "role.create"}}<p><a class="button" href="/ui/roles/new">New role</a></p>{{end}}
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Permissions</th></tr></thead>
+    <tbody>{{range .Content}}
+      <tr><td class="mono"><a href="/ui/roles/{{.Name}}">{{.Name}}</a></td><td>{{if .Builtin}}built in{{else}}the tenant's{{end}}</td><td>{{len .Permissions}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

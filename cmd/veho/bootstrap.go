@@ -54,7 +54,7 @@ type BootstrapAPIKeyCommand struct {
 	dbOptions
 	auditOptions
 	Tenant        string        `long:"tenant" description:"The tenant's name (not with --platform-admin)"`
-	Role          string        `long:"role" choice:"tenant-admin" choice:"operator" choice:"reader" choice:"submitter" choice:"integrator" description:"The service account's role in the tenant"`
+	Role          string        `long:"role" description:"The service account's role in the tenant: built in (tenant-admin, operator, reader, submitter, integrator) or the tenant's own"`
 	PlatformAdmin bool          `long:"platform-admin" description:"A service account of the platform's administrators, of no tenant"`
 	Name          string        `long:"name" required:"true" description:"The service account's name; a new key of an existing account rotates it"`
 	Expires       time.Duration `long:"expires" description:"The key's lifetime, at most and by default 90 days (2160h)"`
@@ -131,7 +131,7 @@ type BootstrapEntitlementCommand struct {
 	Subject       string   `long:"subject" description:"One identity: the OIDC sub, or the SPIFFE ID"`
 	Group         string   `long:"group" description:"The members of an OIDC group"`
 	Tenant        string   `long:"tenant" description:"The tenant's name (not with --platform-admin)"`
-	Roles         []string `long:"role" choice:"tenant-admin" choice:"operator" choice:"reader" choice:"submitter" choice:"integrator" description:"A role it makes available in the tenant; repeat for several"`
+	Roles         []string `long:"role" description:"A role it makes available in the tenant, built in or the tenant's own; repeat for several"`
 	PlatformAdmin bool     `long:"platform-admin" description:"A platform administrator, of no tenant"`
 }
 

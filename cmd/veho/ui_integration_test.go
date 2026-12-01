@@ -943,6 +943,26 @@ func TestUIAdmin(t *testing.T) {
 	if p := b.post(del[1], url.Values{}, ents); p.code != http.StatusOK || strings.Contains(get("/ui/entitlements").body, ">carol<") {
 		t.Errorf("entitlement delete: %d", p.code)
 	}
+	// roles: one of the tenant's own, from the matrix, then offered to entitlements
+	rs := get("/ui/roles/new")
+	if !strings.Contains(rs.body, `name="p:job.cancel"`) || strings.Contains(rs.body, `name="p:tenant.create"`) {
+		t.Errorf("the matrix: %s", rs.body)
+	}
+	if p := b.post("/ui/roles", url.Values{"name": {"triage"}, "p:job.read": {"tenant"}, "p:job.cancel": {"tenant"}}, rs); p.code != http.StatusOK {
+		t.Fatalf("role create: %d %s", p.code, p.body)
+	}
+	if tr := get("/ui/roles/triage"); !strings.Contains(tr.body, "<option selected>tenant</option>") {
+		t.Errorf("the role triage: %s", tr.body)
+	}
+	if p := b.post("/ui/roles", url.Values{"name": {"bad"}, "p:job.cancel": {"granted"}}, rs); p.code == http.StatusOK && p.header.Get("HX-Redirect") != "" {
+		t.Errorf("job.cancel:granted accepted")
+	}
+	if !strings.Contains(get("/ui/entitlements").body, `value="triage"`) {
+		t.Error("triage is not offered to entitlements")
+	}
+	if p := b.post("/ui/roles/triage/delete", url.Values{}, rs); p.code != http.StatusOK || strings.Contains(get("/ui/roles").body, ">triage<") {
+		t.Errorf("role delete: %d", p.code)
+	}
 	set := get("/ui/settings")
 	if p := b.post("/ui/settings", url.Values{"inline_policies": {"none"}}, set); p.code != http.StatusOK || !strings.Contains(get("/ui/settings").body, "<option selected>none</option>") {
 		t.Errorf("settings: %d %s", p.code, p.body)

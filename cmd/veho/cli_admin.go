@@ -440,7 +440,7 @@ type ServiceAccountCommand struct {
 type ServiceAccountCreateCommand struct {
 	apiOptions
 	nameArg
-	Role string `long:"role" choice:"tenant-admin" choice:"operator" choice:"reader" choice:"submitter" choice:"integrator" choice:"platform-admin" description:"Its role: a tenant's role, or platform-admin (the default) for the platform"`
+	Role string `long:"role" description:"Its role: built in (tenant-admin, operator, reader, submitter, integrator) or the tenant's own; platform-admin (the default) for the platform"`
 }
 
 // Execute creates the service account.
@@ -558,7 +558,7 @@ type EntitlementCreateCommand struct {
 	Issuer  string   `long:"issuer" required:"true" description:"The OIDC issuer URL, or the SPIFFE trust domain"`
 	Subject string   `long:"subject" description:"One identity: the OIDC sub, or the SPIFFE ID"`
 	Group   string   `long:"group" description:"The members of an OIDC group"`
-	Roles   []string `long:"role" required:"true" choice:"tenant-admin" choice:"operator" choice:"reader" choice:"submitter" choice:"integrator" description:"A role it makes available; repeat for several"`
+	Roles   []string `long:"role" required:"true" description:"A role it makes available, built in (tenant-admin, operator, reader, submitter, integrator) or the tenant's own; repeat for several"`
 }
 
 // Execute creates the entitlement.

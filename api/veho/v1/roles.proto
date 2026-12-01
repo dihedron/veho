@@ -1,0 +1,80 @@
+// Roles (.specs/veho-authentication.md §3): sets of permissions, each an
+// entity, an action and a scope. The built-in roles are fixed; a tenant
+// defines its own.
+//
+// Generate with: make proto
+syntax = "proto3";
+
+package veho.v1;
+
+option go_package = "github.com/dihedron/veho/api/veho/v1;vehov1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "veho/v1/policies.proto";
+
+// RoleService lists the permission catalogue and manages the tenant's roles.
+service RoleService {
+  // ListPermissions is the catalogue: every entity and action, with the
+  // scopes it supports.
+  rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse) {
+    option (google.api.http) = {get: "/v1/permissions"};
+  }
+  // ListRoles lists the built-in roles and the tenant's own.
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse) {
+    option (google.api.http) = {get: "/v1/roles"};
+  }
+  rpc GetRole(RoleName) returns (Role) {
+    option (google.api.http) = {get: "/v1/roles/{name}"};
+  }
+  // CreateRole defines a role of the tenant: its author must hold every
+  // permission it puts in it.
+  rpc CreateRole(Role) returns (Role) {
+    option (google.api.http) = {post: "/v1/roles" body: "*"};
+  }
+  // UpdateRole replaces a role's permissions: its author must hold every
+  // permission it adds, widens, removes or narrows.
+  rpc UpdateRole(Role) returns (Role) {
+    option (google.api.http) = {patch: "/v1/roles/{name}" body: "*"};
+  }
+  // DeleteRole deletes a role that no entitlement or service account names.
+  rpc DeleteRole(RoleName) returns (Empty) {
+    option (google.api.http) = {delete: "/v1/roles/{name}"};
+  }
+}
+
+message ListPermissionsRequest {}
+
+message Permission {
+  // job, policy, endpoint, ...
+  string entity = 1;
+  // list, read, submit, ...
+  string action = 2;
+  // The scopes it supports: own, granted, tenant, platform.
+  repeated string scopes = 3;
+}
+
+message ListPermissionsResponse {
+  repeated Permission permissions = 1;
+}
+
+message Role {
+  // [a-z][a-z0-9-]{0,62}, not a built-in role's.
+  string name = 1;
+  // entity.action:scope, sorted.
+  repeated string permissions = 2;
+  // A built-in role, which cannot be changed.
+  bool builtin = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+}
+
+message RoleName {
+  string name = 1;
+}
+
+message ListRolesRequest {}
+
+message ListRolesResponse {
+  repeated Role roles = 1;
+}

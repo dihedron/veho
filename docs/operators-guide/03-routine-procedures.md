@@ -84,6 +84,17 @@ Roles are sets of permissions, each an *entity · action · scope* (`veho auth s
 
 An entitlement may make several roles available (`--role` repeated); a call then names the one it acts as: `--as` (`VEHO_ROLE`), the header `X-Veho-Role`, the metadata `x-veho-role`. With several and none named the answer is `role_required`; the rights of two roles are never added up. `veho auth login --tenant acme --as operator` stores defaults. A service account has one role.
 
+A tenant may define its own roles from the catalogue (`veho role permissions`), at most at the tenant's scope:
+
+```bash
+veho role create triage -p job.list:tenant -p job.read:tenant -p job.cancel:tenant
+veho role update triage -p job.list:tenant -p job.read:tenant      # replaces them all
+veho entitlement create --kind oidc --issuer https://idp.example --group support --role triage
+veho role delete triage                                            # refused while an entitlement or account names it
+```
+
+A role can hold only what its author's role holds, and an entitlement or a service account can give only such roles: a role with `entitlement.create` cannot hand out `tenant-admin`. A change applies from the next call; a running watch is checked again within a minute. Creating, changing and deleting roles needs a step-up where the issuer asks for one, and is audited (`ROLE_CREATE`, `ROLE_UPDATE` with the permissions before and after, `ROLE_DELETE`).
+
 ## Policies and who may use them
 
 Named policies are versioned: `veho policy create geo --file geo.json` makes version 1, the next call version 2; jobs name `geo` (the latest) or `geo@1`. A policy in use by a running job cannot be deleted.
@@ -94,7 +105,7 @@ veho policy grant geo key:ci read
 veho policy revoke geo 'group:https://idp.example#storage-ops' submit
 ```
 
-Grantees are `key:<name>` (an API key's principal), `oidc:<issuer>#<subject>`, the SPIFFE ID (`spiffe://…`) or `group:<issuer>#<group>`; permissions are `submit`, `read` and `manage`. Tenant administrators may do everything without grants. Whether principals may submit inline policies, which no grant governs, is a tenant setting:
+Grantees are `key:<name>` (an API key's principal), `oidc:<issuer>#<subject>`, the SPIFFE ID (`spiffe://…`) or `group:<issuer>#<group>`; permissions are `submit` (submit under it, and read it), `view` (see every job under it), `read` (read it) and `manage` (new versions, deletion, its grants). They count for a role that holds the action at the `granted` scope (`submitter`, `operator`); a role at the `tenant` scope (`tenant-admin`) needs none. Whether principals may submit inline policies, which no grant governs, is a tenant setting:
 
 ```bash
 veho settings update --inline-policies granted    # all (default), granted, none

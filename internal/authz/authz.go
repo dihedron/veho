@@ -131,6 +131,23 @@ func (r Role) Covers(o Role) bool {
 	return true
 }
 
+// MayChange is true when r may change a role from old to new (§3.4): r
+// holds every permission that is added or widened at its new scope, and
+// every one that is removed or narrowed at its old scope.
+func (r Role) MayChange(old, new Role) bool {
+	for p, n := range new.Perms {
+		if o := old.Perms[p]; n > o && r.Perms[p] < n {
+			return false
+		}
+	}
+	for p, o := range old.Perms {
+		if n := new.Perms[p]; n < o && r.Perms[p] < o {
+			return false
+		}
+	}
+	return true
+}
+
 // WorkloadSafe is true when a SPIFFE pattern may carry r (§8.1): every
 // permission is on jobs, or reads policies, at own or granted.
 func (r Role) WorkloadSafe() bool {
@@ -233,4 +250,16 @@ func build(name string, perms []string) (Role, error) {
 		r.Perms[p] = max(r.Perms[p], sc)
 	}
 	return r, nil
+}
+
+// Stored is a tenant's role as the database holds it: the entries that the
+// catalogue no longer knows, or that reach past the tenant, give nothing.
+func Stored(name string, perms []string) Role {
+	r := Role{Name: name, Perms: map[string]Scope{}}
+	for _, s := range perms {
+		if p, sc, err := Parse(s); err == nil && sc <= Tenant {
+			r.Perms[p] = max(r.Perms[p], sc)
+		}
+	}
+	return r
 }

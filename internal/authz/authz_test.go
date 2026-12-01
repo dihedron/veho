@@ -136,3 +136,35 @@ func TestCovers(t *testing.T) {
 		t.Error("a narrower role covers a wider one")
 	}
 }
+
+func TestMayChange(t *testing.T) {
+	op, _ := Builtin(Operator)
+	none := Role{Perms: map[string]Scope{}}
+	triage, _ := New("triage", []string{"job.read:tenant", "job.cancel:tenant"})
+	wider, _ := New("triage", []string{"job.read:tenant", "job.cancel:tenant", "endpoint.create:tenant"})
+	narrower, _ := New("triage", []string{"job.read:tenant"})
+	if !op.MayChange(none, triage) || !op.MayChange(triage, narrower) || !op.MayChange(triage, none) {
+		t.Error("an operator makes and narrows a role within its own rights")
+	}
+	if op.MayChange(triage, wider) || op.MayChange(none, wider) {
+		t.Error("an operator adds endpoint.create, which it lacks")
+	}
+	admin, _ := Builtin(TenantAdmin)
+	if op.MayChange(wider, narrower) || !admin.MayChange(wider, narrower) {
+		t.Error("removing endpoint.create needs it too")
+	}
+	// unchanged permissions need not be held
+	sub, _ := Builtin(Submitter)
+	keep, _ := New("k", []string{"endpoint.read:tenant", "job.read:own"})
+	keep2, _ := New("k", []string{"endpoint.read:tenant", "job.read:granted"})
+	if !sub.MayChange(keep, keep2) {
+		t.Error("a change of job.read alone needs job.read only")
+	}
+}
+
+func TestStored(t *testing.T) {
+	r := Stored("old", []string{"job.read:tenant", "gone.away:tenant", "tenant.create:platform"})
+	if r.Scope("job.read") != Tenant || len(r.Perms) != 1 || r.Builtin {
+		t.Errorf("Stored keeps what the catalogue knows at tenant scope at most: %+v", r)
+	}
+}
