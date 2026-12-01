@@ -8,7 +8,18 @@ A client submits the URL of an object that is already available to the service (
 
 ## Status
 
-**0.5.0, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+**0.6.0, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+
+New in 0.6.0:
+
+- **Authorisation as a permission matrix** (`veho-authentication.md` §3, §4): a permission is an entity, an action and a scope (own, granted, tenant, platform); roles are sets of permissions, built in (`tenant-admin`, `operator`, `reader`, `submitter`, `integrator`, `platform-admin`) or a tenant's own (`veho role`, the Web UI's Roles page), never more than their author holds. An entitlement makes several roles available and a call acts as one (`X-Veho-Role`, `--as`), never their union. The policy grant `view` shows a policy's jobs; a submitter handles its own jobs only.
+- **SPIFFE patterns and several trust domains:** an entitlement may match SPIFFE IDs by an RE2 pattern, whole, with workload-safe roles only; `api.spiffe.trust_domains` lists the node's own and the federated domains, each SVID verified against its own domain's bundle.
+- **Managed access for ligo's plugin** (`ManagedAccessService`, `veho managedaccess`): an `integrator` keeps, per binding, an entitlement of a pattern with the role `submitter` and its grants on one policy; a tenant admin sees, suspends and deletes them.
+- **A new Web UI look:** a sidebar shell at Stripe-dashboard craft, light and dark following the system, and the copies meter, a segment per destination, on the dashboard, the jobs and a job's page; tables become labelled rows on a phone. Operator's Guide, the Web UI.
+- **A new mark, and the guides in the same look** (Source Sans 3, JetBrains Mono, the UI's palette).
+- **Fixes:** a job's progress in a list was always 0%; the submit page showed the fields of both kinds of policy.
+
+**Before upgrading from 0.5.0:** the schema changed in place: start from an empty database. The roles are renamed (`viewer` is `reader`, `admin` is `tenant-admin`) and an entitlement carries `roles`, a list; `api.spiffe.{trust_domain, x509_bundle_file, jwt_bundle_file}` becomes `api.spiffe.trust_domains[]` with `name` and the bundle files; a caller with several roles in a tenant names one (`--as`, `X-Veho-Role`).
 
 New in 0.5.0:
 
@@ -28,6 +39,8 @@ New in 0.4.0:
 **Before upgrading from 0.4.0:** process plugins must be rebuilt (the protocol gained the source options, inline objects, `ResumableFrom` and `ErrNoStat`); the schema changed in place: start from an empty database. **From 0.3.1**, also: clients reading a job's `transfers` must read `destinations`, and call `ListTransfers` with its new request; process plugins built against 0.3.1 must be rebuilt (the protocol gained `Expand` and `KeysOf`); a single object over 10 GiB needs `max_object_size` raised. The schema changed in place: start from an empty database.
 
 Known limits of this version (numbers of `.specs/veho-backlog.md`):
+
+- The authorisation of 0.6.0 is tested by the unit and integration suites; its run on the lab (acceptance and soak) follows the release. Administration by automation (`initial_admins`, `DeleteTenant`, locations over the API: A3b) is not implemented, managed access has no page in the Web UI, and a ligo binding end to end (AU-T18) is not tested (37).
 
 - No upgrade path for the schema: until a first deployment it is changed in place, and a new version may need an empty database.
 - The regions and zones of the topology are created with SQL (`veho.put_location`); no command manages them yet (17).
