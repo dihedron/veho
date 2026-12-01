@@ -57,6 +57,13 @@ info:
     JobService accepts, shows, cancels and retries replication jobs.
 
 
+    ## veho.v1.ManagedAccessService
+
+
+    ManagedAccessService manages the accesses that an integrator owns; a tenant
+
+     admin sees, suspends, resumes and deletes them all.
+
     ## veho.v1.RoleService
 
 
@@ -569,11 +576,19 @@ components:
         grantee:
           type: string
           title: grantee
-          description: key:<name>, oidc:<issuer>#<sub>, spiffe://<id> or group:<issuer>#<group>.
+          description: |-
+            key:<name>, oidc:<issuer>#<sub>, spiffe://<id>, group:<issuer>#<group>
+             or entitlement:<id>.
         permission:
           type: string
           title: permission
           description: submit, view, read or manage; submit_inline without a policy.
+        managed:
+          type: boolean
+          title: managed
+          description: |-
+            A managed access's grant (to entitlement:<id>): SetGrants keeps it, and
+             cannot give or take it.
       title: Grant
       additionalProperties: false
     veho.v1.Grants:
@@ -762,6 +777,16 @@ components:
           title: keys
       title: ListKeysResponse
       additionalProperties: false
+    veho.v1.ListManagedAccessResponse:
+      type: object
+      properties:
+        accesses:
+          type: array
+          items:
+            $ref: '#/components/schemas/veho.v1.ManagedAccess'
+          title: accesses
+      title: ListManagedAccessResponse
+      additionalProperties: false
     veho.v1.ListObjectsResponse:
       type: object
       properties:
@@ -857,6 +882,44 @@ components:
             $ref: '#/components/schemas/veho.v1.Webhook'
           title: webhooks
       title: ListWebhooksResponse
+      additionalProperties: false
+    veho.v1.ManagedAccess:
+      type: object
+      properties:
+        external_ref:
+          type: string
+          title: external_ref
+        owner:
+          type: string
+          title: owner
+        trust_domain:
+          type: string
+          title: trust_domain
+        pattern:
+          type: string
+          title: pattern
+        policy:
+          type: string
+          title: policy
+        permissions:
+          type: array
+          items:
+            type: string
+          title: permissions
+        suspended:
+          type: boolean
+          title: suspended
+        entitlement_id:
+          type: string
+          title: entitlement_id
+          description: The entitlement it maintains; its grants name entitlement:<id>.
+        created_at:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updated_at:
+          title: updated_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: ManagedAccess
       additionalProperties: false
     veho.v1.NodeCheck:
       type: object
@@ -2289,6 +2352,230 @@ paths:
           $ref: '#/components/responses/Problem'
         "5XX":
           $ref: '#/components/responses/Problem'
+  /v1/managed-access:
+    get:
+      tags:
+        - veho.v1.ManagedAccessService
+      summary: ListManagedAccess
+      description: |-
+        ListManagedAccess lists the caller's accesses, or every one of the tenant
+         for a tenant admin.
+      operationId: veho.v1.ManagedAccessService.ListManagedAccess
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ListManagedAccessResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/managed-access/{external_ref}:
+    get:
+      tags:
+        - veho.v1.ManagedAccessService
+      summary: GetManagedAccess
+      operationId: veho.v1.ManagedAccessService.GetManagedAccess
+      parameters:
+        - name: external_ref
+          in: path
+          required: true
+          schema:
+            type: string
+            title: external_ref
+        - name: owner
+          in: query
+          description: |-
+            Its owner's identity name; the caller when empty. A tenant admin names
+             another owner's.
+          schema:
+            type: string
+            title: owner
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ManagedAccess'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+    put:
+      tags:
+        - veho.v1.ManagedAccessService
+      summary: PutManagedAccess
+      description: |-
+        PutManagedAccess creates or replaces the caller's access external_ref;
+         the same call again changes nothing, and a suspended access stays
+         suspended (EnsureTarget).
+      operationId: veho.v1.ManagedAccessService.PutManagedAccess
+      parameters:
+        - name: external_ref
+          in: path
+          description: |-
+            The integrator's own name for it (ligo's binding ID):
+             [A-Za-z0-9._:-]{1,128}, unique per owner.
+          required: true
+          schema:
+            type: string
+            title: external_ref
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                trust_domain:
+                  type: string
+                  title: trust_domain
+                  description: The SPIFFE trust domain of the workloads.
+                pattern:
+                  type: string
+                  title: pattern
+                  description: An RE2 pattern of their SPIFFE IDs, matched whole.
+                policy:
+                  type: string
+                  title: policy
+                  description: The tenant's named policy they may use.
+                permissions:
+                  type: array
+                  items:
+                    type: string
+                  title: permissions
+                  description: submit and view only.
+              title: PutManagedAccessRequest
+              additionalProperties: false
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ManagedAccess'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags:
+        - veho.v1.ManagedAccessService
+      summary: DeleteManagedAccess
+      description: |-
+        DeleteManagedAccess removes an access, its entitlement and its grants;
+         deleting a missing one succeeds (CleanupTarget).
+      operationId: veho.v1.ManagedAccessService.DeleteManagedAccess
+      parameters:
+        - name: external_ref
+          in: path
+          required: true
+          schema:
+            type: string
+            title: external_ref
+        - name: owner
+          in: query
+          description: |-
+            Its owner's identity name; the caller when empty. A tenant admin names
+             another owner's.
+          schema:
+            type: string
+            title: owner
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.Empty'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/managed-access/{external_ref}:resume:
+    post:
+      tags:
+        - veho.v1.ManagedAccessService
+      summary: ResumeManagedAccess
+      operationId: veho.v1.ManagedAccessService.ResumeManagedAccess
+      parameters:
+        - name: external_ref
+          in: path
+          required: true
+          schema:
+            type: string
+            title: external_ref
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                owner:
+                  type: string
+                  title: owner
+                  description: |-
+                    Its owner's identity name; the caller when empty. A tenant admin names
+                     another owner's.
+              title: ManagedAccessRef
+              additionalProperties: false
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ManagedAccess'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/managed-access/{external_ref}:suspend:
+    post:
+      tags:
+        - veho.v1.ManagedAccessService
+      summary: SuspendManagedAccess
+      description: |-
+        SuspendManagedAccess makes an access match nobody, until it is resumed;
+         a tenant admin's containment of an integrator.
+      operationId: veho.v1.ManagedAccessService.SuspendManagedAccess
+      parameters:
+        - name: external_ref
+          in: path
+          required: true
+          schema:
+            type: string
+            title: external_ref
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                owner:
+                  type: string
+                  title: owner
+                  description: |-
+                    Its owner's identity name; the caller when empty. A tenant admin names
+                     another owner's.
+              title: ManagedAccessRef
+              additionalProperties: false
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ManagedAccess'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
   /v1/permissions:
     get:
       tags:
@@ -3062,6 +3349,10 @@ tags:
     description: IdentityService tells a caller who it is.
   - name: veho.v1.JobService
     description: JobService accepts, shows, cancels and retries replication jobs.
+  - name: veho.v1.ManagedAccessService
+    description: |-
+      ManagedAccessService manages the accesses that an integrator owns; a tenant
+       admin sees, suspends, resumes and deletes them all.
   - name: veho.v1.RoleService
     description: RoleService lists the permission catalogue and manages the tenant's roles.
   - name: veho.v1.WebhookService

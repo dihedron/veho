@@ -451,8 +451,12 @@ func (e *Engine) ListEntitlements(ctx context.Context, tenant uuid.UUID) ([]Enti
 // DeleteEntitlement removes an entitlement.
 func (e *Engine) DeleteEntitlement(ctx context.Context, tenant, id uuid.UUID) error {
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, "delete from veho.entitlements where id = $1", id)
-		if err == nil && tag.RowsAffected() == 0 {
+		var managed bool
+		err := tx.QueryRow(ctx, "delete from veho.entitlements where id = $1 and managed_access_id is null returning false", id).Scan(&managed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			if tx.QueryRow(ctx, "select true from veho.entitlements where id = $1", id).Scan(&managed) == nil {
+				return ErrManaged
+			}
 			return ErrNotFound
 		}
 		return err

@@ -98,6 +98,19 @@ veho role delete triage                                            # refused whi
 
 A role can hold only what its author's role holds, and an entitlement or a service account can give only such roles: a role with `entitlement.create` cannot hand out `tenant-admin`. A change applies from the next call; a running watch is checked again within a minute. Creating, changing and deleting roles needs a step-up where the issuer asks for one, and is audited (`ROLE_CREATE`, `ROLE_UPDATE` with the permissions before and after, `ROLE_DELETE`).
 
+## Access managed by ligo
+
+ligo's veho plugin, with an entitlement of the role `integrator` (by its exact SPIFFE ID), keeps one **managed access** per binding: an entitlement of the workloads' SPIFFE IDs (a pattern) with the role `submitter`, and their `submit` and `view` grants on one policy. It creates, replaces and deletes them; nobody else changes them, and `veho entitlement delete` and the policy's grants refuse them (`managed`). A policy that a managed access names cannot be deleted. A tenant admin sees them all and contains them:
+
+```bash
+veho managedaccess list                                     # owner, external_ref, policy, pattern, suspended
+veho managedaccess suspend b-1234 --owner spiffe://example.org/ligo   # matches nobody at once; the plugin cannot lift it
+veho managedaccess resume b-1234 --owner spiffe://example.org/ligo
+veho managedaccess delete b-1234 --owner spiffe://example.org/ligo    # the plugin's next reconciliation makes it again
+```
+
+To stop the plugin itself, suspend or delete its accesses and delete its entitlement. A revocation applies to the next call, and ends a running watch within a minute; jobs already accepted run to their end.
+
 ## Policies and who may use them
 
 Named policies are versioned: `veho policy create geo --file geo.json` makes version 1, the next call version 2; jobs name `geo` (the latest) or `geo@1`. A policy in use by a running job cannot be deleted.

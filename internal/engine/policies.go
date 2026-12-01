@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 	"uuid"
 
@@ -52,7 +53,14 @@ type PolicyVersion struct {
 type Grant struct {
 	Grantee    string
 	Permission string
+	// Managed: a managed access's (veho-authentication.md §9), which
+	// SetGrants keeps and cannot change.
+	Managed bool
 }
+
+// ErrManaged refuses to change what a managed access owns by the ordinary
+// calls (veho-authentication.md §9).
+var ErrManaged = errors.New("owned by a managed access")
 
 // loadPolicy reads a version of a name, the latest for version 0.
 func loadPolicy(ctx context.Context, tx pgx.Tx, name string, version int) (PolicyVersion, error) {
@@ -186,7 +194,8 @@ func (e *Engine) DeletePolicy(ctx context.Context, tenant uuid.UUID, name string
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
 		var used bool
 		if err := tx.QueryRow(ctx, `select exists (select 1 from veho.jobs j join veho.policies p on p.id = j.policy_ref
-			where p.name = $1 and j.state in ('ACCEPTED', 'RUNNING'))`, name).Scan(&used); err != nil {
+			where p.name = $1 and j.state in ('ACCEPTED', 'RUNNING'))
+			or exists (select 1 from veho.managed_access where policy = $1)`, name).Scan(&used); err != nil {
 			return err
 		}
 		if used {
@@ -213,7 +222,9 @@ func (e *Engine) DeletePolicy(ctx context.Context, tenant uuid.UUID, name string
 func (e *Engine) Grants(ctx context.Context, tenant uuid.UUID, name string) ([]Grant, error) {
 	var out []Grant
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "select grantee, permission from veho.policy_grants where policy = $1 order by grantee, permission", name)
+		rows, err := tx.Query(ctx, `select g.grantee, g.permission, e.managed_access_id is not null
+			from veho.policy_grants g left join veho.entitlements e on e.id = g.entitlement_id
+			where g.policy = $1 order by g.grantee, g.permission`, name)
 		if err != nil {
 			return err
 		}
@@ -242,12 +253,37 @@ func (e *Engine) SetGrants(ctx context.Context, tenant uuid.UUID, name string, g
 				return fmt.Errorf("%w: grant %s to %q", ErrInvalid, g.Permission, g.Grantee)
 			}
 		}
-		if _, err := tx.Exec(ctx, "delete from veho.policy_grants where policy is not distinct from $1", pol); err != nil {
+		// a managed access's grants stay, and are not the caller's to give
+		if _, err := tx.Exec(ctx, `delete from veho.policy_grants g where g.policy is not distinct from $1
+			and not exists (select 1 from veho.entitlements e where e.id = g.entitlement_id and e.managed_access_id is not null)`, pol); err != nil {
 			return err
 		}
 		for _, g := range grants {
-			if _, err := tx.Exec(ctx, `insert into veho.policy_grants (tenant_id, policy, grantee, permission)
-				values (veho.current_tenant(), $1, $2, $3) on conflict do nothing`, pol, g.Grantee, g.Permission); err != nil {
+			var ent *uuid.UUID
+			if id, ok := strings.CutPrefix(g.Grantee, "entitlement:"); ok {
+				var managed bool
+				err := tx.QueryRow(ctx, "select id, managed_access_id is not null from veho.entitlements where id = $1", id).Scan(&ent, &managed)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return fmt.Errorf("%w: no entitlement %s", ErrInvalid, id)
+				}
+				if err != nil {
+					return err
+				}
+				if managed {
+					// kept above: sent back as it is (by the UI's form), it changes nothing
+					var kept bool
+					if err := tx.QueryRow(ctx, "select exists (select 1 from veho.policy_grants where policy = $1 and grantee = $2 and permission = $3)",
+						pol, g.Grantee, g.Permission).Scan(&kept); err != nil {
+						return err
+					}
+					if kept {
+						continue
+					}
+					return fmt.Errorf("grant to %s: %w", g.Grantee, ErrManaged)
+				}
+			}
+			if _, err := tx.Exec(ctx, `insert into veho.policy_grants (tenant_id, policy, grantee, permission, entitlement_id)
+				values (veho.current_tenant(), $1, $2, $3, $4) on conflict do nothing`, pol, g.Grantee, g.Permission, ent); err != nil {
 				return err
 			}
 		}
@@ -261,7 +297,7 @@ func (e *Engine) SetGrants(ctx context.Context, tenant uuid.UUID, name string, g
 }
 
 // validGrantee is an identity name or a group (veho-authentication.md §3.1).
-var validGrantee = regexp.MustCompile(`^(key:.+|(oidc|group):[^#]+#.+|spiffe://.+)$`)
+var validGrantee = regexp.MustCompile(`^(key:.+|(oidc|group):[^#]+#.+|spiffe://.+|entitlement:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 
 // Permitted is true when one of grantees holds one of perms on the policy
 // (name "": the tenant-wide grants).

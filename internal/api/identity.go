@@ -296,6 +296,7 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 	for _, e := range es {
 		available = append(available, e.Roles...)
 		maps.Copy(custom, e.Custom)
+		p.Entitlements = append(p.Entitlements, e.ID)
 	}
 	slices.Sort(available)
 	available = slices.Compact(available)
@@ -317,6 +318,7 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 
 // entitlement is one of an identity's entitlements in the tenant it named.
 type entitlement struct {
+	ID      uuid.UUID
 	Tenant  *uuid.UUID
 	Roles   []string
 	Custom  map[string][]string // the tenant's own roles among Roles
@@ -326,7 +328,7 @@ type entitlement struct {
 // entitlementsFor are the entitlements of id in tenant: by its subject or
 // groups, or by a pattern of the issuer that its whole ID matches (§8.1).
 func entitlementsFor(ctx context.Context, pool *pgxpool.Pool, id identity, tenant string) ([]entitlement, error) {
-	rows, err := pool.Query(ctx, "select tenant_id, roles, custom, pattern from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
+	rows, err := pool.Query(ctx, "select id, tenant_id, roles, custom, pattern from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
 	if err != nil {
 		return nil, fmt.Errorf("api: entitlements: %w", err)
 	}

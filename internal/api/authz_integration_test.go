@@ -371,3 +371,125 @@ func TestTrustDomains(t *testing.T) {
 		}
 	}
 }
+
+// AU-T12, AU-T13: managed access: an integrator's own, idempotent, kept by
+// SetGrants, contained by a tenant admin; an integrator may do nothing else.
+func TestManagedAccess(t *testing.T) {
+	f := setupIdentities(t, Options{Reauthorise: 300 * time.Millisecond})
+	admin := f.keys["a-admin"]
+	if r := f.rest(t, "POST", "/v1/policies", admin, map[string]any{"name": "geo", "policy": geo("g/x")}); r.code != http.StatusOK {
+		t.Fatal(r.body)
+	}
+	integ, integName := f.keyAs(t, &f.a, authz.Integrator, "ligo-"+uuid.New().String()[:8])
+	other := f.key(t, &f.a, authz.Integrator, "ligo-other")
+	put := func(key string, perms ...string) reply {
+		t.Helper()
+		return f.rest(t, "PUT", "/v1/managed-access/b1", key, map[string]any{"trust_domain": td, "pattern": `spiffe://veho\.test/ns/w-[0-9]+`,
+			"policy": "geo", "permissions": perms})
+	}
+	first := put(integ, "submit", "view")
+	if first.code != http.StatusOK || first.body["owner"] != integName {
+		t.Fatalf("put: %d %v", first.code, first.body)
+	}
+	if again := put(integ, "view", "submit"); again.code != http.StatusOK || again.body["updated_at"] != first.body["updated_at"] {
+		t.Errorf("the same put again changed it: %v", again.body)
+	}
+	for _, bad := range [][]string{{"manage"}, {}} {
+		if r := put(integ, bad...); r.code != http.StatusBadRequest {
+			t.Errorf("permissions %v: %d", bad, r.code)
+		}
+	}
+
+	// the workload submits under the policy
+	workload := f.svidKey.sign(t, map[string]any{"sub": "spiffe://veho.test/ns/w-1", "aud": audience, "exp": time.Now().Add(time.Hour).Unix()})
+	r := f.rest(t, "POST", "/v1/jobs", workload, byRef("geo", 0))
+	if r.code != http.StatusAccepted {
+		t.Fatalf("the workload submits: %d %v", r.code, r.body)
+	}
+	job := r.body["id"].(string)
+
+	// another integrator neither sees nor deletes it; deleting its own
+	// missing one succeeds
+	if r := f.rest(t, "GET", "/v1/managed-access/b1", other, nil); r.code != http.StatusNotFound {
+		t.Errorf("another integrator's get: %d", r.code)
+	}
+	if r := f.rest(t, "GET", "/v1/managed-access/b1?owner="+integName, other, nil); r.code != http.StatusNotFound {
+		t.Errorf("another integrator names the owner: %d", r.code)
+	}
+	if r := f.rest(t, "DELETE", "/v1/managed-access/b1", other, nil); r.code != http.StatusOK {
+		t.Errorf("another integrator's delete of its own missing one: %d", r.code)
+	}
+	if r := f.rest(t, "GET", "/v1/managed-access", admin, nil); r.code != http.StatusOK || len(r.body["accesses"].([]any)) != 1 {
+		t.Errorf("an admin lists: %d %v", r.code, r.body)
+	}
+
+	// the ordinary calls keep it
+	if r := f.rest(t, "PUT", "/v1/policies/geo/grants", admin, map[string]any{"grants": []any{}}); r.code != http.StatusOK {
+		t.Fatalf("set grants: %d %v", r.code, r.body)
+	}
+	g := f.rest(t, "GET", "/v1/policies/geo/grants", admin, nil)
+	if gs, _ := g.body["grants"].([]any); len(gs) != 2 || gs[0].(map[string]any)["managed"] != true {
+		t.Errorf("the managed grants after SetGrants: %v", g.body)
+	}
+	if r := f.rest(t, "DELETE", "/v1/admin/entitlements/"+first.body["entitlement_id"].(string), admin, nil); r.code != http.StatusConflict || r.body["code"] != "managed" {
+		t.Errorf("delete its entitlement: %d %v", r.code, r.body)
+	}
+	if r := f.rest(t, "DELETE", "/v1/policies/geo", admin, nil); r.code != http.StatusConflict {
+		t.Errorf("delete its policy: %d", r.code)
+	}
+
+	// containment: suspended, the workload is out, and a put does not lift it
+	ref := "/v1/managed-access/b1?owner=" + integName
+	if r := f.rest(t, "POST", "/v1/managed-access/b1:suspend", integ, map[string]any{}); r.code != http.StatusForbidden {
+		t.Errorf("an integrator suspends: %d", r.code)
+	}
+	if r := f.rest(t, "POST", "/v1/managed-access/b1:suspend", admin, map[string]any{"owner": integName}); r.code != http.StatusOK || r.body["suspended"] != true {
+		t.Fatalf("suspend: %d %v", r.code, r.body)
+	}
+	if r := f.rest(t, "GET", "/v1/jobs/"+job, workload, nil); r.code != http.StatusForbidden {
+		t.Errorf("the workload, suspended: %d", r.code)
+	}
+	put(integ, "submit")
+	if r := f.rest(t, "GET", ref, admin, nil); r.body["suspended"] != true {
+		t.Errorf("a put lifted the suspension: %v", r.body)
+	}
+	put(integ, "submit", "view")
+	if r := f.rest(t, "POST", "/v1/managed-access/b1:resume", admin, map[string]any{"owner": integName}); r.code != http.StatusOK || r.body["suspended"] == true {
+		t.Fatalf("resume: %d %v", r.code, r.body)
+	}
+
+	// deletion ends the workload's watch
+	ctx := metadata.AppendToOutgoingContext(as(workload), "x-veho-tenant", f.tenant)
+	w, err := f.grpc(t).WatchJob(ctx, &vehov1.JobRef{Id: job})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Recv(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if r := f.rest(t, "DELETE", "/v1/managed-access/b1", integ, nil); r.code != http.StatusOK {
+			t.Errorf("delete: %d", r.code)
+		}
+	}
+	ended := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		if _, err := w.Recv(); err != nil {
+			ended = status.Code(err) == codes.Unauthenticated
+			break
+		}
+	}
+	if !ended {
+		t.Error("the workload's watch outlived its access")
+	}
+
+	// AU-T13: an integrator reads policies, and nothing else
+	for _, c := range []struct{ method, path string }{{"GET", "/v1/jobs"}, {"GET", "/v1/endpoints"}, {"GET", "/v1/admin/entitlements"}, {"GET", "/v1/roles"}} {
+		if r := f.rest(t, c.method, c.path, integ, nil); r.code != http.StatusForbidden {
+			t.Errorf("an integrator, %s %s: %d", c.method, c.path, r.code)
+		}
+	}
+	if r := f.rest(t, "GET", "/v1/policies", integ, nil); r.code != http.StatusOK {
+		t.Errorf("an integrator lists policies: %d", r.code)
+	}
+}

@@ -1,0 +1,88 @@
+// Managed access (.specs/veho-authentication.md §9): what an integrator,
+// ligo's plugin, keeps in step with its bindings: an entitlement of the SPIFFE
+// IDs that a pattern matches, with the role submitter, and its grants on one
+// policy.
+//
+// Generate with: make proto
+syntax = "proto3";
+
+package veho.v1;
+
+option go_package = "github.com/dihedron/veho/api/veho/v1;vehov1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "veho/v1/policies.proto";
+
+// ManagedAccessService manages the accesses that an integrator owns; a tenant
+// admin sees, suspends, resumes and deletes them all.
+service ManagedAccessService {
+  // PutManagedAccess creates or replaces the caller's access external_ref;
+  // the same call again changes nothing, and a suspended access stays
+  // suspended (EnsureTarget).
+  rpc PutManagedAccess(PutManagedAccessRequest) returns (ManagedAccess) {
+    option (google.api.http) = {put: "/v1/managed-access/{external_ref}" body: "*"};
+  }
+  rpc GetManagedAccess(ManagedAccessRef) returns (ManagedAccess) {
+    option (google.api.http) = {get: "/v1/managed-access/{external_ref}"};
+  }
+  // ListManagedAccess lists the caller's accesses, or every one of the tenant
+  // for a tenant admin.
+  rpc ListManagedAccess(ListManagedAccessRequest) returns (ListManagedAccessResponse) {
+    option (google.api.http) = {get: "/v1/managed-access"};
+  }
+  // DeleteManagedAccess removes an access, its entitlement and its grants;
+  // deleting a missing one succeeds (CleanupTarget).
+  rpc DeleteManagedAccess(ManagedAccessRef) returns (Empty) {
+    option (google.api.http) = {delete: "/v1/managed-access/{external_ref}"};
+  }
+  // SuspendManagedAccess makes an access match nobody, until it is resumed;
+  // a tenant admin's containment of an integrator.
+  rpc SuspendManagedAccess(ManagedAccessRef) returns (ManagedAccess) {
+    option (google.api.http) = {post: "/v1/managed-access/{external_ref}:suspend" body: "*"};
+  }
+  rpc ResumeManagedAccess(ManagedAccessRef) returns (ManagedAccess) {
+    option (google.api.http) = {post: "/v1/managed-access/{external_ref}:resume" body: "*"};
+  }
+}
+
+message PutManagedAccessRequest {
+  // The integrator's own name for it (ligo's binding ID):
+  // [A-Za-z0-9._:-]{1,128}, unique per owner.
+  string external_ref = 1;
+  // The SPIFFE trust domain of the workloads.
+  string trust_domain = 2;
+  // An RE2 pattern of their SPIFFE IDs, matched whole.
+  string pattern = 3;
+  // The tenant's named policy they may use.
+  string policy = 4;
+  // submit and view only.
+  repeated string permissions = 5;
+}
+
+message ManagedAccessRef {
+  string external_ref = 1;
+  // Its owner's identity name; the caller when empty. A tenant admin names
+  // another owner's.
+  string owner = 2;
+}
+
+message ManagedAccess {
+  string external_ref = 1;
+  string owner = 2;
+  string trust_domain = 3;
+  string pattern = 4;
+  string policy = 5;
+  repeated string permissions = 6;
+  bool suspended = 7;
+  // The entitlement it maintains; its grants name entitlement:<id>.
+  string entitlement_id = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+message ListManagedAccessRequest {}
+
+message ListManagedAccessResponse {
+  repeated ManagedAccess accesses = 1;
+}

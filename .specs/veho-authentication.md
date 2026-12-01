@@ -2,7 +2,7 @@
 
 This file specifies backlog items 37 and 38: how people (Web UI, CLI) and applications authenticate to veho, what their identities may do, and how veho takes part in the ligo ecosystem. It is part of `veho_specification.md`; it extends `veho-api-server.md` §3 and §4, `veho-cli.md` §2 and `veho-tenancy.md` §6, which it amends (§12). The pages of the Web UI are backlog 19; the local users of the development mode are `veho-development-mode.md`.
 
-Status: approved, 2026-11-25, with the open points of §15; steps A1, A2, A4 (A4a and A4b) and A5 implemented (§13), the rest not. The decisions of §2 were taken with the maintainer the same day. **Amended and approved 2026-12-01:** the authorisation model of §3 and §4 (a permission matrix, built-in and custom roles, one role active per call) replaces the ladder of roles; A3 is rescoped on it (§13). The implemented steps keep their roles until A3 maps them (§3.3).
+Status: approved, 2026-11-25, with the open points of §15; steps A1, A2, A3, A4 (A4a and A4b) and A5 implemented (§13); A3b not. The decisions of §2 were taken with the maintainer the same day. **Amended and approved 2026-12-01:** the authorisation model of §3 and §4 (a permission matrix, built-in and custom roles, one role active per call) replaces the ladder of roles; A3 is rescoped on it (§13). The implemented steps keep their roles until A3 maps them (§3.3).
 
 ## 1. Today
 
@@ -67,7 +67,7 @@ Decided with the maintainer on 2026-12-01: a permission is **entity · action ·
 | `role` | `list`, `read`, `create`, `update`, `delete` | `tenant` |
 | `serviceaccount` | `list`, `read`, `create`, `update` (disable, enable), `delete`, and its keys: `key-create`, `key-list`, `key-revoke` | `tenant`, `platform` |
 | `settings` | `read`, `update` | `tenant` |
-| `managedaccess` | `list`, `read`, `put`, `delete`, `suspend` (and resume) | `own`, `tenant` |
+| `managedaccess` | `list`, `read`, `put`, `delete`; `suspend` (and resume) | `own`, `tenant`; `suspend` `tenant` only, so that an integrator cannot lift its own containment (amended at the implementation, 2026-12-01) |
 | `tenant` | `list`, `read`, `create`, `update`, `delete` | `platform` |
 | `location` | `list`, `read`, `create`, `delete` | `platform` |
 | `session` | `list`, `delete` | `platform` (every person lists and ends its own sessions without a permission) |
@@ -99,7 +99,7 @@ A permission is written `entity.action:scope`, as `job.submit:granted`. Per-poli
 | `operator` | `job.submit:granted`; `job.list`, `job.read`, `job.cancel`, `job.retry` at `tenant`; `policy.list`, `policy.read`, `endpoint.list`, `endpoint.read` at `tenant`; `policy.create`, `policy.delete`, `policy.grant` at `granted` (so that `manage` gives an operator what it gave before; added at the implementation, 2026-12-01) |
 | `reader` | `list` and `read` of `job`, `policy` and `endpoint` at `tenant` |
 | `submitter` | `job.submit:granted`; `job.list`, `job.read` at `granted`; `job.cancel`, `job.retry` at `own`; `policy.list`, `policy.read` at `granted` |
-| `integrator` | `managedaccess.*:own`; `policy.list`, `policy.read` at `tenant` |
+| `integrator` | `managedaccess.list`, `read`, `put`, `delete` at `own`; `policy.list`, `policy.read` at `tenant` |
 | `platform-admin` | `tenant.*`, `location.*`, `serviceaccount.*`, `session.*` at `platform`; no tenant entity |
 
 A built-in role cannot be changed or deleted. Before 2026-12-01 the roles were `viewer` (now `reader`), `operator` (unchanged: it still needs a grant to submit) and `admin` (now `tenant-admin`); the never-implemented `member` is `submitter`.
@@ -260,6 +260,7 @@ veho knows nothing of ligo. A veho `PlatformProvider` plugin in ligo (its own sp
 - **Containment.** A tenant admin may `SuspendManagedAccess` and resume it: suspended, it matches nobody, and a `Put` does not lift it, so reconciliation cannot undo it. An admin may also delete it; the owner's next `Put` makes it again.
 - **Revocation** applies to the next call, and to a running `WatchJob` within `Reauthorise` [60 s]. Jobs already accepted run to their end.
 - A policy with managed grants cannot be deleted (`409 in_use`).
+- **Implemented (A3.4, 2026-12-01):** `veho.managed_access` (unique `(tenant, owner, external_ref)`, `external_ref` `[A-Za-z0-9._:-]{1,128}`); its entitlement (`managed_access_id`, cascading) of kind `spiffe` with the pattern and the role `submitter`, and its grants to `entitlement:<id>` (`policy_grants.entitlement_id`, cascading); a principal's grantees include `entitlement:<id>` for every entitlement that matched it. `entitlements_for` leaves out a suspended access's entitlement. A put that changes nothing writes nothing and emits no event. `ManagedAccessService` at `/v1/managed-access/{external_ref}` (`owner` names another's, for a tenant admin; for anyone else it is `404`); a put and a resume are *sensitive*. The ordinary calls answer `409 managed` (deleting the entitlement, giving or taking its grants; a managed grant sent back unchanged by `SetGrants` is kept). `veho managedaccess list|show|put|suspend|resume|delete`; no page in the Web UI yet. AU-T12 and AU-T13 in `TestManagedAccess`.
 
 ## 10. Audit, limits, metrics
 
@@ -309,7 +310,7 @@ Applied on 2026-11-25, at the approval; the amended texts say that the implement
 | :--- | :--- | :--- |
 | **A1** | Security fixes of what exists: tenant naming (G-1), identity names (G-2, G-6), job creators and idempotency (G-3, G-4), issuer start-up and token lifetime (G-7, G-8), audit (G-9). Implemented 2026-11-25 with AU-T1, AU-T2, AU-T3, AU-T5, AU-T6, AU-T7 (but the client IDs, A4) and the audit of AU-T16; G-1 was first proven by its test | — |
 | **A2** | Service accounts and keys (G-5). Implemented 2026-11-26 with AU-T9 (§8.3) | A1 |
-| **A3** | Rescoped 2026-12-01. **A3.1 implemented 2026-12-01**: the matrix and the built-in roles (`internal/authz`), the role of a call, `view`, today's roles mapped, with AU-T4 and AU-T23 (`internal/api/authz_integration_test.go`); A3.2 (custom roles and `RoleService`) and A3.3 (patterns, several trust domains) implemented the same day; A3.4 to come: `integrator` and `ManagedAccessService`. In full: the permission matrix and the built-in roles (§3.2, §3.3, mapping today's roles), the role of a call (§4), `view`, custom roles and `RoleService` (§3.4), patterns, several trust domains, `integrator` and `ManagedAccessService` | A1 |
+| **A3** | Rescoped 2026-12-01. **A3.1 implemented 2026-12-01**: the matrix and the built-in roles (`internal/authz`), the role of a call, `view`, today's roles mapped, with AU-T4 and AU-T23 (`internal/api/authz_integration_test.go`); A3.2 (custom roles and `RoleService`), A3.3 (patterns, several trust domains) and A3.4 (`integrator` and `ManagedAccessService`) implemented the same day: A3 is complete, but for AU-T18 (a ligo binding in the lab, with ligo's plugin). In full: the permission matrix and the built-in roles (§3.2, §3.3, mapping today's roles), the role of a call (§4), `view`, custom roles and `RoleService` (§3.4), patterns, several trust domains, `integrator` and `ManagedAccessService` | A1 |
 | **A3b** | Administration by automation: `initial_admins`, entitlement keys, `LocationService`, `DeleteTenant` (G-10, G-11); before backlog 35 | A1 |
 | **A4** | `GetConfig`, `WhoAmI`, CLI login, step-up. A4a (the code, against a test IdP) implemented 2026-11-26 with AU-T8 and AU-T17. A4b implemented 2026-11-30: Keycloak 26.8.2 in the lab (`lab.sh keycloak up|down`, `test/lab/lib/keycloak.sh`, the realm in `test/lab/keycloak/realm.json`: `veho-cli`, `veho-web`, the audience `veho-api`, a password for ACR 1 and a one-time code more for ACR 2), the nodes given `api.oidc` and the UI when it is up; `TestUIKeycloak` (UI-T8, AU-T8 with a real one-time code, sign-out, back-channel logout) and `TestCLIKeycloak` (AU-T17's device login) in the acceptance suite. Found against Keycloak: the CLI's device flow sends PKCE (Keycloak requires it of a client that requires it; the test IdP now does too); with Keycloak the UI must ask for `openid` alone, as `offline_access` makes its session an offline one that Keycloak's logout neither ends nor reports (Setup Guide) | A1 |
 | **A5** | UI login and sessions. Implemented 2026-11-30 with AU-T14 and AU-T15 (`veho-webui.md` §9 step 1); step-up from the UI comes with its pages that call sensitive methods | A4; with backlog 19 |

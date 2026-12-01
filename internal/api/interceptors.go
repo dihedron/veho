@@ -93,6 +93,13 @@ var permissions = map[string]string{
 	"/veho.v1.RoleService/UpdateRole":      "role.update",
 	"/veho.v1.RoleService/DeleteRole":      "role.delete",
 
+	"/veho.v1.ManagedAccessService/PutManagedAccess":     "managedaccess.put",
+	"/veho.v1.ManagedAccessService/GetManagedAccess":     "managedaccess.read",
+	"/veho.v1.ManagedAccessService/ListManagedAccess":    "managedaccess.list",
+	"/veho.v1.ManagedAccessService/DeleteManagedAccess":  "managedaccess.delete",
+	"/veho.v1.ManagedAccessService/SuspendManagedAccess": "managedaccess.suspend",
+	"/veho.v1.ManagedAccessService/ResumeManagedAccess":  "managedaccess.suspend",
+
 	"/veho.v1.IdentityService/WhoAmI": permIdentified,
 }
 
@@ -126,6 +133,9 @@ var sensitive = map[string]bool{
 	"/veho.v1.RoleService/CreateRole":             true,
 	"/veho.v1.RoleService/UpdateRole":             true,
 	"/veho.v1.RoleService/DeleteRole":             true,
+	// a put creates an entitlement and grants; a resume lifts a containment
+	"/veho.v1.ManagedAccessService/PutManagedAccess":    true,
+	"/veho.v1.ManagedAccessService/ResumeManagedAccess": true,
 }
 
 // steppedUp is false when p's issuer asks for step-up and p's login is not
