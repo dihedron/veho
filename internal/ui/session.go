@@ -269,6 +269,16 @@ func (s *Server) role(r *http.Request) (string, []string, int) {
 	return who.GetRole(), who.GetPermissions(), len(choices(who))
 }
 
+// navIcon is each page's icon in the navigation (a symbol of the layout's
+// sprite) and its group, which the sidebar separates.
+var navIcon = map[string]struct{ icon, group string }{
+	"/ui/": {"dashboard", "work"}, "/ui/jobs": {"jobs", "work"},
+	"/ui/policies": {"policies", "configure"}, "/ui/endpoints": {"endpoints", "configure"}, "/ui/secrets": {"secrets", "configure"},
+	"/ui/webhooks": {"webhooks", "configure"},
+	"/ui/accounts": {"accounts", "access"}, "/ui/entitlements": {"entitlements", "access"}, "/ui/roles": {"roles", "access"},
+	"/ui/settings": {"settings", "access"}, "/ui/tenants": {"tenants", "work"}, "/ui/sessions": {"sessions", "account"},
+}
+
 // navPerm is the permission that shows an administration page in the
 // navigation.
 var navPerm = map[string]string{"/ui/secrets": "secret.list", "/ui/webhooks": "webhook.list", "/ui/accounts": "serviceaccount.list",
@@ -296,6 +306,7 @@ func (s *Server) frame(r *http.Request, title, path string) Page {
 	nav = append(nav, NavItem{Path: "/ui/sessions", Label: "Sessions"})
 	for _, n := range nav {
 		n.Current = n.Path == path
+		n.Icon, n.Group = navIcon[n.Path].icon, navIcon[n.Path].group
 		p.Nav = append(p.Nav, n)
 	}
 	return p

@@ -21,7 +21,7 @@ ui:
 
 ## Signing in and sessions
 
-`/ui/login` offers the configured issuers (or goes straight to the only one). After the identity provider, a person with several tenants, or several roles in one, chooses a tenant and a role, and can change them from the header, which shows both; a person with none is refused. The pages offer what the role's permissions allow. The platform administrator's scope is the tenant `platform`.
+`/ui/login` offers the configured issuers (or goes straight to the only one). After the identity provider, a person with several tenants, or several roles in one, chooses a tenant and a role, and can change them from the switcher at the top of the sidebar, which shows both; a person with none is refused. The pages offer what the role's permissions allow. The platform administrator's scope is the tenant `platform`.
 
 A session ends after `ui.session.idle` without a request, after `ui.session.absolute` in any case, on **Sign out** (which also revokes the refresh token and ends the session at the identity provider), when the identity provider's back-channel logout names it, or when it is ended from the **Sessions** page. Each person sees their own sessions there; the platform administrator sees everyone's and may end any one, which is audited (`UI_SESSION_ENDED`). Sessions are stored as the SHA-256 of their cookie, with the tokens encrypted under the KEK.
 

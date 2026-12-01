@@ -12,27 +12,37 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="app-header">
+{{template "sprite"}}
+{{if .User}}<div class="shell">
+<aside class="sidebar">
   <a class="brand" href="/ui/"><img src="/ui/static/veho-symbol.svg" alt="veho"><span>veho</span></a>
-  {{if .User}}<nav class="app-nav" aria-label="Main">
-    {{range .Nav}}<a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>
-    {{end}}</nav>
-  {{with .Tenant}}<a class="tenant" href="/ui/tenant" title="Change the tenant or the role">Tenant: <strong>{{.}}</strong>{{with $.Role}} · {{.}}{{end}}</a>{{end}}
+  {{with .Tenant}}<a class="tenant" href="/ui/tenant" title="Change the tenant or the role"><span class="tenant-text">Tenant: <strong>{{.}}</strong>{{with $.Role}} · {{.}}{{end}}</span><svg class="icon" aria-hidden="true"><use href="#i-updown"/></svg></a>{{end}}
+  <nav class="app-nav" aria-label="Main">{{$g := ""}}{{range .Nav}}{{if and $g (ne $g .Group)}}
+    <span class="nav-sep" role="separator"></span>{{end}}{{$g = .Group}}
+    <a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{with .Icon}}<svg class="icon" aria-hidden="true"><use href="#i-{{.}}"/></svg>{{end}}<span>{{.Label}}</span></a>{{end}}
+  </nav>
   <details class="user-menu">
-    <summary aria-label="Account menu of {{.User}}"><svg class="user-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg></summary>
+    <summary aria-label="Account menu of {{.User}}"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span class="user-summary mono">{{.User}}</span></summary>
     <div class="user-menu-panel">
       <p class="user-id mono">{{.User}}</p>
       {{with .Role}}<p class="muted">Role: {{.}}</p>{{end}}
       <a class="user-menu-item" href="/ui/sessions">Sessions</a>
       <button class="user-menu-item menu-link" hx-post="/ui/logout" {{hxnonce}}>Sign out</button>
     </div>
-  </details>{{end}}
-</header>
+  </details>
+</aside>
+<div class="content">
 <div id="error-banner" class="banner banner-danger" role="alert" hidden></div>
 <main id="main">
 <div id="page-errors" class="errors"></div>
 {{template "content" .}}
 </main>
+</div>
+</div>{{else}}<div id="error-banner" class="banner banner-danger" role="alert" hidden></div>
+<main id="main" class="bare">
+<div id="page-errors" class="errors"></div>
+{{template "content" .}}
+</main>{{end}}
 <script src="/ui/static/htmx.min.js" nonce="{{nonce}}"></script>
 <script src="/ui/static/ext/hx-csp.min.js" nonce="{{nonce}}"></script>
 <script src="/ui/static/app.js" nonce="{{nonce}}"></script>
