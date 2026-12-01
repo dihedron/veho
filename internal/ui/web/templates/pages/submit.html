@@ -21,10 +21,12 @@
   <fieldset>
     <legend>Policy</legend>
     <label class="field-radio"><input type="radio" name="policy_kind" value="named"{{if eq ($f.Get "policy_kind") "named"}} checked{{end}}> A named policy</label>
+    <div class="policy-named">
     <label>Policy <select name="policy"><option value="">choose one</option>{{range .Policies}}<option value="{{.Name}}"{{if eq .Name ($f.Get "policy")}} selected{{end}}>{{.Name}} (latest: version {{.Version}})</option>{{end}}</select></label>
     <label>Version <input name="version" inputmode="numeric" value="{{$f.Get "version"}}" placeholder="latest"></label>
+    </div>
     <label class="field-radio"><input type="radio" name="policy_kind" value="inline"{{if eq ($f.Get "policy_kind") "inline"}} checked{{end}}> A policy of this job</label>
-    {{template "policy-editor" .Editor}}
+    <div class="policy-inline">{{template "policy-editor" .Editor}}</div>
   </fieldset>
   <label>Labels <textarea name="labels" rows="3" class="mono" aria-describedby="labels-hint">{{$f.Get "labels"}}</textarea></label>
   <p id="labels-hint" class="hint">One key=value a line.</p>

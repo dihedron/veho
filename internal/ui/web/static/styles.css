@@ -286,3 +286,7 @@ fieldset { border: 1px solid var(--color-border); border-radius: var(--radius); 
 .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--color-border); margin-block: 1rem 0.75rem; }
 .tabs [role="tab"] { background: transparent; color: var(--color-text-muted); border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: var(--radius) var(--radius) 0 0; }
 .tabs [role="tab"][aria-selected="true"] { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: 600; }
+
+/* The submit page shows the fields of the chosen kind of policy only. */
+fieldset:has(input[name="policy_kind"][value="named"]:checked) .policy-inline,
+fieldset:has(input[name="policy_kind"][value="inline"]:checked) .policy-named { display: none; }
