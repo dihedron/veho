@@ -67,7 +67,7 @@ typography:
     fontWeight: 600
     lineHeight: 1.5
   mono:
-    fontFamily: "ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, Liberation Mono, monospace"
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
     fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.5
@@ -219,7 +219,7 @@ Ground #0e1117, sidebar #11151c, panels #161b24, inset #131821, hover #1c2330, h
 ## Typography
 
 **Body Font:** system-ui (with -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif)
-**Label/Mono Font:** ui-monospace (with SFMono-Regular, SF Mono, Menlo, Consolas, Liberation Mono, monospace)
+**Label/Mono Font:** JetBrains Mono, self-hosted from `internal/ui/web/static/fonts` (a variable font, latin and latin-ext subsets, SIL OFL 1.1, pinned in `VERSIONS`), falling back to ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
 
 **Character:** The platform's own sans, set small and firm (weights 500-650), with tabular figures on every number. Monospace is a data type, not a style: it marks what a person would copy into a CLI.
 
@@ -230,7 +230,7 @@ Ground #0e1117, sidebar #11151c, panels #161b24, inset #131821, hover #1c2330, h
 - **Body** (400, 0.875rem, 1.5): everything else. Hints cap at 72ch.
 - **Label** (500, 0.8125rem): form labels, legends (600), the summary captions, tenant switcher, hints.
 - **Column head** (600, 0.75rem): table headers on the inset band, sentence case, never uppercase.
-- **Mono** (0.8125rem, ligatures off): job and object IDs, paths, error codes, label pairs, JSON.
+- **Mono** (JetBrains Mono, 0.78125rem, -0.01em, ligatures off): job and object IDs, paths, error codes, label pairs, JSON.
 
 ### Named Rules
 **The Tabular Figures Rule.** Every cell, figure, count and definition uses tabular numerals so that columns of numbers align.
@@ -312,7 +312,8 @@ Firm and compact; the primary is the only filled one.
 - **Do** take every colour, radius and font from the `:root` tokens, and theme by redefining tokens only.
 - **Do** keep indigo for actions, links, the current nav item, focus and running work.
 - **Do** show state with a tinted badge or the copies meter, wherever a job appears.
-- **Do** set IDs, paths, codes and JSON in mono, and every number in tabular figures.
+- **Do** set IDs, paths, codes and JSON in mono, and every number in tabular figures; right-align numeric columns (`th.num`, `td.num`: progress, phase, objects, bytes, attempt, size, versions, active keys), left-aligned again in stacked mobile rows.
+- **Do** lay the role matrix out in fixed columns: each action's name and its scope select in a grid cell of at least 12.5rem, so actions line up from one entity to the next.
 - **Do** put one primary action on the title row, and secondary actions as white buttons.
 - **Do** separate sections inside a panel with a legend over a hairline.
 - **Do** keep transitions to 120ms ease-out on colour, border and shadow, and honour reduced motion.

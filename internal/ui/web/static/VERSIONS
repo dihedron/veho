@@ -1,3 +1,5 @@
 # Vendored third-party files (veho-webui.md §1; from ligo, as ligo vendors them): name version path sha256. Verified by TestVendored (UI-T2).
 htmx.org 4.0.0 htmx.min.js e484d9171a9db30a39c8f16e3d709d4137f3211c659f8e6125816635033d593f
 htmx.org 4.0.0 ext/hx-csp.min.js 279f659b9ec8658e3d47230cc545b0bb4e3efa4c2d780454d54db104a5257b7d
+jetbrains-mono google-fonts fonts/jetbrains-mono-latin.woff2 2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4
+jetbrains-mono google-fonts fonts/jetbrains-mono-latin-ext.woff2 9c38cb2d0d2d93c1ee6e21fa78db76f13ea7e15e15cc64214c7ca89b6aaa35c4

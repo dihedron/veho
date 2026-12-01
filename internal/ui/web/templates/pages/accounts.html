@@ -1,9 +1,9 @@
 {{define "content"}}{{with .Content}}<h1>Service accounts</h1>
 <div class="card table-wrap">
   <table>
-    <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">State</th><th scope="col">Active keys</th><th scope="col">Created</th></tr></thead>
+    <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">State</th><th scope="col" class="num">Active keys</th><th scope="col">Created</th></tr></thead>
     <tbody>{{range .Accounts}}
-      <tr><td class="mono"><a href="/ui/accounts/{{.Name}}">{{.Name}}</a></td><td>{{.Role}}</td><td>{{.State}}</td><td>{{.ActiveKeys}}</td><td>{{ts .CreatedAt}}</td></tr>{{else}}
+      <tr><td class="mono"><a href="/ui/accounts/{{.Name}}">{{.Name}}</a></td><td>{{.Role}}</td><td>{{.State}}</td><td class="num">{{.ActiveKeys}}</td><td>{{ts .CreatedAt}}</td></tr>{{else}}
       <tr><td colspan="5" class="muted">No service account yet.</td></tr>{{end}}
     </tbody>
   </table>

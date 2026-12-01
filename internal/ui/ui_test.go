@@ -43,8 +43,8 @@ func TestVendored(t *testing.T) {
 		}
 		n++
 	}
-	if n != 2 {
-		t.Errorf("VERSIONS lists %d files, want htmx.min.js and ext/hx-csp.min.js", n)
+	if n != 4 {
+		t.Errorf("VERSIONS lists %d files, want htmx.min.js, ext/hx-csp.min.js and JetBrains Mono's two subsets", n)
 	}
 }
 

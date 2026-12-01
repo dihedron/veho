@@ -823,7 +823,7 @@ func TestUISecrets(t *testing.T) {
 		pg = b.get(uiOrigin + "/ui/secrets")
 		seen = append(seen, p, pg)
 	}
-	if !strings.Contains(pg.body, `<td class="mono">s1</td><td>2</td>`) {
+	if !strings.Contains(pg.body, `<td class="mono">s1</td><td class="num">2</td>`) {
 		t.Errorf("the secret, version 2: %s", pg.body)
 	}
 	var stored int
