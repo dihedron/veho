@@ -436,6 +436,8 @@ func TestJobs(t *testing.T) {
 	l, err := c.ListJobs(as(f.keys["a-viewer"]), &vehov1.ListJobsRequest{Label: map[string]string{"ticket": "OPS-1"}, State: "SUCCEEDED"})
 	if err != nil || len(l.GetJobs()) == 0 || l.GetJobs()[0].GetId() != id {
 		t.Errorf("list: %v, %v", l, err)
+	} else if p := l.GetJobs()[0].GetProgress(); p != 1 {
+		t.Errorf("a succeeded job's progress in the list: %v", p) // the list read no destinations, and said 0
 	}
 	ls := f.rest(t, "GET", "/v1/jobs?label%5Bticket%5D=OPS-2", f.keys["a-viewer"], nil)
 	if ls.code != http.StatusOK || ls.body["jobs"] != nil {
