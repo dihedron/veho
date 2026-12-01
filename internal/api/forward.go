@@ -307,7 +307,7 @@ func responseOf(method string) (proto.Message, error) {
 // svidCaller is true when the call's credential is a client certificate,
 // which cannot be relayed.
 func (s *Server) svidCaller(ctx context.Context) bool {
-	return s.ids != nil && s.ids.x509 != nil && len(peerChain(ctx)) > 0
+	return s.ids.hasX509() && len(peerChain(ctx)) > 0
 }
 
 // forward is the interceptor that forwards a unary call (§2.2, §2.3).

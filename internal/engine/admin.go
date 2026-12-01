@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/dihedron/veho/internal/audit"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/policy"
 	"github.com/dihedron/veho/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -372,38 +373,57 @@ func (e *Engine) RevokeKey(ctx context.Context, scope *uuid.UUID, id string) err
 // Entitlement makes roles of the tenant available to an identity
 // (veho-authentication.md §4).
 type Entitlement struct {
-	ID        uuid.UUID
-	Kind      string
-	Issuer    string
-	Subject   string
-	Group     string
-	Roles     []string
-	CreatedAt time.Time
+	ID      uuid.UUID
+	Kind    string
+	Issuer  string
+	Subject string
+	Group   string
+	// SubjectPattern is an RE2 pattern of SPIFFE IDs (veho-authentication.md
+	// §8.1), whose roles must be workload-safe.
+	SubjectPattern string
+	Roles          []string
+	CreatedAt      time.Time
 }
 
 // CreateEntitlement adds an entitlement of the tenant.
 func (e *Engine) CreateEntitlement(ctx context.Context, tenant uuid.UUID, en Entitlement) (Entitlement, error) {
 	var out Entitlement
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
-		if (en.Subject == "") == (en.Group == "") || len(en.Roles) == 0 {
-			return fmt.Errorf("%w: an entitlement has a subject or a group, and roles of the tenant", ErrInvalid)
+		if n := len(slices.DeleteFunc([]string{en.Subject, en.Group, en.SubjectPattern}, func(s string) bool { return s == "" })); n != 1 || len(en.Roles) == 0 {
+			return fmt.Errorf("%w: an entitlement has a subject, a group or a subject pattern, and roles of the tenant", ErrInvalid)
+		}
+		if en.SubjectPattern != "" {
+			if _, err := authz.CompilePattern(en.SubjectPattern); err != nil {
+				return fmt.Errorf("%w: %w", ErrInvalid, err)
+			}
+			for _, name := range en.Roles {
+				r, err := tenantRole(ctx, tx, name)
+				if err != nil {
+					return err
+				}
+				if !r.WorkloadSafe() {
+					return fmt.Errorf("%w: a pattern may carry only workload-safe roles: %s is not", ErrInvalid, name)
+				}
+			}
 		}
 		roles := slices.Compact(slices.Sorted(slices.Values(en.Roles)))
-		rows, err := tx.Query(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", roles)
-			values (veho.current_tenant(), $1, $2, nullif($3, ''), nullif($4, ''), $5)
-			returning id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), roles, created_at`,
-			en.Kind, en.Issuer, en.Subject, en.Group, roles)
+		rows, err := tx.Query(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", subject_pattern, roles)
+			values (veho.current_tenant(), $1, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), $6)
+			returning id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), coalesce(subject_pattern, ''), roles, created_at`,
+			en.Kind, en.Issuer, en.Subject, en.Group, en.SubjectPattern, roles)
 		if err != nil {
 			return err
 		}
 		out, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Entitlement])
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && (pgErr.Code == "23514" || pgErr.Code == "VHR02") {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "VHP01" {
+			return fmt.Errorf("%w: a tenant has at most 1000 patterns", ErrQuota)
+		} else if ok && (pgErr.Code == "23514" || pgErr.Code == "VHR02") {
 			return fmt.Errorf("%w: entitlement %+v: %s", ErrInvalid, en, pgErr.Message)
 		}
 		return err
 	})
 	e.emitAdmin(ctx, "ENTITLEMENT_CREATE", &tenant, "entitlement", out.ID.String(), err, map[string]string{"kind": en.Kind,
-		"issuer": en.Issuer, "subject": en.Subject, "group": en.Group, "roles": strings.Join(en.Roles, ",")})
+		"issuer": en.Issuer, "subject": en.Subject, "group": en.Group, "subject_pattern": en.SubjectPattern, "roles": strings.Join(en.Roles, ",")})
 	if err != nil {
 		return Entitlement{}, fmt.Errorf("engine: create entitlement: %w", err)
 	}
@@ -414,7 +434,7 @@ func (e *Engine) CreateEntitlement(ctx context.Context, tenant uuid.UUID, en Ent
 func (e *Engine) ListEntitlements(ctx context.Context, tenant uuid.UUID) ([]Entitlement, error) {
 	var out []Entitlement
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `select id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), roles, created_at
+		rows, err := tx.Query(ctx, `select id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), coalesce(subject_pattern, ''), roles, created_at
 			from veho.entitlements order by created_at`)
 		if err != nil {
 			return err

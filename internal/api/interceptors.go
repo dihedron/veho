@@ -169,7 +169,7 @@ func (s *Server) credential(ctx context.Context) (func(context.Context) (Princip
 	tenant, role := first(ctx, tenantMD), first(ctx, roleMD)
 	// a forwarded call authenticates by its bearer token: its certificate
 	// is the peer node's (veho-forwarding.md §2.2)
-	if chain := peerChain(ctx); len(chain) > 0 && s.ids != nil && s.ids.x509 != nil && first(ctx, forwardedMD) == "" {
+	if chain := peerChain(ctx); len(chain) > 0 && s.ids.hasX509() && first(ctx, forwardedMD) == "" {
 		return func(ctx context.Context) (Principal, error) {
 			id, err := s.ids.svid(chain)
 			if err != nil {
@@ -324,7 +324,7 @@ func (s *Server) admit(ctx context.Context, method string) (context.Context, err
 func (s *Server) credentialKind(ctx context.Context) string {
 	token, ok := strings.CutPrefix(first(ctx, "authorization"), "Bearer ")
 	switch {
-	case s.ids != nil && s.ids.x509 != nil && len(peerChain(ctx)) > 0 && first(ctx, forwardedMD) == "":
+	case s.ids.hasX509() && len(peerChain(ctx)) > 0 && first(ctx, forwardedMD) == "":
 		return "certificate"
 	case ok && strings.HasPrefix(token, keyPrefix):
 		return "api_key"

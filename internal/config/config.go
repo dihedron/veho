@@ -163,13 +163,20 @@ type StepUp struct {
 	MaxAge    time.Duration `yaml:"max_age"`
 }
 
-// SPIFFE is the trust domain whose SVIDs the API accepts (§4.4); an empty
-// trust domain turns SPIFFE off.
+// SPIFFE is the trust domains whose SVIDs the API accepts, the node's own
+// and the federated ones (veho-authentication.md §8.1); none turns SPIFFE
+// off. Audience is the JWT-SVIDs' audience.
 type SPIFFE struct {
-	TrustDomain    string `yaml:"trust_domain"`
+	TrustDomains []TrustDomain `yaml:"trust_domains"`
+	Audience     string        `yaml:"audience"`
+}
+
+// TrustDomain is a trust domain and its bundles: an SVID is verified
+// against its own domain's bundle only (AU-12).
+type TrustDomain struct {
+	Name           string `yaml:"name"`
 	X509BundleFile string `yaml:"x509_bundle_file"`
 	JWTBundleFile  string `yaml:"jwt_bundle_file"`
-	Audience       string `yaml:"audience"`
 }
 
 // TLS names the certificate and key files of a listener.
@@ -462,9 +469,12 @@ func (c *Config) validate() error {
 		issuers[o.Issuer] = true
 	}
 	errs = append(errs, c.validateUI(names)...)
-	if sp := c.API.SPIFFE; sp.TrustDomain != "" {
-		check(sp.X509BundleFile != "" || sp.JWTBundleFile != "", "api.spiffe: x509_bundle_file or jwt_bundle_file is required")
-		check(sp.JWTBundleFile == "" || sp.Audience != "", "api.spiffe.audience is required with jwt_bundle_file")
+	domains := map[string]bool{}
+	for i, td := range c.API.SPIFFE.TrustDomains {
+		check(td.Name != "" && !domains[td.Name], "api.spiffe.trust_domains[%d].name: required, once", i)
+		check(td.X509BundleFile != "" || td.JWTBundleFile != "", "api.spiffe.trust_domains[%d]: x509_bundle_file or jwt_bundle_file is required", i)
+		check(td.JWTBundleFile == "" || c.API.SPIFFE.Audience != "", "api.spiffe.audience is required with a jwt_bundle_file")
+		domains[td.Name] = true
 	}
 	if c.Metrics.Listen != "off" {
 		_, _, err := net.SplitHostPort(c.Metrics.Listen)

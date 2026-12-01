@@ -8,7 +8,7 @@ The API accepts three kinds of credential, all over TLS 1.3:
 | :---------------------- | :------------------------------------------------------ | :---------------------------------- |
 | API key | `veho_<id>_<secret>`; veho stores the SHA-256 of the 256-bit secret, compares in constant time, honours the mandatory expiry, revocation and the disabling of its service account | `key:<service account>`: grants name the account, so its keys (at most 3 active) rotate under them |
 | OIDC bearer token | Issuer, audience, signature, expiry and lifetime, against the issuers in `api.oidc` | An entitlement of the subject, or of one of its groups |
-| SPIFFE X.509-SVID or JWT-SVID | The trust domain's bundle (`api.spiffe`); a JWT-SVID's audience | An entitlement of the SPIFFE ID |
+| SPIFFE X.509-SVID or JWT-SVID | The bundle of the SVID's own trust domain, among `api.spiffe.trust_domains`; a JWT-SVID's audience | An entitlement of the SPIFFE ID, or a pattern that the whole ID matches (RE2), in that trust domain |
 
 An API key belongs to one tenant. The others name the tenant of each call, and an entitlement in that tenant must map them: the name only selects among the entitlements, which a tenant's administrators give, so that an entitlement in one tenant cannot change or block what an identity does in another. An identity has one name, with its issuer (`oidc:<issuer>#<subject>`, the SPIFFE ID, `key:<name>`), in grants, rate limits, jobs and the audit. An OIDC issuer that is down stops neither the node nor the other credentials: its own tokens are answered `unavailable` until it is reached.
 

@@ -55,13 +55,13 @@ func (is identityService) WhoAmI(ctx context.Context, _ *vehov1.WhoAmIRequest) (
 		return out, nil
 	case "oidc":
 	default: // SPIFFE: its patterns are matched in the tenant it named only
-		rows, err := is.s.api.Query(ctx, "select roles from veho.entitlements_for($1, $2, $3, $4, $5)", p.TenantName, p.id.kind, p.id.issuer, p.id.subject, p.id.groups)
+		es, err := entitlementsFor(ctx, is.s.api, p.id, p.TenantName)
 		if err != nil {
-			return nil, fmt.Errorf("api: whoami: %w", err)
+			return nil, err
 		}
-		all, err := pgx.CollectRows(rows, pgx.RowTo[[]string])
-		if err != nil {
-			return nil, fmt.Errorf("api: whoami: %w", err)
+		var all [][]string
+		for _, e := range es {
+			all = append(all, e.Roles)
 		}
 		out.Tenants = []*vehov1.TenantRole{{Tenant: p.TenantName, Roles: union(all...)}}
 		return out, nil

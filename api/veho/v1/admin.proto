@@ -408,6 +408,9 @@ message Entitlement {
   // (X-Veho-Role).
   repeated string roles = 6;
   google.protobuf.Timestamp created_at = 7;
+  // An RE2 pattern of SPIFFE IDs, matched whole, instead of a subject or a
+  // group; its roles must be workload-safe.
+  string subject_pattern = 8;
 }
 
 message ListEntitlementsRequest {}

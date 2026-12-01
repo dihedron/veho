@@ -91,6 +91,15 @@ func (e *Engine) UpdateRole(ctx context.Context, tenant uuid.UUID, name string, 
 			if err := allow(authz.Stored(name, was), r); err != nil {
 				return err
 			}
+			if !r.WorkloadSafe() {
+				var patterned bool
+				if err := tx.QueryRow(ctx, "select exists (select 1 from veho.entitlements where subject_pattern is not null and $1 = any (roles))", name).Scan(&patterned); err != nil {
+					return err
+				}
+				if patterned {
+					return fmt.Errorf("role %q: a pattern names it, and it would no longer be workload-safe: %w", name, ErrInUse)
+				}
+			}
 			rows, err := tx.Query(ctx, "update veho.roles set permissions = $2, updated_at = now() where name = $1 returning "+roleColumns, name, r.Strings())
 			if err != nil {
 				return err
@@ -104,6 +113,25 @@ func (e *Engine) UpdateRole(ctx context.Context, tenant uuid.UUID, name string, 
 		return Role{}, fmt.Errorf("engine: update role: %w", err)
 	}
 	return out, nil
+}
+
+// tenantRole is a role that the tenant's entitlements may name: built in,
+// or the tenant's own.
+func tenantRole(ctx context.Context, tx pgx.Tx, name string) (authz.Role, error) {
+	if r, ok := authz.Builtin(name); ok {
+		return r, nil
+	}
+	var perms []string
+	// locked as check_roles does, so that an update waits and then sees the
+	// entitlement
+	err := tx.QueryRow(ctx, "select permissions from veho.roles where name = $1 for key share", name).Scan(&perms)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return authz.Role{}, fmt.Errorf("%w: no role %q in the tenant", ErrInvalid, name)
+	}
+	if err != nil {
+		return authz.Role{}, err
+	}
+	return authz.Stored(name, perms), nil
 }
 
 // GetRole returns a role of the tenant.

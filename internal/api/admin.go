@@ -534,7 +534,7 @@ func (as admin) RevokeKey(ctx context.Context, r *vehov1.KeyID) (*vehov1.Empty, 
 }
 
 func toEntitlement(e engine.Entitlement) *vehov1.Entitlement {
-	return &vehov1.Entitlement{Id: e.ID.String(), Kind: e.Kind, Issuer: e.Issuer, Subject: e.Subject, Group: e.Group, Roles: e.Roles,
+	return &vehov1.Entitlement{Id: e.ID.String(), Kind: e.Kind, Issuer: e.Issuer, Subject: e.Subject, Group: e.Group, SubjectPattern: e.SubjectPattern, Roles: e.Roles,
 		CreatedAt: timestamppb.New(e.CreatedAt)}
 }
 
@@ -548,7 +548,7 @@ func (as admin) CreateEntitlement(ctx context.Context, r *vehov1.Entitlement) (*
 		return nil, err
 	}
 	e, err := as.s.engine.CreateEntitlement(ctx, t, engine.Entitlement{Kind: r.GetKind(), Issuer: r.GetIssuer(), Subject: r.GetSubject(),
-		Group: r.GetGroup(), Roles: r.GetRoles()})
+		Group: r.GetGroup(), SubjectPattern: r.GetSubjectPattern(), Roles: r.GetRoles()})
 	if err != nil {
 		return nil, err
 	}

@@ -58,8 +58,11 @@ veho serviceaccount delete ci                            # its keys and the gran
 
 veho entitlement create --kind oidc --issuer https://idp.example --group storage-ops --role operator --role reader
 veho entitlement create --kind spiffe --issuer example.org --subject spiffe://example.org/backup --role submitter
+veho entitlement create --kind spiffe --issuer example.org --subject-pattern 'spiffe://example\.org/ns/[a-z-]+/sa/ingest' --role submitter
 veho entitlement list
 ```
+
+A **subject pattern** gives every SPIFFE ID of the trust domain that matches it, whole, an entitlement: RE2, at most 512 bytes, at most 1000 a tenant. Since a pattern that is too wide reaches many workloads, it may carry only roles that are limited to jobs and to reading policies, at the `own` or `granted` scope (`submitter`, or a tenant's role made so); such a role cannot be widened while a pattern names it. Escape the dots (`example\.org`): a pattern is a regular expression.
 
 An application with neither SPIFFE nor OIDC gets a **service account**; its grants name the account (`key:ci`), never a key, so its keys rotate under them. Every key expires: `api.keys.default_lifetime` unless `--expires` is given, never later than `api.keys.max_lifetime` (both 90 days by default). An account has at most 3 active keys. To rotate one without downtime:
 

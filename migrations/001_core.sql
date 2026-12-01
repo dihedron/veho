@@ -606,9 +606,23 @@ BEGIN
 END
 $$;
 
+-- entitlements_roles also bounds a tenant's patterns, at 1000 (AU-10):
+-- counted under a lock of the tenant, so that patterns created at once are
+-- counted one after the other. SQLSTATE VHP01 is the API's quota_exceeded.
 CREATE FUNCTION veho.entitlements_roles() RETURNS trigger
 LANGUAGE plpgsql
-AS $$ BEGIN PERFORM veho.check_roles(NEW.tenant_id, NEW.roles); RETURN NEW; END $$;
+AS $$
+BEGIN
+	PERFORM veho.check_roles(NEW.tenant_id, NEW.roles);
+	IF NEW.subject_pattern IS NOT NULL THEN
+		PERFORM pg_advisory_xact_lock(hashtextextended('veho.patterns:' || NEW.tenant_id::text, 0));
+		IF (SELECT count(*) FROM veho.entitlements WHERE tenant_id = NEW.tenant_id AND subject_pattern IS NOT NULL) >= 1000 THEN
+			RAISE EXCEPTION 'tenant % has 1000 patterns', NEW.tenant_id USING ERRCODE = 'VHP01';
+		END IF;
+	END IF;
+	RETURN NEW;
+END
+$$;
 
 CREATE FUNCTION veho.service_accounts_role() RETURNS trigger
 LANGUAGE plpgsql
@@ -717,11 +731,14 @@ CREATE TABLE veho.entitlements (
 	issuer     text NOT NULL CHECK (issuer <> ''),
 	subject    text CHECK (subject <> ''),
 	"group"    text CHECK ("group" <> ''),
+	-- an RE2 pattern of SPIFFE IDs, matched whole by the API (§8.1)
+	subject_pattern text CHECK (subject_pattern <> '' AND octet_length(subject_pattern) <= 512),
 	-- the roles it makes available; a call activates one (veho-authentication.md §4)
 	-- built in or the tenant's own (check_roles)
 	roles      text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 16),
 	created_at timestamptz NOT NULL DEFAULT now(),
-	CHECK ((subject IS NULL) <> ("group" IS NULL)),
+	CHECK (num_nonnulls(subject, "group", subject_pattern) = 1),
+	CHECK (subject_pattern IS NULL OR (kind = 'spiffe' AND tenant_id IS NOT NULL)),
 	CHECK ((tenant_id IS NULL) = (roles = ARRAY['platform-admin']))
 );
 CREATE INDEX entitlements_lookup ON veho.entitlements (kind, issuer);
@@ -734,16 +751,18 @@ CREATE POLICY tenant_isolation ON veho.entitlements
 
 -- entitlements_for returns the entitlements of an identity in the active tenant
 -- that the caller named, or its platform-admin ones for 'platform'; another
--- tenant's can change nothing (veho-authentication.md §4).
+-- tenant's can change nothing (veho-authentication.md §4). It returns the issuer's
+-- patterns in that tenant too, which the caller matches (RE2, §8.1).
 CREATE FUNCTION veho.entitlements_for(p_tenant text, p_kind text, p_issuer text, p_subject text, p_groups text[])
-RETURNS TABLE (tenant_id uuid, roles text[], custom jsonb)
+RETURNS TABLE (tenant_id uuid, roles text[], custom jsonb, pattern text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
 	SELECT e.tenant_id, e.roles,
-	       (SELECT jsonb_object_agg(r.name, r.permissions) FROM veho.roles r WHERE r.tenant_id = e.tenant_id AND r.name = ANY (e.roles))
+	       (SELECT jsonb_object_agg(r.name, r.permissions) FROM veho.roles r WHERE r.tenant_id = e.tenant_id AND r.name = ANY (e.roles)),
+	       e.subject_pattern
 	  FROM veho.entitlements e
 	 WHERE e.kind = p_kind AND e.issuer = p_issuer
-	   AND (e.subject = p_subject OR e."group" = ANY (p_groups))
+	   AND (e.subject = p_subject OR e."group" = ANY (p_groups) OR e.subject_pattern IS NOT NULL)
 	   AND CASE WHEN p_tenant = 'platform' THEN e.tenant_id IS NULL
 	            ELSE e.tenant_id = (SELECT t.id FROM veho.tenants t WHERE t.name = p_tenant AND t.state = 'active') END
 $$;

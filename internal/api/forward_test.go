@@ -91,7 +91,7 @@ func TestForwardKeepsLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	s := &Server{fw: &forwarder{target: conn}, ids: &Identities{x509: &reloading[*x509bundle.Bundle]{}}}
+	s := &Server{fw: &forwarder{target: conn}, ids: &Identities{x509s: []*reloading[*x509bundle.Bundle]{{}}}}
 	svid := peer.NewContext(context.Background(), &peer.Peer{Addr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)},
 		AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{PeerCertificates: []*x509.Certificate{{}}}}})
 	marked := metadata.NewIncomingContext(context.Background(), metadata.Pairs(forwardedMD, "elsewhere"))

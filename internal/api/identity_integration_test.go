@@ -36,6 +36,7 @@ import (
 const (
 	audience = "veho-api"
 	td       = "veho.test"
+	fedTD    = "fed.test"
 )
 
 // signer signs JWTs with an EC key named kid.
@@ -131,6 +132,8 @@ type idFixture struct {
 	iss     string
 	svidKey signer
 	domain  trustDomain
+	// fed is a second, federated trust domain (fedTD), X.509 only
+	fed trustDomain
 }
 
 func (f *idFixture) entitle(t *testing.T, kind, issuer, subject, group string, tenant *uuid.UUID, roles ...string) uuid.UUID {
@@ -152,7 +155,7 @@ func oidcConf(issuer, ca string) config.OIDC {
 // setupIssuers is setupIdentities with more OIDC issuers.
 func setupIssuers(t *testing.T, o Options, more ...config.OIDC) *idFixture {
 	t.Helper()
-	f := &idFixture{oidc: newSigner("oidc-1"), svidKey: newSigner("svid-1"), domain: newTrustDomain(t, td)}
+	f := &idFixture{oidc: newSigner("oidc-1"), svidKey: newSigner("svid-1"), domain: newTrustDomain(t, td), fed: newTrustDomain(t, fedTD)}
 	srv, ca := issuer(t, f.oidc)
 	f.iss = srv.URL
 	dir := t.TempDir()
@@ -163,10 +166,14 @@ func setupIssuers(t *testing.T, o Options, more ...config.OIDC) *idFixture {
 	if err := os.WriteFile(jwtb, f.svidKey.jwks(), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	fedb := filepath.Join(dir, "fed.pem")
+	if err := os.WriteFile(fedb, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.fed.cert.Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	f.fixture = setupWith(t, o, func(*fixture) *Identities {
 		ids, err := NewIdentities(context.Background(), config.API{
 			OIDC:   append([]config.OIDC{oidcConf(srv.URL, ca)}, more...),
-			SPIFFE: config.SPIFFE{TrustDomain: td, X509BundleFile: x509b, JWTBundleFile: jwtb, Audience: audience},
+			SPIFFE: config.SPIFFE{TrustDomains: []config.TrustDomain{{Name: td, X509BundleFile: x509b, JWTBundleFile: jwtb}, {Name: fedTD, X509BundleFile: fedb}}, Audience: audience},
 		})
 		if err != nil {
 			t.Fatal(err)

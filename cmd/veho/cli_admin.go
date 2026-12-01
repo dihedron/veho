@@ -558,13 +558,14 @@ type EntitlementCreateCommand struct {
 	Issuer  string   `long:"issuer" required:"true" description:"The OIDC issuer URL, or the SPIFFE trust domain"`
 	Subject string   `long:"subject" description:"One identity: the OIDC sub, or the SPIFFE ID"`
 	Group   string   `long:"group" description:"The members of an OIDC group"`
+	Pattern string   `long:"subject-pattern" description:"The SPIFFE IDs that match an RE2 pattern, whole (workload-safe roles only)"`
 	Roles   []string `long:"role" required:"true" description:"A role it makes available, built in (tenant-admin, operator, reader, submitter, integrator) or the tenant's own; repeat for several"`
 }
 
 // Execute creates the entitlement.
 func (cmd *EntitlementCreateCommand) Execute([]string) error {
 	return cmd.show("veho.v1.AdminService.CreateEntitlement", &vehov1.Entitlement{Kind: cmd.Kind, Issuer: cmd.Issuer, Subject: cmd.Subject,
-		Group: cmd.Group, Roles: cmd.Roles}, &vehov1.Entitlement{})
+		Group: cmd.Group, SubjectPattern: cmd.Pattern, Roles: cmd.Roles}, &vehov1.Entitlement{})
 }
 
 // EntitlementListCommand is "veho entitlement list".
