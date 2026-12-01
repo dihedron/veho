@@ -21,6 +21,7 @@ import (
 	"uuid"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/config"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -115,10 +116,11 @@ func (i *oidcIssuer) verify(ctx context.Context, token string) (*oidc.IDToken, e
 
 // Identities verifies the OIDC and SPIFFE credentials of §4.4.
 type Identities struct {
-	oidc     map[string]*oidcIssuer // by issuer
-	td       spiffeid.TrustDomain
-	x509     *reloading[*x509bundle.Bundle]
-	jwt      *reloading[*jwtbundle.Bundle]
+	oidc map[string]*oidcIssuer // by issuer
+	// the trust domains' bundles, each verifying its own domain's SVIDs only
+	// (AU-12)
+	x509s    []*reloading[*x509bundle.Bundle]
+	jwts     []*reloading[*jwtbundle.Bundle]
 	audience string
 }
 
@@ -147,25 +149,49 @@ func NewIdentities(ctx context.Context, c config.API) (*Identities, error) {
 			go iss.rediscover(ctx)
 		}
 	}
-	if c.SPIFFE.TrustDomain == "" {
-		return ids, nil
-	}
-	td, err := spiffeid.TrustDomainFromString(c.SPIFFE.TrustDomain)
-	if err != nil {
-		return nil, fmt.Errorf("api: spiffe: %w", err)
-	}
-	ids.td = td
-	if f := c.SPIFFE.X509BundleFile; f != "" {
-		if ids.x509, err = newReloading(f, func(p string) (*x509bundle.Bundle, error) { return x509bundle.Load(td, p) }); err != nil {
+	for _, d := range c.SPIFFE.TrustDomains {
+		td, err := spiffeid.TrustDomainFromString(d.Name)
+		if err != nil {
 			return nil, fmt.Errorf("api: spiffe: %w", err)
 		}
-	}
-	if f := c.SPIFFE.JWTBundleFile; f != "" {
-		if ids.jwt, err = newReloading(f, func(p string) (*jwtbundle.Bundle, error) { return jwtbundle.Load(td, p) }); err != nil {
-			return nil, fmt.Errorf("api: spiffe: %w", err)
+		if f := d.X509BundleFile; f != "" {
+			b, err := newReloading(f, func(p string) (*x509bundle.Bundle, error) { return x509bundle.Load(td, p) })
+			if err != nil {
+				return nil, fmt.Errorf("api: spiffe %s: %w", td, err)
+			}
+			ids.x509s = append(ids.x509s, b)
+		}
+		if f := d.JWTBundleFile; f != "" {
+			b, err := newReloading(f, func(p string) (*jwtbundle.Bundle, error) { return jwtbundle.Load(td, p) })
+			if err != nil {
+				return nil, fmt.Errorf("api: spiffe %s: %w", td, err)
+			}
+			ids.jwts = append(ids.jwts, b)
 		}
 	}
 	return ids, nil
+}
+
+// hasX509 is true when the API verifies X.509-SVIDs.
+func (ids *Identities) hasX509() bool { return ids != nil && len(ids.x509s) > 0 }
+
+// x509Set is the X.509 bundles by trust domain: a chain is verified with
+// its own domain's.
+func (ids *Identities) x509Set() *x509bundle.Set {
+	set := x509bundle.NewSet()
+	for _, b := range ids.x509s {
+		set.Add(b.get())
+	}
+	return set
+}
+
+// jwtSet is the JWT bundles by trust domain.
+func (ids *Identities) jwtSet() *jwtbundle.Set {
+	set := jwtbundle.NewSet()
+	for _, b := range ids.jwts {
+		set.Add(b.get())
+	}
+	return set
 }
 
 // bearer verifies a JWT: a JWT-SVID when its subject is a spiffe:// ID, an
@@ -176,10 +202,10 @@ func (ids *Identities) bearer(ctx context.Context, token string) (identity, erro
 		return identity{}, errBadKey
 	}
 	if strings.HasPrefix(claims.Sub, "spiffe://") {
-		if ids.jwt == nil {
+		if len(ids.jwts) == 0 {
 			return identity{}, errBadKey
 		}
-		svid, err := jwtsvid.ParseAndValidate(token, ids.jwt.get(), []string{ids.audience})
+		svid, err := jwtsvid.ParseAndValidate(token, ids.jwtSet(), []string{ids.audience})
 		if err != nil {
 			return identity{}, errBadKey
 		}
@@ -229,11 +255,11 @@ func peek(token string) (struct{ Iss, Sub string }, error) {
 
 // svid verifies an X.509-SVID chain, leaf first.
 func (ids *Identities) svid(chain []*x509.Certificate) (identity, error) {
-	if ids == nil || ids.x509 == nil || len(chain) == 0 {
+	if !ids.hasX509() || len(chain) == 0 {
 		return identity{}, errBadKey
 	}
-	id, _, err := x509svid.Verify(chain, ids.x509.get())
-	if err != nil || id.TrustDomain() != ids.td {
+	id, _, err := x509svid.Verify(chain, ids.x509Set())
+	if err != nil {
 		return identity{}, errBadKey
 	}
 	return identity{kind: "spiffe", issuer: id.TrustDomain().Name(), subject: id.String()}, nil
@@ -258,18 +284,9 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 	if !utf8.ValidString(tenant) || strings.ContainsRune(tenant, 0) { // no text of PostgreSQL's
 		return p, errNotEntitled
 	}
-	rows, err := pool.Query(ctx, "select tenant_id, roles, custom from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
+	es, err := entitlementsFor(ctx, pool, id, tenant)
 	if err != nil {
-		return Principal{}, fmt.Errorf("api: entitlements: %w", err)
-	}
-	type entitlement struct {
-		Tenant *uuid.UUID
-		Roles  []string
-		Custom map[string][]string // the tenant's own roles among Roles
-	}
-	es, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entitlement])
-	if err != nil {
-		return Principal{}, fmt.Errorf("api: entitlements: %w", err)
+		return Principal{}, err
 	}
 	if len(es) == 0 {
 		return p, errNotEntitled
@@ -296,6 +313,28 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 	}
 	p.Role, p.Tenant, p.TenantName = r, es[0].Tenant, tenant
 	return p, nil
+}
+
+// entitlement is one of an identity's entitlements in the tenant it named.
+type entitlement struct {
+	Tenant  *uuid.UUID
+	Roles   []string
+	Custom  map[string][]string // the tenant's own roles among Roles
+	Pattern *string
+}
+
+// entitlementsFor are the entitlements of id in tenant: by its subject or
+// groups, or by a pattern of the issuer that its whole ID matches (§8.1).
+func entitlementsFor(ctx context.Context, pool *pgxpool.Pool, id identity, tenant string) ([]entitlement, error) {
+	rows, err := pool.Query(ctx, "select tenant_id, roles, custom, pattern from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
+	if err != nil {
+		return nil, fmt.Errorf("api: entitlements: %w", err)
+	}
+	es, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entitlement])
+	if err != nil {
+		return nil, fmt.Errorf("api: entitlements: %w", err)
+	}
+	return slices.DeleteFunc(es, func(e entitlement) bool { return e.Pattern != nil && !authz.MatchPattern(*e.Pattern, id.subject) }), nil
 }
 
 // reloading is a file read again, at most once a minute, when it changed.

@@ -4,7 +4,9 @@ package api
 
 import (
 	"context"
+	"crypto/tls"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -267,4 +269,105 @@ func TestCustomRoles(t *testing.T) {
 		}
 	}
 	t.Error("the watch outlived the change of its role")
+}
+
+// AU-T10: patterns of SPIFFE IDs: matched whole, in their trust domain,
+// with workload-safe roles only, at most 1000 a tenant.
+func TestSPIFFEPatterns(t *testing.T) {
+	f := setupIdentities(t, Options{})
+	admin := f.keys["a-admin"]
+	ent := func(key string, body map[string]any) reply {
+		t.Helper()
+		return f.rest(t, "POST", "/v1/admin/entitlements", key, body)
+	}
+	pattern := `spiffe://veho\.test/ns/ingest-[a-z0-9]+`
+	for _, c := range []struct {
+		body map[string]any
+		code int
+	}{
+		{map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": pattern, "roles": []string{authz.Reader}}, http.StatusBadRequest},
+		{map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": ")|(", "roles": []string{authz.Submitter}}, http.StatusBadRequest},
+		{map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": strings.Repeat("a", 513), "roles": []string{authz.Submitter}}, http.StatusBadRequest},
+		{map[string]any{"kind": "oidc", "issuer": f.iss, "subject_pattern": "x", "roles": []string{authz.Submitter}}, http.StatusBadRequest},
+		{map[string]any{"kind": "spiffe", "issuer": td, "subject": "spiffe://veho.test/x", "subject_pattern": "x", "roles": []string{authz.Submitter}}, http.StatusBadRequest},
+		{map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": pattern, "roles": []string{authz.Submitter}}, http.StatusOK},
+	} {
+		if r := ent(admin, c.body); r.code != c.code {
+			t.Errorf("%v: %d %v", c.body, r.code, r.body)
+		}
+	}
+	// a custom role: workload-safe, then it may not widen while a pattern names it
+	if r := f.rest(t, "POST", "/v1/roles", admin, map[string]any{"name": "lookup", "permissions": []string{"job.read:own", "job.list:own"}}); r.code != http.StatusOK {
+		t.Fatal(r.body)
+	}
+	if r := f.rest(t, "POST", "/v1/roles", admin, map[string]any{"name": "peek", "permissions": []string{"endpoint.read:tenant"}}); r.code != http.StatusOK {
+		t.Fatal(r.body)
+	}
+	if r := ent(admin, map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": `spiffe://veho\.test/lookup/.+`, "roles": []string{"peek"}}); r.code != http.StatusBadRequest {
+		t.Errorf("a custom role that is not workload-safe: %d", r.code)
+	}
+	if r := ent(admin, map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": `spiffe://veho\.test/lookup/.+`, "roles": []string{"lookup"}}); r.code != http.StatusOK {
+		t.Errorf("a custom workload-safe role: %d %v", r.code, r.body)
+	}
+	if r := f.rest(t, "PATCH", "/v1/roles/lookup", admin, map[string]any{"permissions": []string{"job.read:own", "endpoint.read:tenant"}}); r.code != http.StatusConflict {
+		t.Errorf("widening a role a pattern names: %d %v", r.code, r.body)
+	}
+
+	jwt := func(id string) string {
+		return f.svidKey.sign(t, map[string]any{"sub": id, "aud": audience, "exp": time.Now().Add(time.Hour).Unix()})
+	}
+	for id, want := range map[string]int{
+		"spiffe://veho.test/ns/ingest-7":         http.StatusOK,
+		"spiffe://veho.test/ns/ingest-7/sidecar": http.StatusForbidden, // a suffix
+		"spiffe://veho.test/x/ns/ingest-7":       http.StatusForbidden,
+		"spiffe://veho.test/ns/ingest-UPPER":     http.StatusForbidden,
+		"spiffe://veho.test/lookup/a":            http.StatusOK,
+	} {
+		if r := f.rest(t, "GET", "/v1/jobs", jwt(id), nil); r.code != want {
+			t.Errorf("%s: %d %v", id, r.code, r.body)
+		}
+	}
+	// the same path in another trust domain is another identity
+	f.client = f.fed.svid(t, "spiffe://fed.test/ns/ingest-7")
+	if r := f.rest(t, "GET", "/v1/jobs", "", nil); r.code != http.StatusForbidden {
+		t.Errorf("another trust domain: %d", r.code)
+	}
+	f.client = nil
+
+	// the 1001st pattern of a tenant
+	if _, err := f.migrator.Exec(context.Background(), `insert into veho.entitlements (tenant_id, kind, issuer, subject_pattern, roles)
+		select $1, 'spiffe', 'veho.test', 'spiffe://veho\.test/p' || g, '{submitter}' from generate_series(1, 999) g`, f.b); err != nil {
+		t.Fatal(err)
+	}
+	bAdmin := f.key(t, &f.b, authz.TenantAdmin, "b-admin")
+	if r := ent(bAdmin, map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": "spiffe://veho\\.test/last", "roles": []string{authz.Submitter}}); r.code != http.StatusOK {
+		t.Errorf("the 1000th pattern: %d %v", r.code, r.body)
+	}
+	if r := ent(bAdmin, map[string]any{"kind": "spiffe", "issuer": td, "subject_pattern": "spiffe://veho\\.test/over", "roles": []string{authz.Submitter}}); r.code != http.StatusTooManyRequests {
+		t.Errorf("the 1001st pattern: %d %v", r.code, r.body)
+	}
+}
+
+// AU-T11: two trust domains: an SVID of each works; one signed by the
+// other's CA is refused (AU-12).
+func TestTrustDomains(t *testing.T) {
+	f := setupIdentities(t, Options{})
+	own, fed := "spiffe://veho.test/ns/w-"+uuid.New().String()[:8], "spiffe://fed.test/ns/w-"+uuid.New().String()[:8]
+	f.entitle(t, "spiffe", td, own, "", &f.a, authz.Reader)
+	f.entitle(t, "spiffe", fedTD, fed, "", &f.a, authz.Reader)
+	for name, c := range map[string]struct {
+		cert *tls.Certificate
+		code int
+	}{
+		"its own domain's":           {f.domain.svid(t, own), http.StatusOK},
+		"the federated domain's":     {f.fed.svid(t, fed), http.StatusOK},
+		"fed's ID, veho.test's CA":   {f.domain.svid(t, fed), http.StatusUnauthorized},
+		"veho.test's ID, fed's CA":   {f.fed.svid(t, own), http.StatusUnauthorized},
+		"an unknown domain, its own": {newTrustDomain(t, "else.test").svid(t, "spiffe://else.test/w"), http.StatusUnauthorized},
+	} {
+		f.client = c.cert
+		if r := f.rest(t, "GET", "/v1/jobs", "", nil); r.code != c.code {
+			t.Errorf("%s: %d %v", name, r.code, r.body)
+		}
+	}
 }

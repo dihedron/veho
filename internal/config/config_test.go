@@ -146,6 +146,10 @@ func TestRefused(t *testing.T) {
 		"advertise_url \"https://a/x\"": node + "secrets: {unwrap_key: \"file:/k\"}\napi: {tls: {cert_file: /c, key_file: /k}, advertise_url: \"https://a/x\"}\n",
 		"peer_ca_file needs":            node + "secrets: {unwrap_key: \"file:/k\"}\napi: {tls: {cert_file: /c, key_file: /k}, forward: {peer_ca_file: /ca}}\n",
 		"network_checks.per_pass":       node + key + "network_checks: {per_pass: 5000}\n",
+		// AU-T11: the trust domains, each with a bundle, once
+		"trust_domains[1].name":  node + "secrets: {unwrap_key: \"file:/k\"}\napi: {tls: {cert_file: /c, key_file: /k}, spiffe: {audience: a, trust_domains: [{name: a.test, jwt_bundle_file: /j}, {name: a.test, jwt_bundle_file: /k}]}}\n",
+		"trust_domains[0]: x509": node + "secrets: {unwrap_key: \"file:/k\"}\napi: {tls: {cert_file: /c, key_file: /k}, spiffe: {trust_domains: [{name: a.test}]}}\n",
+		"spiffe.audience":        node + "secrets: {unwrap_key: \"file:/k\"}\napi: {tls: {cert_file: /c, key_file: /k}, spiffe: {trust_domains: [{name: a.test, jwt_bundle_file: /j}]}}\n",
 	} {
 		if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)

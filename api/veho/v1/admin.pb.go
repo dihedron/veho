@@ -2268,10 +2268,13 @@ type Entitlement struct {
 	Group   string `protobuf:"bytes,5,opt,name=group,proto3" json:"group,omitempty"`
 	// The roles it makes available in the tenant; a call activates one
 	// (X-Veho-Role).
-	Roles         []string               `protobuf:"bytes,6,rep,name=roles,proto3" json:"roles,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Roles     []string               `protobuf:"bytes,6,rep,name=roles,proto3" json:"roles,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// An RE2 pattern of SPIFFE IDs, matched whole, instead of a subject or a
+	// group; its roles must be workload-safe.
+	SubjectPattern string `protobuf:"bytes,8,opt,name=subject_pattern,json=subjectPattern,proto3" json:"subject_pattern,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Entitlement) Reset() {
@@ -2351,6 +2354,13 @@ func (x *Entitlement) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *Entitlement) GetSubjectPattern() string {
+	if x != nil {
+		return x.SubjectPattern
+	}
+	return ""
 }
 
 type ListEntitlementsRequest struct {
@@ -2679,7 +2689,7 @@ const file_veho_v1_admin_proto_rawDesc = "" +
 	"\x10ListKeysResponse\x12#\n" +
 	"\x04keys\x18\x01 \x03(\v2\x0f.veho.v1.ApiKeyR\x04keys\"\x17\n" +
 	"\x05KeyID\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\xca\x01\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xf3\x01\n" +
 	"\vEntitlement\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
@@ -2688,7 +2698,8 @@ const file_veho_v1_admin_proto_rawDesc = "" +
 	"\x05group\x18\x05 \x01(\tR\x05group\x12\x14\n" +
 	"\x05roles\x18\x06 \x03(\tR\x05roles\x129\n" +
 	"\n" +
-	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x19\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12'\n" +
+	"\x0fsubject_pattern\x18\b \x01(\tR\x0esubjectPattern\"\x19\n" +
 	"\x17ListEntitlementsRequest\"T\n" +
 	"\x18ListEntitlementsResponse\x128\n" +
 	"\fentitlements\x18\x01 \x03(\v2\x14.veho.v1.EntitlementR\fentitlements\"\x1f\n" +

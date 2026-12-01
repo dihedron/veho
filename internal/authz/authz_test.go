@@ -1,7 +1,9 @@
 package authz
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -166,5 +168,67 @@ func TestStored(t *testing.T) {
 	r := Stored("old", []string{"job.read:tenant", "gone.away:tenant", "tenant.create:platform"})
 	if r.Scope("job.read") != Tenant || len(r.Perms) != 1 || r.Builtin {
 		t.Errorf("Stored keeps what the catalogue knows at tenant scope at most: %+v", r)
+	}
+}
+
+func TestPattern(t *testing.T) {
+	const p = `spiffe://veho\.test/ns/[a-z]+/sa/ingest`
+	for id, want := range map[string]bool{
+		"spiffe://veho.test/ns/prod/sa/ingest":        true,
+		"spiffe://veho.test/ns/prod/sa/ingest-evil":   false, // a suffix
+		"x-spiffe://veho.test/ns/prod/sa/ingest":      false, // a prefix
+		"spiffe://veho.test/ns/prod/sa/ingest\n":      false,
+		"spiffe://vehoXtest/ns/prod/sa/ingest":        false,
+		"spiffe://veho.test/ns/PROD/sa/ingest":        false,
+		"spiffe://veho.test/ns/prod/sa/ingest/nested": false,
+	} {
+		if got := MatchPattern(p, id); got != want {
+			t.Errorf("%s: %v", id, got)
+		}
+	}
+	if !MatchPattern(`a|b`, "b") || MatchPattern(`a|b`, "ab") {
+		t.Error("an alternation is matched whole")
+	}
+	for _, bad := range []string{"", "(", strings.Repeat("a", MaxPattern+1)} {
+		if _, err := CompilePattern(bad); err == nil {
+			t.Errorf("%q compiled", bad)
+		}
+	}
+	if MatchPattern("(", "(") {
+		t.Error("a pattern that does not compile matched")
+	}
+}
+
+func FuzzPattern(f *testing.F) {
+	f.Add(`spiffe://veho\.test/.*`, "spiffe://veho.test/a")
+	f.Fuzz(func(t *testing.T, p, id string) {
+		re, err := CompilePattern(p)
+		if err != nil {
+			return
+		}
+		// a match is a match of the whole ID
+		if loc := re.FindStringIndex(id); loc != nil && (loc[0] != 0 || loc[1] != len(id)) {
+			t.Errorf("%q matched %q at %v", p, id, loc)
+		}
+	})
+}
+
+func BenchmarkPatterns(b *testing.B) {
+	ps := make([]string, 1000)
+	for i := range ps {
+		ps[i] = fmt.Sprintf(`spiffe://veho\.test/ns/team-%d/sa/[a-z0-9-]+`, i)
+	}
+	id := "spiffe://veho.test/ns/team-999/sa/ingest-7"
+	b.ResetTimer()
+	for range b.N {
+		n := 0
+		for _, p := range ps {
+			if MatchPattern(p, id) {
+				n++
+			}
+		}
+		if n != 1 {
+			b.Fatal(n)
+		}
 	}
 }

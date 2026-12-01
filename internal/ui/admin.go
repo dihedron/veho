@@ -272,7 +272,7 @@ func (s *Server) entitlementCreate(w http.ResponseWriter, r *http.Request) {
 	s.act(w, r, "/ui/entitlements", func(ctx context.Context) error {
 		f := r.PostForm
 		_, err := vehov1.NewAdminServiceClient(s.conn).CreateEntitlement(ctx, &vehov1.Entitlement{Kind: f.Get("kind"), Issuer: strings.TrimSpace(f.Get("issuer")),
-			Subject: strings.TrimSpace(f.Get("subject")), Group: strings.TrimSpace(f.Get("group")), Roles: f["role"]})
+			Subject: strings.TrimSpace(f.Get("subject")), Group: strings.TrimSpace(f.Get("group")), SubjectPattern: strings.TrimSpace(f.Get("subject_pattern")), Roles: f["role"]})
 		return err
 	})
 }

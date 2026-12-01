@@ -61,9 +61,9 @@ Every key of `veho.yaml`. Durations are Go durations (`30s`, `168h`). A node ref
 | `api.oidc[].scopes` | `openid offline_access` | The scopes the CLI asks for; `offline_access` gives the refresh token |
 | `api.oidc[].step_up.acr_values` | none (no step-up) | The `acr` values one of which a token needs to call a sensitive method (changing secrets, endpoints, webhooks, entitlements, service accounts and keys, grants, settings, tenants) |
 | `api.oidc[].step_up.max_age` | (required with `acr_values`) | How old the token's `auth_time` may be for a sensitive method |
-| `api.spiffe.trust_domain` | none (SPIFFE off) | The SPIFFE trust domain whose SVIDs the API accepts |
-| `api.spiffe.x509_bundle_file` | none | The trust domain's X.509 bundle: clients authenticate with an X.509-SVID |
-| `api.spiffe.jwt_bundle_file` | none | The trust domain's JWT bundle: clients authenticate with a JWT-SVID |
+| `api.spiffe.trust_domains[].name` | none (SPIFFE off) | A SPIFFE trust domain whose SVIDs the API accepts: the node's own, and the federated ones; each SVID is verified against its own domain's bundle only |
+| `api.spiffe.trust_domains[].x509_bundle_file` | none | The domain's X.509 bundle: clients authenticate with an X.509-SVID |
+| `api.spiffe.trust_domains[].jwt_bundle_file` | none | The domain's JWT bundle: clients authenticate with a JWT-SVID |
 | `api.spiffe.audience` | (required with a JWT bundle) | The audience JWT-SVIDs must carry |
 | `api.rate_limit.tenant_per_second` | `50` | Calls per second one tenant may make on this node |
 | `api.rate_limit.principal_per_second` | `20` | Calls per second one principal may make on this node |

@@ -490,6 +490,12 @@ components:
         created_at:
           title: created_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        subject_pattern:
+          type: string
+          title: subject_pattern
+          description: |-
+            An RE2 pattern of SPIFFE IDs, matched whole, instead of a subject or a
+             group; its roles must be workload-safe.
       title: Entitlement
       additionalProperties: false
     veho.v1.Flow:

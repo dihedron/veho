@@ -2,11 +2,11 @@
 <p class="hint">Who may enter the tenant, and with which roles: one OIDC subject or the members of a group, or a SPIFFE ID. A person chooses one of the roles at a time.</p>
 <div class="card table-wrap">
   <table>
-    <thead><tr><th scope="col">Kind</th><th scope="col">Issuer</th><th scope="col">Subject</th><th scope="col">Group</th><th scope="col">Roles</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <thead><tr><th scope="col">Kind</th><th scope="col">Issuer</th><th scope="col">Subject</th><th scope="col">Group</th><th scope="col">Pattern</th><th scope="col">Roles</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>{{range .Entitlements}}
-      <tr><td>{{.Kind}}</td><td class="mono">{{.Issuer}}</td><td class="mono">{{.Subject}}</td><td class="mono">{{.Group}}</td><td>{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}</td><td>{{ts .CreatedAt}}</td>
+      <tr><td>{{.Kind}}</td><td class="mono">{{.Issuer}}</td><td class="mono">{{.Subject}}</td><td class="mono">{{.Group}}</td><td class="mono">{{.SubjectPattern}}</td><td>{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}</td><td>{{ts .CreatedAt}}</td>
         <td><button class="button-danger" hx-post="/ui/entitlements/{{.Id}}/delete" hx-confirm="Delete this entitlement?" {{hxnonce}}>Delete</button></td></tr>{{else}}
-      <tr><td colspan="7" class="muted">No entitlement.</td></tr>{{end}}
+      <tr><td colspan="8" class="muted">No entitlement.</td></tr>{{end}}
     </tbody>
   </table>
 </div>
@@ -18,7 +18,8 @@
   <p id="issuer-hint" class="hint">The OIDC issuer's URL, or the SPIFFE trust domain.</p>
   <label>Subject <input name="subject" class="mono"></label>
   <label>Group <input name="group" class="mono"></label>
-  <p class="hint">A subject or a group, not both.</p>
+  <label>Subject pattern <input name="subject_pattern" class="mono" maxlength="512" aria-describedby="pattern-hint"></label>
+  <p id="pattern-hint" class="hint">One of a subject, a group or, for SPIFFE, a pattern: an RE2 expression that whole SPIFFE IDs of the trust domain match, as <span class="mono">spiffe://example\.org/ns/[a-z]+/sa/ingest</span>. A pattern may carry only roles limited to jobs and their policies at the own or granted scope, as <span class="mono">submitter</span>.</p>
   <fieldset>
     <legend>Roles</legend>
     {{range .Roles}}<label class="field-radio"><input type="checkbox" name="role" value="{{.}}"> {{.}}</label>
