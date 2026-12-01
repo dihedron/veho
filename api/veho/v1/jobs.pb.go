@@ -927,18 +927,20 @@ type Job struct {
 	State  string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
 	Source *Source                `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
 	// The named policy the job was submitted under, if any.
-	PolicyRef     *PolicyRef             `protobuf:"bytes,15,opt,name=policy_ref,json=policyRef,proto3" json:"policy_ref,omitempty"`
-	Labels        map[string]string      `protobuf:"bytes,4,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	DeadlineAt    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=deadline_at,json=deadlineAt,proto3" json:"deadline_at,omitempty"`
-	SatisfiedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=satisfied_at,json=satisfiedAt,proto3" json:"satisfied_at,omitempty"`
-	CompletedAt   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
-	SettledAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
-	Copies        *Copies                `protobuf:"bytes,11,opt,name=copies,proto3" json:"copies,omitempty"`
-	Progress      float64                `protobuf:"fixed64,12,opt,name=progress,proto3" json:"progress,omitempty"`
-	LastError     *Problem               `protobuf:"bytes,13,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
-	Destinations  []*Destination         `protobuf:"bytes,16,rep,name=destinations,proto3" json:"destinations,omitempty"`
+	PolicyRef   *PolicyRef             `protobuf:"bytes,15,opt,name=policy_ref,json=policyRef,proto3" json:"policy_ref,omitempty"`
+	Labels      map[string]string      `protobuf:"bytes,4,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	DeadlineAt  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=deadline_at,json=deadlineAt,proto3" json:"deadline_at,omitempty"`
+	SatisfiedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=satisfied_at,json=satisfiedAt,proto3" json:"satisfied_at,omitempty"`
+	CompletedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	SettledAt   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
+	Copies      *Copies                `protobuf:"bytes,11,opt,name=copies,proto3" json:"copies,omitempty"`
+	Progress    float64                `protobuf:"fixed64,12,opt,name=progress,proto3" json:"progress,omitempty"`
+	// Why the job failed: its own error, or that of its transfers that
+	// failed last.
+	LastError     *Problem       `protobuf:"bytes,13,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	Destinations  []*Destination `protobuf:"bytes,16,rep,name=destinations,proto3" json:"destinations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

@@ -659,6 +659,9 @@ components:
           title: progress
         last_error:
           title: last_error
+          description: |-
+            Why the job failed: its own error, or that of its transfers that
+             failed last.
           $ref: '#/components/schemas/veho.v1.Problem'
         destinations:
           type: array

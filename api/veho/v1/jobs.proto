@@ -183,6 +183,8 @@ message Job {
   google.protobuf.Timestamp settled_at = 10;
   Copies copies = 11;
   double progress = 12;
+  // Why the job failed: its own error, or that of its transfers that
+  // failed last.
   Problem last_error = 13;
   reserved 14;
   repeated Destination destinations = 16;

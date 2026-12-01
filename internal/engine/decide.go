@@ -68,7 +68,9 @@ func (e *Engine) decide(ctx context.Context, tx pgx.Tx, job uuid.UUID) error {
 		satisfied_at = case when $4 then coalesce(satisfied_at, now()) else satisfied_at end,
 		completed_at = case when $5 then coalesce(completed_at, now()) else completed_at end,
 		settled_at = case when $6 then coalesce(settled_at, now()) else settled_at end,
-		finished_at = case when $2 in ('SUCCEEDED', 'FAILED', 'CANCELLED') then coalesce(finished_at, now()) else finished_at end
+		finished_at = case when $2 in ('SUCCEEDED', 'FAILED', 'CANCELLED') then coalesce(finished_at, now()) else finished_at end,
+		last_error = case when $2 = 'FAILED' then coalesce(last_error, (select t.last_error from veho.transfers t
+			where t.job_id = $1 and t.last_error is not null order by t.finished_at desc nulls last limit 1)) else last_error end
 		where id = $1`, job, next, v.Copies, v.Outcome == policy.Satisfied, v.Complete, v.Settled)
 	if err != nil {
 		return fmt.Errorf("engine: decide: %w", err)
