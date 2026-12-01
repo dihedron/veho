@@ -12,7 +12,8 @@ The gRPC API answers errors with a status and an `ErrorInfo` detail (domain `veh
 | `step_up_required` | `UNAUTHENTICATED` | 401 | no | The method is sensitive and the login is not strong or recent enough for the issuer's `step_up`: sign in again with the `acr_values` and `max_age` the error carries (REST: in `WWW-Authenticate`). `veho` does it by itself in a terminal |
 | `permission_denied` | `PERMISSION_DENIED` | 403 | no | The principal's role, or its policy grants, do not allow the call |
 | `tenant_required` | `INVALID_ARGUMENT` | 400 | no | The caller has an OIDC token or an SVID and named no tenant: `X-Veho-Tenant`, or `--tenant` |
-| `not_entitled` | `PERMISSION_DENIED` | 403 | no | The identity is verified, and has no entitlement in the tenant it named, or that tenant does not exist or is suspended; or an API key named a tenant that is not its own |
+| `role_required` | `INVALID_ARGUMENT` | 400 | no | The caller's entitlements make several roles available in the tenant, and it named none: `X-Veho-Role`, or `--as` |
+| `not_entitled` | `PERMISSION_DENIED` | 403 | no | The identity is verified, and has no entitlement in the tenant it named, or that tenant does not exist or is suspended, or the role it named is not available to it there; or an API key named a tenant or a role that is not its own |
 | `tenant_suspended` | `PERMISSION_DENIED` | 403 | no | The tenant is suspended: a platform administrator must reactivate it |
 | `inline_policy_refused` | `PERMISSION_DENIED` | 403 | no | The tenant's setting does not let this principal submit an inline policy: use a named policy it has `submit` on |
 | `invalid_request` | `INVALID_ARGUMENT` | 400 | no | A malformed request: a missing field, a bad label, a bad duration |

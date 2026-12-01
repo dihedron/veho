@@ -74,7 +74,7 @@ var httpByReason = func() map[string]int {
 		m[c.p.reason] = c.p.http
 	}
 	for _, p := range []problem{pUnauthenticated, pPermission, pInvalid, pWatches, pNotModified, pUnavailable, pInternal, pInlineRefused, pRateLimited,
-		pTenantRequired, pNotEntitled, pStepUp} {
+		pTenantRequired, pRoleRequired, pNotEntitled, pStepUp} {
 		m[p.reason] = p.http
 	}
 	return m
@@ -106,6 +106,7 @@ var (
 	pRateLimited     = problem{codes.ResourceExhausted, http.StatusTooManyRequests, "rate_limited", true}
 	pTenantRequired  = problem{codes.InvalidArgument, http.StatusBadRequest, "tenant_required", false}
 	pNotEntitled     = problem{codes.PermissionDenied, http.StatusForbidden, "not_entitled", false}
+	pRoleRequired    = problem{codes.InvalidArgument, http.StatusBadRequest, "role_required", false}
 	pStepUp          = problem{codes.Unauthenticated, http.StatusUnauthorized, "step_up_required", false}
 )
 

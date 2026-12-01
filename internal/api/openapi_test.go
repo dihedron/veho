@@ -40,8 +40,8 @@ func TestOpenAPIRoutes(t *testing.T) {
 				if _, ok := doc.Paths[path][method]; !ok {
 					t.Errorf("%s: %s %s is not in the OpenAPI document", m.FullName(), method, path)
 				}
-				if _, ok := roles["/"+string(sd.FullName())+"/"+string(m.Name())]; !ok {
-					t.Errorf("%s has no role", m.FullName())
+				if _, ok := permissions["/"+string(sd.FullName())+"/"+string(m.Name())]; !ok {
+					t.Errorf("%s has no permission", m.FullName())
 				}
 				n++
 			}

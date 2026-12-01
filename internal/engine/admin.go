@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/dihedron/veho/internal/audit"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/policy"
 	"github.com/dihedron/veho/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -367,14 +370,15 @@ func (e *Engine) RevokeKey(ctx context.Context, scope *uuid.UUID, id string) err
 	return nil
 }
 
-// Entitlement gives an identity a role in the tenant (§4.4).
+// Entitlement makes roles of the tenant available to an identity
+// (veho-authentication.md §4).
 type Entitlement struct {
 	ID        uuid.UUID
 	Kind      string
 	Issuer    string
 	Subject   string
 	Group     string
-	Role      string
+	Roles     []string
 	CreatedAt time.Time
 }
 
@@ -382,13 +386,14 @@ type Entitlement struct {
 func (e *Engine) CreateEntitlement(ctx context.Context, tenant uuid.UUID, en Entitlement) (Entitlement, error) {
 	var out Entitlement
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
-		if (en.Subject == "") == (en.Group == "") || en.Role == "platform-admin" {
-			return fmt.Errorf("%w: an entitlement has a subject or a group, and a role of the tenant", ErrInvalid)
+		if (en.Subject == "") == (en.Group == "") || len(en.Roles) == 0 || slices.ContainsFunc(en.Roles, func(r string) bool { return !slices.Contains(authz.TenantRoles(), r) }) {
+			return fmt.Errorf("%w: an entitlement has a subject or a group, and roles of the tenant: %v", ErrInvalid, authz.TenantRoles())
 		}
-		rows, err := tx.Query(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", role)
+		roles := slices.Compact(slices.Sorted(slices.Values(en.Roles)))
+		rows, err := tx.Query(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", roles)
 			values (veho.current_tenant(), $1, $2, nullif($3, ''), nullif($4, ''), $5)
-			returning id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), role, created_at`,
-			en.Kind, en.Issuer, en.Subject, en.Group, en.Role)
+			returning id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), roles, created_at`,
+			en.Kind, en.Issuer, en.Subject, en.Group, roles)
 		if err != nil {
 			return err
 		}
@@ -399,7 +404,7 @@ func (e *Engine) CreateEntitlement(ctx context.Context, tenant uuid.UUID, en Ent
 		return err
 	})
 	e.emitAdmin(ctx, "ENTITLEMENT_CREATE", &tenant, "entitlement", out.ID.String(), err, map[string]string{"kind": en.Kind,
-		"issuer": en.Issuer, "subject": en.Subject, "group": en.Group, "role": en.Role})
+		"issuer": en.Issuer, "subject": en.Subject, "group": en.Group, "roles": strings.Join(en.Roles, ",")})
 	if err != nil {
 		return Entitlement{}, fmt.Errorf("engine: create entitlement: %w", err)
 	}
@@ -410,7 +415,7 @@ func (e *Engine) CreateEntitlement(ctx context.Context, tenant uuid.UUID, en Ent
 func (e *Engine) ListEntitlements(ctx context.Context, tenant uuid.UUID) ([]Entitlement, error) {
 	var out []Entitlement
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `select id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), role, created_at
+		rows, err := tx.Query(ctx, `select id, kind, issuer, coalesce(subject, ''), coalesce("group", ''), roles, created_at
 			from veho.entitlements order by created_at`)
 		if err != nil {
 			return err

@@ -3,6 +3,7 @@
 package api
 
 import (
+	"github.com/dihedron/veho/internal/authz"
 	"net/http"
 	"strings"
 	"testing"
@@ -60,7 +61,7 @@ func TestWebhooks(t *testing.T) {
 		t.Errorf("rotate: %d %v", r.code, r.body)
 	}
 	// tenant B sees nothing of it
-	badmin := f.key(t, &f.b, RoleAdmin, "b-admin")
+	badmin := f.key(t, &f.b, authz.TenantAdmin, "b-admin")
 	if g := f.rest(t, "GET", "/v1/webhooks/ci", badmin, nil); g.code != http.StatusNotFound {
 		t.Errorf("another tenant gets it: %d", g.code)
 	}

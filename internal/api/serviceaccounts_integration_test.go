@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"github.com/dihedron/veho/internal/authz"
 	"net/http"
 	"strconv"
 	"sync"
@@ -24,7 +25,7 @@ func TestServiceAccounts(t *testing.T) {
 		r.body["name"] != name || r.body["role"] != "operator" || r.body["state"] != "active" {
 		t.Fatalf("create: %d %v", r.code, r.body)
 	}
-	if r := f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": name, "role": "viewer"}); r.code != http.StatusConflict {
+	if r := f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": name, "role": "reader"}); r.code != http.StatusConflict {
 		t.Errorf("the same name again: %d %v", r.code, r.body)
 	}
 	newKey := func(body map[string]any) reply {
@@ -104,7 +105,7 @@ func TestServiceAccounts(t *testing.T) {
 	}
 
 	// another tenant sees nothing of it
-	bAdmin := f.key(t, &f.b, RoleAdmin, "b-admin")
+	bAdmin := f.key(t, &f.b, authz.TenantAdmin, "b-admin")
 	if r := f.rest(t, "GET", "/v1/admin/serviceaccounts/"+name, bAdmin, nil); r.code != http.StatusNotFound {
 		t.Errorf("another tenant's account: %d", r.code)
 	}
@@ -119,7 +120,7 @@ func TestServiceAccounts(t *testing.T) {
 	if c := reads(key2); c != http.StatusUnauthorized {
 		t.Errorf("a key of a deleted account: %d", c)
 	}
-	f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": name, "role": "operator"})
+	f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": name, "role": "submitter"})
 	again := newKey(map[string]any{})
 	if again.code != http.StatusOK {
 		t.Fatalf("a key of the new account: %d %v", again.code, again.body)
@@ -143,7 +144,7 @@ func TestPlatformServiceAccounts(t *testing.T) {
 	if r := f.rest(t, "POST", "/v1/admin/serviceaccounts", platform, map[string]any{"name": name}); r.code != http.StatusOK || r.body["role"] != "platform-admin" {
 		t.Fatalf("create a platform account: %d %v", r.code, r.body)
 	}
-	if r := f.rest(t, "POST", "/v1/admin/serviceaccounts", platform, map[string]any{"name": name + "-x", "role": "admin"}); r.code != http.StatusBadRequest {
+	if r := f.rest(t, "POST", "/v1/admin/serviceaccounts", platform, map[string]any{"name": name + "-x", "role": "tenant-admin"}); r.code != http.StatusBadRequest {
 		t.Errorf("a tenant role in the platform: %d", r.code)
 	}
 	k := f.rest(t, "POST", "/v1/admin/keys", platform, map[string]any{"service_account": name})
@@ -171,7 +172,7 @@ func TestPlatformServiceAccounts(t *testing.T) {
 func TestKeyLimitConcurrent(t *testing.T) {
 	f := setup(t, Options{})
 	admin, name := f.keys["a-admin"], "par-"+uuid.New().String()[:8]
-	f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": name, "role": "viewer"})
+	f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": name, "role": "reader"})
 	var wg sync.WaitGroup
 	for range 10 {
 		wg.Go(func() { f.rest(t, "POST", "/v1/admin/keys", admin, map[string]any{"service_account": name}) })

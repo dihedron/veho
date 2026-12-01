@@ -39,32 +39,61 @@ type identityService struct {
 	s *Server
 }
 
-// WhoAmI implements IdentityService: an OIDC identity's roles in every
-// tenant; an API key's or a SPIFFE identity's in the tenant of the call.
+// WhoAmI implements IdentityService: the roles available to an OIDC
+// identity in every tenant, to an API key or a SPIFFE identity in the
+// tenant of the call; and the active role's permissions when the call named
+// a tenant.
 func (is identityService) WhoAmI(ctx context.Context, _ *vehov1.WhoAmIRequest) (*vehov1.Identity, error) {
 	p := principal(ctx)
 	out := &vehov1.Identity{Name: p.Name, Kind: p.id.kind, Issuer: p.id.issuer, Subject: p.id.subject, Groups: p.id.groups}
-	if p.id.kind != "oidc" {
-		out.Tenants = []*vehov1.TenantRole{{Tenant: p.TenantName, Role: p.Role}}
+	if p.TenantName != "" {
+		out.Role, out.Permissions = p.Role.Name, p.Role.Strings()
+	}
+	switch p.id.kind {
+	case "api_key":
+		out.Tenants = []*vehov1.TenantRole{{Tenant: p.TenantName, Roles: []string{p.Role.Name}}}
+		return out, nil
+	case "oidc":
+	default: // SPIFFE: its patterns are matched in the tenant it named only
+		rows, err := is.s.api.Query(ctx, "select roles from veho.entitlements_for($1, $2, $3, $4, $5)", p.TenantName, p.id.kind, p.id.issuer, p.id.subject, p.id.groups)
+		if err != nil {
+			return nil, fmt.Errorf("api: whoami: %w", err)
+		}
+		all, err := pgx.CollectRows(rows, pgx.RowTo[[]string])
+		if err != nil {
+			return nil, fmt.Errorf("api: whoami: %w", err)
+		}
+		out.Tenants = []*vehov1.TenantRole{{Tenant: p.TenantName, Roles: union(all...)}}
 		return out, nil
 	}
-	rows, err := is.s.api.Query(ctx, "select tenant, role from veho.entitlements_of($1, $2, $3, $4)", p.id.kind, p.id.issuer, p.id.subject, p.id.groups)
+	rows, err := is.s.api.Query(ctx, "select tenant, roles from veho.entitlements_of($1, $2, $3, $4)", p.id.kind, p.id.issuer, p.id.subject, p.id.groups)
 	if err != nil {
 		return nil, fmt.Errorf("api: whoami: %w", err)
 	}
-	type entitlement struct{ Tenant, Role string }
+	type entitlement struct {
+		Tenant string
+		Roles  []string
+	}
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entitlement])
 	if err != nil {
 		return nil, fmt.Errorf("api: whoami: %w", err)
 	}
-	for _, e := range all { // ordered by tenant: keep each tenant's highest role
+	for _, e := range all { // ordered by tenant
 		if n := len(out.Tenants); n > 0 && out.Tenants[n-1].GetTenant() == e.Tenant {
-			if rank[e.Role] > rank[out.Tenants[n-1].GetRole()] {
-				out.Tenants[n-1].Role = e.Role
-			}
+			out.Tenants[n-1].Roles = union(out.Tenants[n-1].GetRoles(), e.Roles)
 			continue
 		}
-		out.Tenants = append(out.Tenants, &vehov1.TenantRole{Tenant: e.Tenant, Role: e.Role})
+		out.Tenants = append(out.Tenants, &vehov1.TenantRole{Tenant: e.Tenant, Roles: union(e.Roles)})
 	}
 	return out, nil
+}
+
+// union is the sorted names of all, each once.
+func union(all ...[]string) []string {
+	var out []string
+	for _, a := range all {
+		out = append(out, a...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

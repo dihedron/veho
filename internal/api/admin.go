@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/engine"
 	"github.com/dihedron/veho/internal/policy"
 	"github.com/dihedron/veho/internal/secrets"
@@ -121,8 +122,8 @@ func (es endpoints) ListEndpoints(ctx context.Context, r *vehov1.ListEndpointsRe
 	}
 	var last map[string]engine.EndpointCheck
 	if r.GetLastCheck() {
-		if !principal(ctx).may(RoleAdmin) {
-			return nil, fail(pPermission, "only an admin reads the endpoints' checks")
+		if !principal(ctx).may("endpoint.test") {
+			return nil, fail(pPermission, "the endpoints' checks need endpoint.test")
 		}
 		if last, err = es.s.engine.LastEndpointChecks(ctx, t); err != nil {
 			return nil, err
@@ -416,9 +417,6 @@ func (ts tenants) UpdateTenant(ctx context.Context, r *vehov1.UpdateTenantReques
 	return toTenant(t), nil
 }
 
-// tenantRoles are the roles a tenant admin may give a service account.
-var tenantRoles = map[string]bool{RoleViewer: true, RoleOperator: true, RoleAdmin: true}
-
 // scope is the caller's tenant, or nil for a platform administrator
 // calling for the platform: the scope of its service accounts and keys.
 func scope(ctx context.Context) *uuid.UUID { return principal(ctx).Tenant }
@@ -437,10 +435,10 @@ func toServiceAccount(a engine.ServiceAccount) *vehov1.ServiceAccount {
 func (as admin) CreateServiceAccount(ctx context.Context, r *vehov1.CreateServiceAccountRequest) (*vehov1.ServiceAccount, error) {
 	sc, role := scope(ctx), r.GetRole()
 	if sc == nil && role == "" {
-		role = RolePlatformAdmin
+		role = authz.PlatformAdmin
 	}
-	if r.GetName() == "" || (sc != nil && !tenantRoles[role]) || (sc == nil && role != RolePlatformAdmin) {
-		return nil, fail(pInvalid, "a name and a role are required: viewer, operator or admin in a tenant, platform-admin in the platform")
+	if r.GetName() == "" || (sc != nil && !slices.Contains(authz.TenantRoles(), role)) || (sc == nil && role != authz.PlatformAdmin) {
+		return nil, fail(pInvalid, "a name and a role are required: a tenant's role in a tenant, platform-admin in the platform")
 	}
 	a, err := as.s.engine.CreateServiceAccount(ctx, sc, r.GetName(), role)
 	if err != nil {
@@ -533,7 +531,7 @@ func (as admin) RevokeKey(ctx context.Context, r *vehov1.KeyID) (*vehov1.Empty, 
 }
 
 func toEntitlement(e engine.Entitlement) *vehov1.Entitlement {
-	return &vehov1.Entitlement{Id: e.ID.String(), Kind: e.Kind, Issuer: e.Issuer, Subject: e.Subject, Group: e.Group, Role: e.Role,
+	return &vehov1.Entitlement{Id: e.ID.String(), Kind: e.Kind, Issuer: e.Issuer, Subject: e.Subject, Group: e.Group, Roles: e.Roles,
 		CreatedAt: timestamppb.New(e.CreatedAt)}
 }
 
@@ -544,7 +542,7 @@ func (as admin) CreateEntitlement(ctx context.Context, r *vehov1.Entitlement) (*
 		return nil, err
 	}
 	e, err := as.s.engine.CreateEntitlement(ctx, t, engine.Entitlement{Kind: r.GetKind(), Issuer: r.GetIssuer(), Subject: r.GetSubject(),
-		Group: r.GetGroup(), Role: r.GetRole()})
+		Group: r.GetGroup(), Roles: r.GetRoles()})
 	if err != nil {
 		return nil, err
 	}

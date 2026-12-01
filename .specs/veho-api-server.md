@@ -28,7 +28,7 @@ In this order, for unary calls and streams alike:
 1. **request ID**: the caller's `X-Request-Id` if it is a UUID, else a new one; logged with every line (`request_id`), returned (API-7);
 2. **authentication**: the credential (§4) gives a principal: its ID, tenant (none for a platform admin), active role with its permissions (`veho-authentication.md` §4, amended 2026-12-01) and groups; none or a bad one: `Unauthenticated` (401);
 3. **rate limit** (C7d): per tenant and per principal, token buckets; over: `ResourceExhausted` (429) with `Retry-After`;
-4. **authorisation**: each method declares the permission it needs, `entity.action` (`veho-authentication.md` §3.2; until A3, the role: `viewer` < `operator` < `admin`, and `platform-admin` for tenants), and the active role must hold it at some scope; the handler then limits the objects to that scope (`own`, `granted`, `tenant`) in its query; short: `PermissionDenied` (403); a resource of another tenant is `NotFound` (INV-4);
+4. **authorisation**: each method declares the permission it needs, `entity.action` (`veho-authentication.md` §3.2; `permissions` in `internal/api/interceptors.go`, since A3.1), and the active role must hold it at some scope; the handler then limits the objects to that scope (`own`, `granted`, `tenant`) in its query; short: `PermissionDenied` (403); a resource of another tenant is `NotFound` (INV-4);
 5. **audit context**: `audit.WithRequest` with the principal and the request ID, so that the back end's events carry them;
 6. **errors**: the back end's errors mapped to codes once (§6), with an `ErrorInfo` detail (`reason` = the stable `code`, `metadata.retryable`), sanitised (T-06).
 

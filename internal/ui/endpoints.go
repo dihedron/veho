@@ -188,7 +188,7 @@ func (s *Server) endpoints(w http.ResponseWriter, r *http.Request) {
 	ctx := call(r, current(r))
 	ec := vehov1.NewEndpointServiceClient(s.conn)
 	p := s.frame(r, "Endpoints", "/ui/endpoints")
-	ep := endpointsPage{Admin: p.Role == "admin"}
+	ep := endpointsPage{Admin: p.Can("endpoint.create")}
 	list, err := ec.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{LastCheck: ep.Admin})
 	if err != nil {
 		s.apiError(w, r, err)
@@ -224,7 +224,7 @@ func (s *Server) endpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	p := s.frame(r, "Endpoint "+name, "/ui/endpoints")
 	cfg, _ := json.MarshalIndent(e.GetConfig().AsMap(), "", "  ")
-	ep := endpointPage{Admin: p.Role == "admin", Endpoint: e, Config: string(cfg)}
+	ep := endpointPage{Admin: p.Can("endpoint.update"), Endpoint: e, Config: string(cfg)}
 	if ep.Admin {
 		checks, err := ec.ListEndpointChecks(ctx, &vehov1.EndpointName{Name: name})
 		if err != nil {

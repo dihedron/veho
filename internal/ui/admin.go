@@ -9,6 +9,7 @@ import (
 	"time"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/engine"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -139,7 +140,7 @@ func accountRoles(tenant string) []string {
 	if tenant == platform {
 		return []string{"platform-admin"}
 	}
-	return []string{"viewer", "operator", "admin"}
+	return authz.TenantRoles()
 }
 
 // platform is the platform administrators' scope, as WhoAmI names it.
@@ -247,6 +248,7 @@ func (s *Server) keyRevoke(w http.ResponseWriter, r *http.Request) {
 type entitlementsPage struct {
 	Entitlements []*vehov1.Entitlement
 	Issuers      []string // the API's OIDC issuers
+	Roles        []string // the tenant's roles an entitlement may make available
 }
 
 // entitlements is GET /ui/entitlements: who may enter the tenant.
@@ -257,7 +259,7 @@ func (s *Server) entitlements(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	ep := entitlementsPage{Entitlements: list.GetEntitlements()}
+	ep := entitlementsPage{Entitlements: list.GetEntitlements(), Roles: authz.TenantRoles()}
 	for _, o := range s.o.OIDC {
 		ep.Issuers = append(ep.Issuers, o.Issuer)
 	}
@@ -271,7 +273,7 @@ func (s *Server) entitlementCreate(w http.ResponseWriter, r *http.Request) {
 	s.act(w, r, "/ui/entitlements", func(ctx context.Context) error {
 		f := r.PostForm
 		_, err := vehov1.NewAdminServiceClient(s.conn).CreateEntitlement(ctx, &vehov1.Entitlement{Kind: f.Get("kind"), Issuer: strings.TrimSpace(f.Get("issuer")),
-			Subject: strings.TrimSpace(f.Get("subject")), Group: strings.TrimSpace(f.Get("group")), Role: f.Get("role")})
+			Subject: strings.TrimSpace(f.Get("subject")), Group: strings.TrimSpace(f.Get("group")), Roles: f["role"]})
 		return err
 	})
 }

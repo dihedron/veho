@@ -67,7 +67,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := s.frame(r, "Dashboard", "/ui/")
-	if d.Checks = p.Role == "admin"; d.Checks { // the checks are an admin's (NC-5)
+	if d.Checks = p.Can("endpoint.test"); d.Checks { // the checks need endpoint.test (NC-5)
 		endpoints := vehov1.NewEndpointServiceClient(s.conn)
 		list, err := endpoints.ListEndpoints(ctx, &vehov1.ListEndpointsRequest{LastCheck: true})
 		if err != nil {
@@ -148,7 +148,7 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.frame(r, "Jobs", "/ui/jobs")
-	jp.Submit = operates(p.Role)
+	jp.Submit = p.Can("job.submit")
 	p.Content = jp
 	s.page(w, r, http.StatusOK, "jobs", p)
 }
@@ -242,10 +242,14 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.frame(r, "Job "+id, "/ui/jobs")
-	jp.Live.Operate = operates(p.Role)
+	jp.Live.Operate = operates(p)
 	p.Content = jp
 	s.page(w, r, http.StatusOK, "job", p)
 }
+
+// operates: the role may cancel or retry jobs, at some scope; the API
+// refuses the jobs it does not reach.
+func operates(p Page) bool { return p.Can("job.cancel") || p.Can("job.retry") }
 
 // jobLive is GET /ui/jobs/{id}/live: the job's live part, or 304 when its
 // ETag is the browser's If-None-Match (veho-webui.md §3).
@@ -261,8 +265,8 @@ func (s *Server) jobLive(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	role, _ := s.role(r)
-	l.Operate = operates(role)
+	_, perms, _ := s.role(r)
+	l.Operate = operates(Page{Perms: perms})
 	s.fragment(w, r, http.StatusOK, "job-live", l)
 }
 

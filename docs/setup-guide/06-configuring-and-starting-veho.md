@@ -63,7 +63,7 @@ api:
       step_up: {acr_values: ["2"], max_age: 15m}   # optional
 ```
 
-Then entitle people or groups: `veho bootstrap entitlement --kind oidc --issuer https://keycloak.example/realms/corp --group storage-admins --tenant acme --role admin`.
+Then entitle people or groups: `veho bootstrap entitlement --kind oidc --issuer https://keycloak.example/realms/corp --group storage-admins --tenant acme --role tenant-admin` (repeat `--role` to make several roles available; a person then picks one).
 
 ### The Web UI
 

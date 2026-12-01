@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ type session struct {
 	issuer   string
 	identity string
 	tenant   string
+	role     string
 	csrf     string
 	tokens   tokens
 }
@@ -105,11 +107,11 @@ func (s *Server) authed(next http.Handler) http.Handler {
 		h := hash(c.Value)
 		ss := s.o.Config.Session
 		sess := &session{hash: h, csrf: csrf}
-		var tenant *string
+		var tenant, role *string
 		var sealed, dek []byte
 		var kekVersion int
-		err = s.pool.QueryRow(ctx, "select issuer, identity, tenant, tokens, wrapped_dek, kek_version from veho.ui_session_use($1, $2, $3)",
-			h, ss.Idle, ss.Absolute).Scan(&sess.issuer, &sess.identity, &tenant, &sealed, &dek, &kekVersion)
+		err = s.pool.QueryRow(ctx, "select issuer, identity, tenant, role, tokens, wrapped_dek, kek_version from veho.ui_session_use($1, $2, $3)",
+			h, ss.Idle, ss.Absolute).Scan(&sess.issuer, &sess.identity, &tenant, &role, &sealed, &dek, &kekVersion)
 		if errors.Is(err, pgx.ErrNoRows) {
 			setCookie(w, sessionCookie, "", -1, http.SameSiteStrictMode)
 			toLogin(w, r)
@@ -125,6 +127,9 @@ func (s *Server) authed(next http.Handler) http.Handler {
 		}
 		if tenant != nil {
 			sess.tenant = *tenant
+		}
+		if role != nil {
+			sess.role = *role
 		}
 		if time.Until(sess.tokens.Expiry) < refreshBefore {
 			switch t, err := s.refresh(ctx, sess); {
@@ -218,55 +223,74 @@ func (s *Server) refresh(ctx context.Context, sess *session) (tokens, error) {
 }
 
 // call is ctx for a call of the API in process as the session's person, in
-// its tenant, from the browser's address.
+// its tenant and role, from the browser's address.
 func call(r *http.Request, sess *session) context.Context {
 	md := metadata.Pairs("authorization", "Bearer "+sess.tokens.Access, "x-forwarded-for", clientIP(r), "x-request-id", requestID(r.Context()))
 	if sess.tenant != "" {
 		md.Set("x-veho-tenant", sess.tenant)
 	}
+	if sess.role != "" {
+		md.Set("x-veho-role", sess.role)
+	}
 	return metadata.NewOutgoingContext(r.Context(), md)
 }
 
-func (s *Server) setTenant(ctx context.Context, h []byte, tenant string) error {
-	_, err := s.pool.Exec(ctx, "select veho.ui_session_tenant($1, $2)", h, tenant)
+func (s *Server) setTenant(ctx context.Context, h []byte, c choice) error {
+	_, err := s.pool.Exec(ctx, "select veho.ui_session_tenant($1, $2, $3)", h, c.Tenant, c.Role)
 	return err
 }
 
-// role is the person's role in the session's tenant, as the API says, and
-// how many tenants the person may enter; "" and 0 when the API cannot say.
-func (s *Server) role(r *http.Request) (string, int) {
+// choice is a tenant and a role in it, as the person picks them (§4).
+type choice struct{ Tenant, Role string }
+
+// Value is the choice in a form: names of tenants and roles have no /.
+func (c choice) Value() string { return c.Tenant + "/" + c.Role }
+
+// choices are the tenants and roles that who may choose, in order.
+func choices(who *vehov1.Identity) []choice {
+	var out []choice
+	for _, t := range who.GetTenants() {
+		for _, r := range t.GetRoles() {
+			out = append(out, choice{t.GetTenant(), r})
+		}
+	}
+	return out
+}
+
+// role is the person's active role and its permissions, as the API says,
+// and how many tenants and roles the person may choose; empty when the API
+// cannot say.
+func (s *Server) role(r *http.Request) (string, []string, int) {
 	sess := current(r)
 	who, err := vehov1.NewIdentityServiceClient(s.conn).WhoAmI(call(r, sess), &vehov1.WhoAmIRequest{})
 	if err != nil {
-		return "", 0
+		return "", nil, 0
 	}
-	role := ""
-	for _, t := range who.GetTenants() { // an OIDC identity's, everywhere
-		if t.GetTenant() == sess.tenant {
-			role = t.GetRole()
-		}
-	}
-	return role, len(who.GetTenants())
+	return who.GetRole(), who.GetPermissions(), len(choices(who))
 }
 
-// operates: role may act on jobs (the API's RoleOperator and above).
-func operates(role string) bool { return role == "operator" || role == "admin" }
+// navPerm is the permission that shows an administration page in the
+// navigation.
+var navPerm = map[string]string{"/ui/secrets": "secret.list", "/ui/webhooks": "webhook.list", "/ui/accounts": "serviceaccount.list",
+	"/ui/entitlements": "entitlement.list", "/ui/settings": "settings.read"}
 
 // frame is the layout's data for a signed-in page: the person's role in
 // the session's tenant as the API says, the navigation.
 func (s *Server) frame(r *http.Request, title, path string) Page {
 	sess := current(r)
 	p := Page{Title: title, CSRF: sess.csrf, User: sess.identity, Tenant: sess.tenant}
-	p.Role, p.Tenants = s.role(r)
+	p.Role, p.Perms, p.Choices = s.role(r)
 	var nav []NavItem
 	switch {
 	case sess.tenant == platform:
 		nav = []NavItem{{Path: "/ui/tenants", Label: "Tenants"}, {Path: "/ui/accounts", Label: "Service accounts"}}
 	case sess.tenant != "":
 		nav = []NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}, {Path: "/ui/endpoints", Label: "Endpoints"}}
-		if p.Role == "admin" {
-			nav = append(nav, NavItem{Path: "/ui/secrets", Label: "Secrets"}, NavItem{Path: "/ui/webhooks", Label: "Webhooks"},
-				NavItem{Path: "/ui/accounts", Label: "Service accounts"}, NavItem{Path: "/ui/entitlements", Label: "Entitlements"}, NavItem{Path: "/ui/settings", Label: "Settings"})
+		for _, n := range []NavItem{{Path: "/ui/secrets", Label: "Secrets"}, {Path: "/ui/webhooks", Label: "Webhooks"},
+			{Path: "/ui/accounts", Label: "Service accounts"}, {Path: "/ui/entitlements", Label: "Entitlements"}, {Path: "/ui/settings", Label: "Settings"}} {
+			if p.Can(navPerm[n.Path]) {
+				nav = append(nav, n)
+			}
 		}
 	}
 	nav = append(nav, NavItem{Path: "/ui/sessions", Label: "Sessions"})
@@ -289,14 +313,14 @@ func (s *Server) tenantPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.frame(r, "Tenant", "")
-	p.Content = map[string]any{"Tenants": who.GetTenants(), "Next": destination(r.URL.Query().Get("next"))}
+	p.Content = map[string]any{"Choices": choices(who), "Current": choice{sess.tenant, sess.role}, "Next": destination(r.URL.Query().Get("next"))}
 	s.page(w, r, http.StatusOK, "tenant", p)
 }
 
-// tenantPick is POST /ui/tenant: one of the person's tenants.
+// tenantPick is POST /ui/tenant: one of the person's tenants and roles.
 func (s *Server) tenantPick(w http.ResponseWriter, r *http.Request) {
 	sess := current(r)
-	tenant := r.PostFormValue("tenant")
+	picked := r.PostFormValue("choice")
 	noTenant := *sess
 	noTenant.tenant = ""
 	who, err := vehov1.NewIdentityServiceClient(s.conn).WhoAmI(call(r, &noTenant), &vehov1.WhoAmIRequest{})
@@ -304,15 +328,12 @@ func (s *Server) tenantPick(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	ok := false
-	for _, t := range who.GetTenants() {
-		ok = ok || t.GetTenant() == tenant
-	}
-	if !ok {
-		s.message(w, r, http.StatusForbidden, "Tenant", "You may not enter that tenant.")
+	i := slices.IndexFunc(choices(who), func(c choice) bool { return c.Value() == picked })
+	if i < 0 {
+		s.message(w, r, http.StatusForbidden, "Tenant", "You may not enter that tenant with that role.")
 		return
 	}
-	if err := s.setTenant(r.Context(), sess.hash, tenant); err != nil {
+	if err := s.setTenant(r.Context(), sess.hash, choices(who)[i]); err != nil {
 		slog.ErrorContext(r.Context(), "ui: set the tenant", "error", err)
 		s.message(w, r, http.StatusServiceUnavailable, "Tenant", "The tenant cannot be changed now. Try again later.")
 		return
@@ -399,7 +420,7 @@ func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 	ctx, sess := r.Context(), current(r)
 	ss := s.o.Config.Session
 	p := s.frame(r, "Sessions", "/ui/sessions")
-	all := p.Role == "platform-admin" && sess.tenant == platform
+	all := p.Can("session.list") && sess.tenant == platform
 	var of *string // everyone's for a platform administrator
 	if !all {
 		of = &sess.identity
@@ -434,7 +455,7 @@ func (s *Server) sessionEnd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var of *string // any one for a platform administrator
-	if role, _ := s.role(r); role != "platform-admin" || sess.tenant != platform {
+	if _, perms, _ := s.role(r); !(Page{Perms: perms}).Can("session.delete") || sess.tenant != platform {
 		of = &sess.identity
 	}
 	var ended bool

@@ -305,7 +305,7 @@ func (l *Lab) Tenant() *Tenant {
 	// registered first, so it runs last: after the faults are cleared
 	l.t.Cleanup(tn.purge)
 	tn.ID = strings.TrimSpace(l.bootstrap("tenant", name))
-	tn.key = strings.TrimSpace(l.bootstrap("apikey", "--tenant", name, "--role", "admin", "--name", "admin"))
+	tn.key = strings.TrimSpace(l.bootstrap("apikey", "--tenant", name, "--role", "tenant-admin", "--name", "admin"))
 	c := tn.Clients("veho-b1")
 	ctx := context.Background()
 	for _, x := range Regions {

@@ -13,7 +13,7 @@ This guide is for whoever runs veho day to day and is on call for it. The *Setup
 | Object | What it is |
 | :------------------ | :---------------------------------------------------------------- |
 | Tenant | An isolated customer: its endpoints, secrets, policies and jobs are invisible to others. Suspended tenants cannot submit |
-| Principal | A caller: an API key, an OIDC identity or a SPIFFE identity, with a role in one tenant (`viewer`, `operator`, `admin`), or a platform administrator |
+| Principal | A caller: an API key, an OIDC identity or a SPIFFE identity, with one active role in one tenant (`tenant-admin`, `operator`, `reader`, `submitter`, `integrator`), or a platform administrator |
 | Entitlement | The mapping of an OIDC or SPIFFE identity (or an OIDC group) to a tenant and role |
 | Endpoint | A registered storage location: driver, configuration, location in the topology, secret of its credentials |
 | Secret | A credential, stored encrypted, written and never read back |

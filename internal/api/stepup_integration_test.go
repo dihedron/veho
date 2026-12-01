@@ -4,6 +4,8 @@ package api
 
 import (
 	"encoding/base64"
+	"fmt"
+	"github.com/dihedron/veho/internal/authz"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,8 +35,8 @@ func setupStepUp(t *testing.T) (*idFixture, *testidp.IdP) {
 // containment and the other credentials need none.
 func TestStepUp(t *testing.T) {
 	f, idp := setupStepUp(t)
-	f.entitle(t, "oidc", idp.URL, "alice", "", &f.a, RoleAdmin)
-	f.entitle(t, "oidc", f.iss, "carol", "", &f.a, RoleAdmin)
+	f.entitle(t, "oidc", idp.URL, "alice", "", &f.a, authz.TenantAdmin)
+	f.entitle(t, "oidc", f.iss, "carol", "", &f.a, authz.TenantAdmin)
 	now, n := time.Now().Unix(), 0
 	put := func(tok string) reply {
 		t.Helper()
@@ -116,9 +118,9 @@ func TestSensitiveMethods(t *testing.T) {
 // key sees its own; a SPIFFE identity must name a tenant.
 func TestWhoAmI(t *testing.T) {
 	f, idp := setupStepUp(t)
-	f.entitle(t, "oidc", idp.URL, "alice", "", &f.a, RoleAdmin)
-	f.entitle(t, "oidc", idp.URL, "", "ops", &f.b, RoleViewer)
-	f.entitle(t, "oidc", idp.URL, "alice", "", nil, RolePlatformAdmin)
+	f.entitle(t, "oidc", idp.URL, "alice", "", &f.a, authz.TenantAdmin)
+	f.entitle(t, "oidc", idp.URL, "", "ops", &f.b, authz.Reader)
+	f.entitle(t, "oidc", idp.URL, "alice", "", nil, authz.PlatformAdmin)
 	a, b := f.tenantName(t, f.a), f.tenantName(t, f.b)
 	f.tenant = ""
 	r := f.rest(t, "GET", "/v1/whoami", idp.Sign(map[string]any{"sub": "alice", "groups": []string{"ops"}}), nil)
@@ -127,9 +129,9 @@ func TestWhoAmI(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, tr := range r.body["tenants"].([]any) {
-		got[tr.(map[string]any)["tenant"].(string)] = tr.(map[string]any)["role"].(string)
+		got[tr.(map[string]any)["tenant"].(string)] = fmt.Sprint(tr.(map[string]any)["roles"])
 	}
-	if len(got) != 3 || got[a] != RoleAdmin || got[b] != RoleViewer || got["platform"] != RolePlatformAdmin {
+	if len(got) != 3 || got[a] != "[tenant-admin]" || got[b] != "[reader]" || got["platform"] != "[platform-admin]" {
 		t.Errorf("tenants: %v", got)
 	}
 	if r := f.rest(t, "GET", "/v1/whoami", idp.Sign(map[string]any{"sub": "nobody"}), nil); r.code != http.StatusOK || r.body["tenants"] != nil {
@@ -137,7 +139,7 @@ func TestWhoAmI(t *testing.T) {
 	}
 	k := f.rest(t, "GET", "/v1/whoami", f.keys["a-operator"], nil)
 	if k.code != http.StatusOK || k.body["kind"] != "api_key" || len(k.body["tenants"].([]any)) != 1 ||
-		k.body["tenants"].([]any)[0].(map[string]any)["role"] != RoleOperator {
+		fmt.Sprint(k.body["tenants"].([]any)[0].(map[string]any)["roles"]) != "[operator]" || k.body["role"] != authz.Operator {
 		t.Errorf("an API key: %d %v", k.code, k.body)
 	}
 	svid := f.svidKey.sign(t, map[string]any{"sub": "spiffe://" + td + "/w", "aud": audience, "exp": time.Now().Add(time.Hour).Unix()})

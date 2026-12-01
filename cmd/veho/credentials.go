@@ -24,6 +24,7 @@ type login struct {
 	Refresh    string    `json:"refresh_token,omitempty"`
 	Expiry     time.Time `json:"expiry"`
 	Tenant     string    `json:"tenant,omitempty"`
+	Role       string    `json:"role,omitempty"`
 }
 
 // credentials is the cache file: the logins by API URL.

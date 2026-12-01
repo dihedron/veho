@@ -65,9 +65,9 @@ func setupUI(t *testing.T) *uiLab {
 		bt.Args.Name = l.tenants[i]
 		_ = stdout(t, func() error { return bt.Execute(nil) })
 	}
-	for _, e := range []struct{ sub, tenant, role string }{{"alice", l.tenants[0], "admin"}, {"bob", l.tenants[0], "viewer"}, {"bob", l.tenants[1], "operator"}} {
+	for _, e := range []struct{ sub, tenant, role string }{{"alice", l.tenants[0], "tenant-admin"}, {"bob", l.tenants[0], "reader"}, {"bob", l.tenants[0], "operator"}, {"bob", l.tenants[1], "operator"}} {
 		be := &BootstrapEntitlementCommand{dbOptions: db, auditOptions: auditOptions{auditor: &audit.Recorder{}}, Kind: "oidc", Issuer: l.corp.URL,
-			Subject: e.sub, Tenant: e.tenant, Role: e.role}
+			Subject: e.sub, Tenant: e.tenant, Roles: []string{e.role}}
 		_ = stdout(t, func() error { return be.Execute(nil) })
 	}
 	l.ca = crt
@@ -204,7 +204,7 @@ func TestUILogin(t *testing.T) {
 	}
 	b.stop = nil
 	p := b.login("/ui/login/corp?next=/ui/")
-	if p.code != http.StatusOK || !strings.Contains(p.body, l.tenants[0]) || !strings.Contains(p.body, "Role: admin") || !strings.Contains(p.body, alice) {
+	if p.code != http.StatusOK || !strings.Contains(p.body, l.tenants[0]) || !strings.Contains(p.body, "Role: tenant-admin") || !strings.Contains(p.body, alice) {
 		t.Fatalf("home after login: %d %s", p.code, p.body)
 	}
 	for _, h := range []string{"Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options"} {
@@ -225,10 +225,10 @@ func TestUILogin(t *testing.T) {
 	if !strings.HasPrefix(p.url.Path, "/ui/tenant") || strings.Contains(p.body, "checked") || !strings.Contains(p.body, l.tenants[1]) {
 		t.Fatalf("the tenant choice: %s %s", p.url, p.body)
 	}
-	if got := bob.post("/ui/tenant", url.Values{"tenant": {"not-mine"}}, p); got.code != http.StatusForbidden {
+	if got := bob.post("/ui/tenant", url.Values{"choice": {"not-mine/reader"}}, p); got.code != http.StatusForbidden {
 		t.Errorf("a tenant of nobody's: %d", got.code)
 	}
-	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[1]}, "next": {"/ui/sessions"}}, p); got.code != http.StatusOK ||
+	if got := bob.post("/ui/tenant", url.Values{"choice": {l.tenants[1] + "/operator"}, "next": {"/ui/sessions"}}, p); got.code != http.StatusOK ||
 		got.header.Get("HX-Redirect") != "/ui/sessions" {
 		t.Errorf("pick a tenant: %d %v", got.code, got.header)
 	}
@@ -471,7 +471,7 @@ func TestUISession(t *testing.T) {
 func (l *uiLab) seed(t *testing.T) (*cli, func(name, content string) string) {
 	t.Helper()
 	ba := &BootstrapAPIKeyCommand{dbOptions: dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}, auditOptions: auditOptions{auditor: &audit.Recorder{}},
-		Tenant: l.tenants[0], Role: "admin", Name: "ui-admin"}
+		Tenant: l.tenants[0], Role: "tenant-admin", Name: "ui-admin"}
 	t.Setenv("VEHO_TOKEN", stdout(t, func() error { return ba.Execute(nil) }))
 	c := &cli{t: t, url: uiOrigin, ca: l.ca, api: "grpc"}
 	src, dst, files := t.TempDir(), t.TempDir(), t.TempDir()
@@ -612,7 +612,7 @@ func TestUIJobs(t *testing.T) {
 	l.corp.Set("bob", "1", time.Hour)
 	bob := l.browser(t)
 	tp := bob.login("/ui/login/corp?next=/ui/jobs")
-	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+	if got := bob.post("/ui/tenant", url.Values{"choice": {l.tenants[0] + "/reader"}}, tp); got.code != http.StatusOK {
 		t.Fatalf("pick a tenant: %d", got.code)
 	}
 	vp := bob.get(uiOrigin + "/ui/jobs/" + bad)
@@ -624,7 +624,7 @@ func TestUIJobs(t *testing.T) {
 	}
 
 	// in the other tenant, bob does not see the job
-	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[1]}}, tp); got.code != http.StatusOK {
+	if got := bob.post("/ui/tenant", url.Values{"choice": {l.tenants[1] + "/operator"}}, tp); got.code != http.StatusOK {
 		t.Fatalf("pick a tenant: %d", got.code)
 	}
 	if p := bob.get(uiOrigin + "/ui/jobs/" + ok); p.code != http.StatusNotFound {
@@ -720,7 +720,7 @@ func TestUIPolicies(t *testing.T) {
 	l.corp.Set("bob", "1", time.Hour)
 	bob := l.browser(t)
 	tp := bob.login("/ui/login/corp?next=/ui/policies/p1")
-	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+	if got := bob.post("/ui/tenant", url.Values{"choice": {l.tenants[0] + "/operator"}}, tp); got.code != http.StatusOK {
 		t.Fatalf("pick a tenant: %d", got.code)
 	}
 	bp := bob.get(uiOrigin + "/ui/policies/p1")
@@ -786,7 +786,7 @@ func TestUIEndpoints(t *testing.T) {
 	l.corp.Set("bob", "1", time.Hour)
 	bob := l.browser(t)
 	tp := bob.login("/ui/login/corp?next=/ui/endpoints")
-	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+	if got := bob.post("/ui/tenant", url.Values{"choice": {l.tenants[0] + "/reader"}}, tp); got.code != http.StatusOK {
 		t.Fatalf("pick a tenant: %d", got.code)
 	}
 	if p := bob.get(uiOrigin + "/ui/"); p.code != http.StatusOK || strings.Contains(p.body, "<h2>Endpoints</h2>") {
@@ -850,7 +850,7 @@ func TestUISecrets(t *testing.T) {
 	l.corp.Set("bob", "1", time.Hour)
 	bob := l.browser(t)
 	tp := bob.login("/ui/login/corp?next=/ui/")
-	if got := bob.post("/ui/tenant", url.Values{"tenant": {l.tenants[0]}}, tp); got.code != http.StatusOK {
+	if got := bob.post("/ui/tenant", url.Values{"choice": {l.tenants[0] + "/reader"}}, tp); got.code != http.StatusOK {
 		t.Fatalf("pick a tenant: %d", got.code)
 	}
 	if p := bob.get(uiOrigin + "/ui/secrets"); p.code != http.StatusForbidden || strings.Contains(p.body, `href="/ui/secrets"`) {
@@ -932,7 +932,7 @@ func TestUIAdmin(t *testing.T) {
 
 	// entitlements and settings
 	ents := get("/ui/entitlements")
-	if p := b.post("/ui/entitlements", url.Values{"kind": {"oidc"}, "issuer": {l.corp.URL}, "subject": {"carol"}, "role": {"viewer"}}, ents); p.code != http.StatusOK {
+	if p := b.post("/ui/entitlements", url.Values{"kind": {"oidc"}, "issuer": {l.corp.URL}, "subject": {"carol"}, "role": {"reader"}}, ents); p.code != http.StatusOK {
 		t.Fatalf("entitlement create: %d %s", p.code, p.body)
 	}
 	ents = get("/ui/entitlements")

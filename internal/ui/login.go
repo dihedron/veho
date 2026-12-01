@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -459,12 +460,12 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, sessionCookie, cookie, 0, http.SameSiteStrictMode)
 	setCookie(w, loginCookie, "", -1, http.SameSiteLaxMode)
 	dest := l.Dest
-	if tenant := s.handOver(ctx, l.Prev, who); tenant != "" {
-		if err := s.setTenant(ctx, hash(cookie), tenant); err != nil {
+	if c := s.handOver(ctx, l.Prev, who); c.Tenant != "" {
+		if err := s.setTenant(ctx, hash(cookie), c); err != nil {
 			slog.ErrorContext(ctx, "ui: set the tenant", "error", err)
 		}
-	} else if len(who.GetTenants()) == 1 {
-		if err := s.setTenant(ctx, hash(cookie), who.GetTenants()[0].GetTenant()); err != nil {
+	} else if cs := choices(who); len(cs) == 1 {
+		if err := s.setTenant(ctx, hash(cookie), cs[0]); err != nil {
 			slog.ErrorContext(ctx, "ui: set the tenant", "error", err)
 		}
 	} else {
@@ -562,26 +563,29 @@ func (s *Server) backchannelLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 // handOver ends the session a step-up replaces, the same person's, and
-// returns its tenant if the person may still enter it; "" otherwise.
-func (s *Server) handOver(ctx context.Context, prev string, who *vehov1.Identity) string {
+// returns its tenant and role if the person may still choose them; an
+// empty choice otherwise.
+func (s *Server) handOver(ctx context.Context, prev string, who *vehov1.Identity) choice {
 	h, err := hex.DecodeString(prev)
 	if prev == "" || err != nil {
-		return ""
+		return choice{}
 	}
 	ss := s.o.Config.Session
 	var identity string
-	var tenant *string
-	if err := s.pool.QueryRow(ctx, "select identity, tenant from veho.ui_session_use($1, $2, $3)", h, ss.Idle, ss.Absolute).Scan(&identity, &tenant); err != nil ||
+	var tenant, role *string
+	if err := s.pool.QueryRow(ctx, "select identity, tenant, role from veho.ui_session_use($1, $2, $3)", h, ss.Idle, ss.Absolute).Scan(&identity, &tenant, &role); err != nil ||
 		identity != who.GetName() {
-		return ""
+		return choice{}
 	}
 	if _, err := s.pool.Exec(ctx, "select veho.ui_session_end($1, $2)", h, identity); err != nil {
 		slog.WarnContext(ctx, "ui: end the session stepped up", "error", err)
 	}
-	for _, t := range who.GetTenants() {
-		if tenant != nil && t.GetTenant() == *tenant {
-			return *tenant
-		}
+	if tenant == nil || role == nil {
+		return choice{}
 	}
-	return ""
+	c := choice{*tenant, *role}
+	if slices.Contains(choices(who), c) {
+		return c
+	}
+	return choice{}
 }

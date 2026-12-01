@@ -80,7 +80,7 @@ func TestBootstrap(t *testing.T) {
 	if id := stdout(t, func() error { return tc.Execute(nil) }); len(id) != 36 {
 		t.Fatalf("tenant id %q", id)
 	}
-	kc := &BootstrapAPIKeyCommand{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "admin", Name: "first-admin"}
+	kc := &BootstrapAPIKeyCommand{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "tenant-admin", Name: "first-admin"}
 	key := stdout(t, func() error { return kc.Execute(nil) })
 	if !strings.HasPrefix(key, "veho_") || len(key) < 50 {
 		t.Fatalf("key %q", key)
@@ -92,13 +92,13 @@ func TestBootstrap(t *testing.T) {
 	}
 	// AU-T9: a second key of the same account rotates it; another role, or
 	// a lifetime over 90 days, is refused
-	kc2 := &BootstrapAPIKeyCommand{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "admin", Name: "first-admin"}
+	kc2 := &BootstrapAPIKeyCommand{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "tenant-admin", Name: "first-admin"}
 	if k2 := stdout(t, func() error { return kc2.Execute(nil) }); k2 == key || !strings.HasPrefix(k2, "veho_") {
 		t.Errorf("a second key of first-admin: %q", k2)
 	}
 	for _, bad := range []*BootstrapAPIKeyCommand{
-		{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "viewer", Name: "first-admin"},
-		{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "admin", Name: "long", Expires: 91 * 24 * time.Hour},
+		{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "reader", Name: "first-admin"},
+		{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Tenant: name, Role: "tenant-admin", Name: "long", Expires: 91 * 24 * time.Hour},
 	} {
 		if err := bad.Execute(nil); err == nil {
 			t.Errorf("%s as %s for %s: no error", bad.Name, bad.Role, bad.Expires)
@@ -122,7 +122,7 @@ func TestBootstrap(t *testing.T) {
 
 	// API-T13: an entitlement by subject, one by group; both or neither refused
 	ec := &BootstrapEntitlementCommand{dbOptions: db, auditOptions: auditOptions{auditor: rec}, Kind: "oidc",
-		Issuer: "https://idp.example", Subject: "alice", Tenant: name, Role: "operator"}
+		Issuer: "https://idp.example", Subject: "alice", Tenant: name, Roles: []string{"operator"}}
 	if id := stdout(t, func() error { return ec.Execute(nil) }); len(id) != 36 {
 		t.Errorf("entitlement id %q", id)
 	}
@@ -130,8 +130,8 @@ func TestBootstrap(t *testing.T) {
 		Issuer: "veho.test", Group: "ops", PlatformAdmin: true}
 	_ = stdout(t, func() error { return eg.Execute(nil) })
 	for _, bad := range []*BootstrapEntitlementCommand{
-		{dbOptions: db, Kind: "oidc", Issuer: "https://idp.example", Subject: "a", Group: "g", Tenant: name, Role: "viewer"},
-		{dbOptions: db, Kind: "oidc", Issuer: "https://idp.example", Tenant: name, Role: "viewer"},
+		{dbOptions: db, Kind: "oidc", Issuer: "https://idp.example", Subject: "a", Group: "g", Tenant: name, Roles: []string{"reader"}},
+		{dbOptions: db, Kind: "oidc", Issuer: "https://idp.example", Tenant: name, Roles: []string{"reader"}},
 		{dbOptions: db, Kind: "oidc", Issuer: "https://idp.example", Subject: "a", Tenant: name},
 	} {
 		if err := bad.Execute(nil); err == nil {
@@ -155,7 +155,7 @@ func TestBootstrap(t *testing.T) {
 	events, _ := json.Marshal(rec.Events())
 	var n int
 	if err := conn.QueryRow(ctx, `select count(*) from veho.entitlements e join veho.tenants t on t.id = e.tenant_id
-		where t.name = $1 and e.subject = 'alice' and e.role = 'operator'`, name).Scan(&n); err != nil || n != 1 {
+		where t.name = $1 and e.subject = 'alice' and e.roles = '{operator}'`, name).Scan(&n); err != nil || n != 1 {
 		t.Errorf("%d entitlements of alice, %v", n, err)
 	}
 	if strings.Contains(string(events), secret) || len(rec.Events()) != 7 {

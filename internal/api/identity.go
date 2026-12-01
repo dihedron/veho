@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 	"uuid"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/config"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -238,8 +240,9 @@ func (ids *Identities) svid(chain []*x509.Certificate) (identity, error) {
 }
 
 // entitle maps an identity to its principal through its entitlements in the
-// tenant it names (veho-authentication.md §4); the highest role applies.
-func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant string) (Principal, error) {
+// tenant it names, with the role it names among those they make available
+// (veho-authentication.md §4); the roles' rights are never summed.
+func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role string) (Principal, error) {
 	p := Principal{Name: id.name(), id: id}
 	for _, g := range id.groups {
 		p.Groups = append(p.Groups, id.issuer+"#"+g)
@@ -247,7 +250,6 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant string
 	if tenant == "" && id.kind == "oidc" && ctx.Value(noTenantKey{}) != nil {
 		// WhoAmI: who it is, everywhere; a SPIFFE identity's patterns would
 		// have to be matched in every tenant, so it names one
-		p.Role = roleIdentified
 		return p, nil
 	}
 	if tenant == "" {
@@ -256,28 +258,40 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant string
 	if !utf8.ValidString(tenant) || strings.ContainsRune(tenant, 0) { // no text of PostgreSQL's
 		return p, errNotEntitled
 	}
-	rows, err := pool.Query(ctx, "select tenant_id, role from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
+	rows, err := pool.Query(ctx, "select tenant_id, roles from veho.entitlements_for($1, $2, $3, $4, $5)", tenant, id.kind, id.issuer, id.subject, id.groups)
 	if err != nil {
 		return Principal{}, fmt.Errorf("api: entitlements: %w", err)
 	}
 	type entitlement struct {
 		Tenant *uuid.UUID
-		Role   string
+		Roles  []string
 	}
-	bs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entitlement])
+	es, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entitlement])
 	if err != nil {
 		return Principal{}, fmt.Errorf("api: entitlements: %w", err)
 	}
-	if len(bs) == 0 {
+	if len(es) == 0 {
 		return p, errNotEntitled
 	}
-	best := bs[0]
-	for _, b := range bs[1:] {
-		if rank[b.Role] > rank[best.Role] {
-			best = b
-		}
+	var available []string
+	for _, e := range es {
+		available = append(available, e.Roles...)
 	}
-	p.Role, p.Tenant, p.TenantName = best.Role, best.Tenant, tenant
+	slices.Sort(available)
+	available = slices.Compact(available)
+	switch {
+	case role == "" && len(available) > 1:
+		return p, errRoleRequired
+	case role == "":
+		role = available[0]
+	case !slices.Contains(available, role):
+		return p, errNotEntitled
+	}
+	r, ok := authz.Builtin(role)
+	if !ok {
+		return p, errNotEntitled
+	}
+	p.Role, p.Tenant, p.TenantName = r, es[0].Tenant, tenant
 	return p, nil
 }
 
