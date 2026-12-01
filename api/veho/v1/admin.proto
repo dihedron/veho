@@ -334,8 +334,8 @@ service AdminService {
 message CreateServiceAccountRequest {
   // Unique in the tenant, or in the platform.
   string name = 1;
-  // viewer, operator or admin in a tenant; platform-admin, the default, in
-  // the platform.
+  // A built-in role of the tenant (tenant-admin, operator, reader,
+  // submitter, integrator); platform-admin, the default, in the platform.
   string role = 2;
 }
 
@@ -404,7 +404,9 @@ message Entitlement {
   string issuer = 3;
   string subject = 4;
   string group = 5;
-  string role = 6;
+  // The roles it makes available in the tenant; a call activates one
+  // (X-Veho-Role).
+  repeated string roles = 6;
   google.protobuf.Timestamp created_at = 7;
 }
 

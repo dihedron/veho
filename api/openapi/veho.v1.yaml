@@ -261,8 +261,8 @@ components:
           type: string
           title: role
           description: |-
-            viewer, operator or admin in a tenant; platform-admin, the default, in
-             the platform.
+            A built-in role of the tenant (tenant-admin, operator, reader,
+             submitter, integrator); platform-admin, the default, in the platform.
       title: CreateServiceAccountRequest
       additionalProperties: false
     veho.v1.CreateTenantRequest:
@@ -473,9 +473,14 @@ components:
         group:
           type: string
           title: group
-        role:
-          type: string
-          title: role
+        roles:
+          type: array
+          items:
+            type: string
+          title: roles
+          description: |-
+            The roles it makes available in the tenant; a call activates one
+             (X-Veho-Role).
         created_at:
           title: created_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
@@ -556,7 +561,7 @@ components:
         permission:
           type: string
           title: permission
-          description: submit, read or manage.
+          description: submit, view, read or manage; submit_inline without a policy.
       title: Grant
       additionalProperties: false
     veho.v1.Grants:
@@ -601,7 +606,19 @@ components:
           items:
             $ref: '#/components/schemas/veho.v1.TenantRole'
           title: tenants
-          description: 'Its roles: one per tenant it is entitled in, platform included.'
+          description: |-
+            The roles available to it, per tenant it is entitled in, platform
+             included.
+        role:
+          type: string
+          title: role
+          description: The role active in this call, when it named a tenant.
+        permissions:
+          type: array
+          items:
+            type: string
+          title: permissions
+          description: The active role's permissions, entity.action:scope, sorted.
       title: Identity
       additionalProperties: false
     veho.v1.Job:
@@ -1125,9 +1142,11 @@ components:
         tenant:
           type: string
           title: tenant
-        role:
-          type: string
-          title: role
+        roles:
+          type: array
+          items:
+            type: string
+          title: roles
       title: TenantRole
       additionalProperties: false
     veho.v1.TenantSettings:

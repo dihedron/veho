@@ -9,7 +9,7 @@ Tenants are created by platform administrators through the API, but the very fir
 ```bash
 export VEHO_MIGRATOR_DATABASE_URL='postgres://veho_migrator:<password>@db-a.example:5432,db-b.example:5432,db-c.example:5432/veho?sslmode=verify-full&sslrootcert=ca.crt&target_session_attrs=read-write'
 veho bootstrap tenant acme
-veho bootstrap apikey --tenant acme --role admin --name alice > alice.key
+veho bootstrap apikey --tenant acme --role tenant-admin --name alice > alice.key
 chmod 600 alice.key
 ```
 

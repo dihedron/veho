@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/dihedron/veho/internal/api"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -52,7 +54,7 @@ type BootstrapAPIKeyCommand struct {
 	dbOptions
 	auditOptions
 	Tenant        string        `long:"tenant" description:"The tenant's name (not with --platform-admin)"`
-	Role          string        `long:"role" choice:"viewer" choice:"operator" choice:"admin" description:"The service account's role in the tenant"`
+	Role          string        `long:"role" choice:"tenant-admin" choice:"operator" choice:"reader" choice:"submitter" choice:"integrator" description:"The service account's role in the tenant"`
 	PlatformAdmin bool          `long:"platform-admin" description:"A service account of the platform's administrators, of no tenant"`
 	Name          string        `long:"name" required:"true" description:"The service account's name; a new key of an existing account rotates it"`
 	Expires       time.Duration `long:"expires" description:"The key's lifetime, at most and by default 90 days (2160h)"`
@@ -73,7 +75,7 @@ func (cmd *BootstrapAPIKeyCommand) Execute([]string) error {
 	}
 	role := cmd.Role
 	if cmd.PlatformAdmin {
-		role = api.RolePlatformAdmin
+		role = authz.PlatformAdmin
 	}
 	token, id, sum := api.NewKey()
 	err := audited(cmd.dbOptions, cmd.auditOptions, "bootstrap apikey", "APIKEY_CREATE", func(ctx context.Context, conn *pgx.Conn) (any, error) {
@@ -124,13 +126,13 @@ func (cmd *BootstrapAPIKeyCommand) Execute([]string) error {
 type BootstrapEntitlementCommand struct {
 	dbOptions
 	auditOptions
-	Kind          string `long:"kind" required:"true" choice:"oidc" choice:"spiffe" description:"The kind of identity"`
-	Issuer        string `long:"issuer" required:"true" description:"The OIDC issuer URL, or the SPIFFE trust domain"`
-	Subject       string `long:"subject" description:"One identity: the OIDC sub, or the SPIFFE ID"`
-	Group         string `long:"group" description:"The members of an OIDC group"`
-	Tenant        string `long:"tenant" description:"The tenant's name (not with --platform-admin)"`
-	Role          string `long:"role" choice:"viewer" choice:"operator" choice:"admin" description:"The role in the tenant"`
-	PlatformAdmin bool   `long:"platform-admin" description:"A platform administrator, of no tenant"`
+	Kind          string   `long:"kind" required:"true" choice:"oidc" choice:"spiffe" description:"The kind of identity"`
+	Issuer        string   `long:"issuer" required:"true" description:"The OIDC issuer URL, or the SPIFFE trust domain"`
+	Subject       string   `long:"subject" description:"One identity: the OIDC sub, or the SPIFFE ID"`
+	Group         string   `long:"group" description:"The members of an OIDC group"`
+	Tenant        string   `long:"tenant" description:"The tenant's name (not with --platform-admin)"`
+	Roles         []string `long:"role" choice:"tenant-admin" choice:"operator" choice:"reader" choice:"submitter" choice:"integrator" description:"A role it makes available in the tenant; repeat for several"`
+	PlatformAdmin bool     `long:"platform-admin" description:"A platform administrator, of no tenant"`
 }
 
 // Execute creates the entitlement and prints its ID.
@@ -138,23 +140,23 @@ func (cmd *BootstrapEntitlementCommand) Execute([]string) error {
 	if (cmd.Subject == "") == (cmd.Group == "") {
 		return errors.New("bootstrap entitlement: give --subject or --group")
 	}
-	if cmd.PlatformAdmin == (cmd.Tenant != "") || cmd.PlatformAdmin == (cmd.Role != "") {
+	if cmd.PlatformAdmin == (cmd.Tenant != "") || cmd.PlatformAdmin == (len(cmd.Roles) > 0) {
 		return errors.New("bootstrap entitlement: give --tenant and --role, or --platform-admin")
 	}
-	role := cmd.Role
+	roles := cmd.Roles
 	if cmd.PlatformAdmin {
-		role = api.RolePlatformAdmin
+		roles = []string{authz.PlatformAdmin}
 	}
 	return audited(cmd.dbOptions, cmd.auditOptions, "bootstrap entitlement", "ENTITLEMENT_CREATE", func(ctx context.Context, conn *pgx.Conn) (any, error) {
 		var id uuid.UUID
-		err := conn.QueryRow(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", role)
+		err := conn.QueryRow(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", roles)
 			values ((select id from veho.tenants where name = nullif($1, '')), $2, $3, nullif($4, ''), nullif($5, ''), $6) returning id`,
-			cmd.Tenant, cmd.Kind, cmd.Issuer, cmd.Subject, cmd.Group, role).Scan(&id)
+			cmd.Tenant, cmd.Kind, cmd.Issuer, cmd.Subject, cmd.Group, roles).Scan(&id)
 		if err != nil {
 			return nil, err
 		}
 		fmt.Println(id)
 		return map[string]string{"entitlement": id.String(), "kind": cmd.Kind, "issuer": cmd.Issuer, "subject": cmd.Subject,
-			"group": cmd.Group, "tenant": cmd.Tenant, "role": role}, nil
+			"group": cmd.Group, "tenant": cmd.Tenant, "roles": strings.Join(roles, ",")}, nil
 	})
 }

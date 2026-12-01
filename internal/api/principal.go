@@ -14,21 +14,12 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// The roles, in increasing order of what they may do (SEC-4).
-const (
-	RoleViewer        = "viewer"
-	RoleOperator      = "operator"
-	RoleAdmin         = "admin"
-	RolePlatformAdmin = "platform-admin"
-)
-
-var rank = map[string]int{RoleViewer: 1, RoleOperator: 2, RoleAdmin: 3}
-
-// Principal is the authenticated caller.
+// Principal is the authenticated caller, with its active role.
 type Principal struct {
 	// Name is its identity name: key:<name>, oidc:<issuer>#<sub> or
 	// spiffe://<id> (veho-authentication.md §3.1).
@@ -37,7 +28,8 @@ type Principal struct {
 	Groups []string
 	// Tenant is nil for a platform administrator.
 	Tenant *uuid.UUID
-	Role   string
+	// Role is the active role (§4): its permissions decide.
+	Role authz.Role
 	// TenantName is the tenant's name, platform for none, or empty when the
 	// call named none (WhoAmI).
 	TenantName string
@@ -45,26 +37,25 @@ type Principal struct {
 	id identity
 }
 
-// roleScopeAdmin, in the methods' roles, is a tenant's admin in its tenant
-// and a platform administrator in the platform: who manages the scope's
-// service accounts and keys.
-const roleScopeAdmin = "scope-admin"
+// permIdentified, in the methods' permissions, is any verified identity:
+// WhoAmI's, which may name no tenant.
+const permIdentified = "identified"
 
-// roleIdentified, in the methods' roles, is any verified identity: WhoAmI's,
-// which may name no tenant.
-const roleIdentified = "identified"
+// permInTenant, in the methods' permissions, is any role in a tenant.
+const permInTenant = "in-tenant"
 
-// may is true when p holds role in its tenant.
-func (p Principal) may(role string) bool {
-	switch role {
-	case roleIdentified:
+// scope is the scope at which p holds perm (entity.action).
+func (p Principal) scope(perm string) authz.Scope { return p.Role.Scope(perm) }
+
+// may is true when p holds perm at some scope.
+func (p Principal) may(perm string) bool {
+	switch perm {
+	case permIdentified:
 		return true
-	case RolePlatformAdmin:
-		return p.Role == RolePlatformAdmin
-	case roleScopeAdmin:
-		return (p.Tenant == nil && p.Role == RolePlatformAdmin) || (p.Tenant != nil && p.Role == RoleAdmin)
+	case permInTenant:
+		return p.Tenant != nil
 	}
-	return p.Tenant != nil && rank[p.Role] >= rank[role]
+	return p.scope(perm) != authz.None
 }
 
 type principalKey struct{}
@@ -106,12 +97,14 @@ func NewKey() (token, id string, sum []byte) {
 // nothing about which part was wrong.
 var errBadKey = errors.New("invalid credentials")
 
-// errTenantRequired and errNotEntitled refuse a verified identity that names
-// no tenant, or one where it has no entitlement; whether that tenant exists
-// does not show (veho-authentication.md §4).
+// errTenantRequired, errRoleRequired and errNotEntitled refuse a verified
+// identity that names no tenant, that names no role among several, or that
+// has no entitlement to the tenant or role it names; whether that tenant or
+// role exists does not show (veho-authentication.md §4).
 var (
 	errTenantRequired = errors.New("name a tenant: X-Veho-Tenant")
-	errNotEntitled    = errors.New("not entitled in this tenant")
+	errRoleRequired   = errors.New("name a role: X-Veho-Role")
+	errNotEntitled    = errors.New("not entitled in this tenant, or to this role")
 )
 
 // parseKey splits a key into its ID and secret.
@@ -127,9 +120,9 @@ func parseKey(token string) (string, []byte, error) {
 	return rest[:keyIDLen], secret, nil
 }
 
-// authenticate returns the principal of an API key, whose tenant is the only
-// one the caller may name.
-func authenticate(ctx context.Context, pool *pgxpool.Pool, token, named string) (Principal, error) {
+// authenticate returns the principal of an API key, whose tenant and role are
+// the only ones the caller may name.
+func authenticate(ctx context.Context, pool *pgxpool.Pool, token, named, namedRole string) (Principal, error) {
 	id, secret, err := parseKey(token)
 	if err != nil {
 		return Principal{}, err
@@ -137,11 +130,12 @@ func authenticate(ctx context.Context, pool *pgxpool.Pool, token, named string) 
 	var (
 		p      Principal
 		tenant string
+		role   string
 		sum    []byte
 		valid  bool
 	)
 	err = pool.QueryRow(ctx, "select tenant_id, tenant, name, role, sha256, valid from veho.authenticate_key($1)", id).
-		Scan(&p.Tenant, &tenant, &p.Name, &p.Role, &sum, &valid)
+		Scan(&p.Tenant, &tenant, &p.Name, &role, &sum, &valid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, errBadKey
 	}
@@ -155,9 +149,11 @@ func authenticate(ctx context.Context, pool *pgxpool.Pool, token, named string) 
 	p.id = identity{kind: "api_key", subject: p.Name}
 	p.Name = "key:" + p.Name
 	p.TenantName = tenant
-	if named != "" && named != tenant {
+	r, ok := authz.Builtin(role)
+	if !ok || (named != "" && named != tenant) || (namedRole != "" && namedRole != role) {
 		return Principal{Name: p.Name}, errNotEntitled
 	}
+	p.Role = r
 	return p, nil
 }
 

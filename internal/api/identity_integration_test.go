@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"github.com/dihedron/veho/internal/authz"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -132,11 +133,11 @@ type idFixture struct {
 	domain  trustDomain
 }
 
-func (f *idFixture) entitle(t *testing.T, kind, issuer, subject, group string, tenant *uuid.UUID, role string) uuid.UUID {
+func (f *idFixture) entitle(t *testing.T, kind, issuer, subject, group string, tenant *uuid.UUID, roles ...string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	if err := f.migrator.QueryRow(context.Background(), `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", role)
-		values ($1, $2, $3, nullif($4, ''), nullif($5, ''), $6) returning id`, tenant, kind, issuer, subject, group, role).Scan(&id); err != nil {
+	if err := f.migrator.QueryRow(context.Background(), `insert into veho.entitlements (tenant_id, kind, issuer, subject, "group", roles)
+		values ($1, $2, $3, nullif($4, ''), nullif($5, ''), $6) returning id`, tenant, kind, issuer, subject, group, roles).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -187,8 +188,8 @@ func (f *idFixture) token(t *testing.T, sub string, extra map[string]any) string
 // API-T9: OIDC.
 func TestOIDC(t *testing.T) {
 	f := setupIdentities(t, Options{})
-	f.entitle(t, "oidc", f.iss, "alice", "", &f.a, RoleOperator)
-	f.entitle(t, "oidc", f.iss, "", "readers", &f.a, RoleViewer)
+	f.entitle(t, "oidc", f.iss, "alice", "", &f.a, authz.Operator)
+	f.entitle(t, "oidc", f.iss, "", "readers", &f.a, authz.Reader)
 	if r := f.rest(t, "POST", "/v1/jobs", f.token(t, "alice", nil), job("out/oidc")); r.code != http.StatusAccepted {
 		t.Errorf("alice creates: %d %v", r.code, r.body)
 	}
@@ -220,7 +221,7 @@ func TestOIDC(t *testing.T) {
 func TestX509SVID(t *testing.T) {
 	f := setupIdentities(t, Options{})
 	ingest := "spiffe://veho.test/ns/ingest-" + uuid.New().String()[:8] // the lab's database keeps older runs' rows
-	f.entitle(t, "spiffe", td, ingest, "", &f.a, RoleOperator)
+	f.entitle(t, "spiffe", td, ingest, "", &f.a, authz.Operator)
 	f.client = f.domain.svid(t, ingest)
 	if r := f.rest(t, "POST", "/v1/jobs", "", job("out/svid")); r.code != http.StatusAccepted {
 		t.Errorf("REST with an SVID: %d %v", r.code, r.body)
@@ -252,7 +253,7 @@ func TestX509SVID(t *testing.T) {
 func TestJWTSVID(t *testing.T) {
 	f := setupIdentities(t, Options{})
 	batch := "spiffe://veho.test/ns/batch-" + uuid.New().String()[:8]
-	f.entitle(t, "spiffe", td, batch, "", &f.a, RoleViewer)
+	f.entitle(t, "spiffe", td, batch, "", &f.a, authz.Reader)
 	sign := func(claims map[string]any) string {
 		c := map[string]any{"sub": batch, "aud": audience, "exp": time.Now().Add(time.Hour).Unix()}
 		for k, v := range claims {
@@ -277,8 +278,8 @@ func TestJWTSVID(t *testing.T) {
 // API-T12: a watch ends when its token expires, or its entitlement goes.
 func TestIdentityRevocation(t *testing.T) {
 	f := setupIdentities(t, Options{Reauthorise: 300 * time.Millisecond})
-	f.entitle(t, "oidc", f.iss, "alice", "", &f.a, RoleOperator)
-	entitlement := f.entitle(t, "oidc", f.iss, "dave", "", &f.a, RoleViewer)
+	f.entitle(t, "oidc", f.iss, "alice", "", &f.a, authz.Operator)
+	entitlement := f.entitle(t, "oidc", f.iss, "dave", "", &f.a, authz.Reader)
 	id := f.running(t, f.a)
 	watch := func(tok string) error {
 		w, err := f.grpc(t).WatchJob(as(tok), &vehov1.JobRef{Id: id})

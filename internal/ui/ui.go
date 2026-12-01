@@ -353,10 +353,17 @@ type Page struct {
 	User     string // the identity's name, signed in
 	Tenant   string
 	Role     string
-	Tenants  int // how many the person may enter: the switcher shows with more than one
+	Perms    []string // the active role's permissions, entity.action:scope
+	Choices  int      // how many tenants and roles the person may choose: the switcher shows with more than one
 	Nav      []NavItem
 	Redirect string // the destination of a page that navigates on (after a login)
 	Content  any
+}
+
+// Can is true when the active role holds perm (entity.action) at some
+// scope; the API decides on which objects.
+func (p Page) Can(perm string) bool {
+	return slices.ContainsFunc(p.Perms, func(s string) bool { return strings.HasPrefix(s, perm+":") })
 }
 
 // NavItem is an entry of the main navigation.

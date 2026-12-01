@@ -51,11 +51,16 @@ message Identity {
   string issuer = 3;
   string subject = 4;
   repeated string groups = 5;
-  // Its roles: one per tenant it is entitled in, platform included.
+  // The roles available to it, per tenant it is entitled in, platform
+  // included.
   repeated TenantRole tenants = 6;
+  // The role active in this call, when it named a tenant.
+  string role = 7;
+  // The active role's permissions, entity.action:scope, sorted.
+  repeated string permissions = 8;
 }
 
 message TenantRole {
   string tenant = 1;
-  string role = 2;
+  repeated string roles = 2;
 }

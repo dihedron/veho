@@ -1,10 +1,10 @@
 {{define "content"}}{{with .Content}}<h1>Entitlements</h1>
-<p class="hint">Who may enter the tenant, and with which role: one OIDC subject or the members of a group, or a SPIFFE ID.</p>
+<p class="hint">Who may enter the tenant, and with which roles: one OIDC subject or the members of a group, or a SPIFFE ID. A person chooses one of the roles at a time.</p>
 <div class="card table-wrap">
   <table>
-    <thead><tr><th scope="col">Kind</th><th scope="col">Issuer</th><th scope="col">Subject</th><th scope="col">Group</th><th scope="col">Role</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <thead><tr><th scope="col">Kind</th><th scope="col">Issuer</th><th scope="col">Subject</th><th scope="col">Group</th><th scope="col">Roles</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>{{range .Entitlements}}
-      <tr><td>{{.Kind}}</td><td class="mono">{{.Issuer}}</td><td class="mono">{{.Subject}}</td><td class="mono">{{.Group}}</td><td>{{.Role}}</td><td>{{ts .CreatedAt}}</td>
+      <tr><td>{{.Kind}}</td><td class="mono">{{.Issuer}}</td><td class="mono">{{.Subject}}</td><td class="mono">{{.Group}}</td><td>{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}</td><td>{{ts .CreatedAt}}</td>
         <td><button class="button-danger" hx-post="/ui/entitlements/{{.Id}}/delete" hx-confirm="Delete this entitlement?" {{hxnonce}}>Delete</button></td></tr>{{else}}
       <tr><td colspan="7" class="muted">No entitlement.</td></tr>{{end}}
     </tbody>
@@ -19,7 +19,10 @@
   <label>Subject <input name="subject" class="mono"></label>
   <label>Group <input name="group" class="mono"></label>
   <p class="hint">A subject or a group, not both.</p>
-  <label>Role <select name="role"><option>viewer</option><option>operator</option><option>admin</option></select></label>
+  <fieldset>
+    <legend>Roles</legend>
+    {{range .Roles}}<label class="field-radio"><input type="checkbox" name="role" value="{{.}}"> {{.}}</label>
+    {{end}}</fieldset>
   <div id="form-errors" class="errors"></div>
   <button type="submit">Create</button>
 </form>

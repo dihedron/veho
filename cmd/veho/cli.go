@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -20,6 +21,7 @@ type apiOptions struct {
 	CertFile  string        `long:"cert-file" env:"VEHO_CERT_FILE" description:"A client certificate (an X.509-SVID)"`
 	KeyFile   string        `long:"key-file" env:"VEHO_KEY_FILE" description:"The client certificate's key"`
 	Tenant    string        `long:"tenant" env:"VEHO_TENANT" description:"The tenant to act in, or platform (required without an API key)"`
+	As        string        `long:"as" env:"VEHO_ROLE" description:"The role to act as, among those available in the tenant (required when there are several)"`
 	API       string        `long:"api" env:"VEHO_API" default:"grpc" choice:"grpc" choice:"rest" description:"The transport"`
 	Format    string        `short:"F" long:"format" default:"table" choice:"table" choice:"json" choice:"yaml" description:"The output's format"`
 	Wide      bool          `short:"w" long:"wide" description:"Lists as tables of all their fields, not only the main columns"`
@@ -42,7 +44,7 @@ func (o *apiOptions) stdout() io.Writer {
 // (veho-authentication.md §7), whose tenant is the default.
 func (o *apiOptions) client() (*client.Client, error) {
 	opts := client.Options{URL: o.URL, CAFile: o.CAFile, TokenFile: o.TokenFile, Token: os.Getenv("VEHO_TOKEN"),
-		CertFile: o.CertFile, KeyFile: o.KeyFile, Tenant: o.Tenant, REST: o.API == "rest"}
+		CertFile: o.CertFile, KeyFile: o.KeyFile, Tenant: o.Tenant, Role: o.As, REST: o.API == "rest"}
 	o.cached = nil
 	if opts.Token == "" && opts.TokenFile == "" && opts.CertFile == "" {
 		ctx, cancel := context.WithTimeout(context.Background(), o.Timeout)
@@ -54,7 +56,7 @@ func (o *apiOptions) client() (*client.Client, error) {
 		if l != nil {
 			opts.Token, o.cached = token, l
 			if opts.Tenant == "" {
-				opts.Tenant = l.Tenant
+				opts.Tenant, opts.Role = l.Tenant, cmp.Or(opts.Role, l.Role)
 			}
 		}
 	}

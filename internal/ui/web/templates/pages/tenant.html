@@ -1,13 +1,13 @@
-{{define "content"}}<h1>Tenant</h1>
+{{define "content"}}<h1>Tenant and role</h1>
 <div class="card">
-  <p>Choose the tenant to work in. It is shown on every page.</p>
+  <p>Choose the tenant to work in, and the role to work with. Both are shown on every page.</p>
   <form hx-post="/ui/tenant" {{hxnonce}}>
     <input type="hidden" name="next" value="{{.Content.Next}}">
     <fieldset>
-      <legend>Tenants</legend>
-      {{$cur := .Tenant}}{{range .Content.Tenants}}<div class="field-radio">
-        <input type="radio" id="tenant-{{.Tenant}}" name="tenant" value="{{.Tenant}}"{{if eq .Tenant $cur}} checked{{end}} required>
-        <label for="tenant-{{.Tenant}}">{{.Tenant}} <span class="muted">({{.Role}})</span></label>
+      <legend>Tenants and roles</legend>
+      {{$cur := .Content.Current}}{{range $i, $c := .Content.Choices}}<div class="field-radio">
+        <input type="radio" id="choice-{{$i}}" name="choice" value="{{$c.Value}}"{{if eq $c $cur}} checked{{end}} required>
+        <label for="choice-{{$i}}">{{$c.Tenant}} <span class="muted">as {{$c.Role}}</span></label>
       </div>{{end}}
     </fieldset>
     <div class="actions"><button type="submit">Enter</button></div>

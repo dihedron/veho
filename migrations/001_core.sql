@@ -463,6 +463,7 @@ CREATE TABLE veho.ui_sessions (
 	wrapped_dek  bytea NOT NULL,
 	kek_version  int NOT NULL,
 	tenant       text,                    -- chosen after the login
+	role         text,                    -- chosen with the tenant (veho-authentication.md §4)
 	remote       text NOT NULL DEFAULT '',
 	user_agent   text NOT NULL DEFAULT '',
 	created_at   timestamptz NOT NULL DEFAULT now(),
@@ -567,7 +568,8 @@ CREATE TABLE veho.service_accounts (
 	id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	tenant_id   uuid REFERENCES veho.tenants (id),
 	name        text NOT NULL CHECK (name <> ''),
-	role        text NOT NULL CHECK (role IN ('viewer', 'operator', 'admin', 'platform-admin')),
+	-- a built-in role (veho-authentication.md §3.3)
+	role        text NOT NULL CHECK (role IN ('tenant-admin', 'operator', 'reader', 'submitter', 'integrator', 'platform-admin')),
 	created_at  timestamptz NOT NULL DEFAULT now(),
 	disabled_at timestamptz,
 	CHECK ((role = 'platform-admin') = (tenant_id IS NULL))
@@ -656,10 +658,12 @@ CREATE TABLE veho.entitlements (
 	issuer     text NOT NULL CHECK (issuer <> ''),
 	subject    text CHECK (subject <> ''),
 	"group"    text CHECK ("group" <> ''),
-	role       text NOT NULL CHECK (role IN ('viewer', 'operator', 'admin', 'platform-admin')),
+	-- the roles it makes available; a call activates one (veho-authentication.md §4)
+	roles      text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 16
+	             AND roles <@ ARRAY['tenant-admin', 'operator', 'reader', 'submitter', 'integrator', 'platform-admin']),
 	created_at timestamptz NOT NULL DEFAULT now(),
 	CHECK ((subject IS NULL) <> ("group" IS NULL)),
-	CHECK ((role = 'platform-admin') = (tenant_id IS NULL))
+	CHECK ((tenant_id IS NULL) = (roles = ARRAY['platform-admin']))
 );
 CREATE INDEX entitlements_lookup ON veho.entitlements (kind, issuer);
 
@@ -671,10 +675,10 @@ CREATE POLICY tenant_isolation ON veho.entitlements
 -- that the caller named, or its platform-admin ones for 'platform'; another
 -- tenant's can change nothing (veho-authentication.md §4).
 CREATE FUNCTION veho.entitlements_for(p_tenant text, p_kind text, p_issuer text, p_subject text, p_groups text[])
-RETURNS TABLE (tenant_id uuid, role text)
+RETURNS TABLE (tenant_id uuid, roles text[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
-	SELECT e.tenant_id, e.role FROM veho.entitlements e
+	SELECT e.tenant_id, e.roles FROM veho.entitlements e
 	 WHERE e.kind = p_kind AND e.issuer = p_issuer
 	   AND (e.subject = p_subject OR e."group" = ANY (p_groups))
 	   AND CASE WHEN p_tenant = 'platform' THEN e.tenant_id IS NULL
@@ -686,13 +690,13 @@ GRANT SELECT, INSERT, DELETE ON veho.entitlements TO veho_api;
 
 -- entitlements_of returns an identity's entitlements in every active tenant,
 -- by the tenant's name, 'platform' for its platform-admin ones: what WhoAmI
--- answers (veho-authentication.md §4). The caller keeps each tenant's
--- highest role.
+-- answers (veho-authentication.md §4). The caller unions each tenant's
+-- roles of all of them, as the roles available there.
 CREATE FUNCTION veho.entitlements_of(p_kind text, p_issuer text, p_subject text, p_groups text[])
-RETURNS TABLE (tenant text, role text)
+RETURNS TABLE (tenant text, roles text[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
-	SELECT coalesce(t.name, 'platform'), e.role FROM veho.entitlements e LEFT JOIN veho.tenants t ON t.id = e.tenant_id
+	SELECT coalesce(t.name, 'platform'), e.roles FROM veho.entitlements e LEFT JOIN veho.tenants t ON t.id = e.tenant_id
 	 WHERE e.kind = p_kind AND e.issuer = p_issuer
 	   AND (e.subject = p_subject OR e."group" = ANY (p_groups))
 	   AND (e.tenant_id IS NULL OR t.state = 'active')
@@ -704,13 +708,13 @@ GRANT EXECUTE ON FUNCTION veho.entitlements_of(text, text, text, text[]) TO veho
 -- ---------------------------------------------------------------------------
 -- Grants on named policies (.specs/veho-api-server.md §5.1, SEC-21): a
 -- grantee (an identity name or a group, veho-authentication.md §3.1) gets submit,
--- read or manage on a policy, or the tenant-wide submit_inline.
+-- view, read or manage on a policy, or the tenant-wide submit_inline.
 
 CREATE TABLE veho.policy_grants (
 	tenant_id  uuid NOT NULL REFERENCES veho.tenants (id),
 	policy     text CHECK (policy <> ''),
 	grantee    text NOT NULL CHECK (grantee ~ '^(key:.+|(oidc|group):[^#]+#.+|spiffe://.+)$'),
-	permission text NOT NULL CHECK (permission IN ('submit', 'read', 'manage', 'submit_inline')),
+	permission text NOT NULL CHECK (permission IN ('submit', 'view', 'read', 'manage', 'submit_inline')),
 	created_at timestamptz NOT NULL DEFAULT now(),
 	CHECK ((permission = 'submit_inline') = (policy IS NULL))
 );
@@ -1026,14 +1030,14 @@ $$;
 -- ui_session_use returns a live session and records its use; a session past
 -- its idle or absolute timeout is deleted and returns nothing.
 CREATE FUNCTION veho.ui_session_use(p_id bytea, p_idle interval, p_absolute interval)
-RETURNS TABLE (issuer text, identity text, tenant text, tokens bytea, wrapped_dek bytea, kek_version int)
+RETURNS TABLE (issuer text, identity text, tenant text, role text, tokens bytea, wrapped_dek bytea, kek_version int)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$
 BEGIN
 	DELETE FROM veho.ui_sessions s
 	 WHERE s.id_sha256 = p_id AND (s.last_seen_at < now() - p_idle OR s.created_at < now() - p_absolute);
 	RETURN QUERY UPDATE veho.ui_sessions s SET last_seen_at = now() WHERE s.id_sha256 = p_id
-		RETURNING s.issuer, s.identity, s.tenant, s.tokens, s.wrapped_dek, s.kek_version;
+		RETURNING s.issuer, s.identity, s.tenant, s.role, s.tokens, s.wrapped_dek, s.kek_version;
 END
 $$;
 
@@ -1052,9 +1056,9 @@ AS $$
 	 WHERE id_sha256 = p_id
 $$;
 
-CREATE FUNCTION veho.ui_session_tenant(p_id bytea, p_tenant text) RETURNS void
+CREATE FUNCTION veho.ui_session_tenant(p_id bytea, p_tenant text, p_role text) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
-AS $$ UPDATE veho.ui_sessions SET tenant = p_tenant WHERE id_sha256 = p_id $$;
+AS $$ UPDATE veho.ui_sessions SET tenant = p_tenant, role = p_role WHERE id_sha256 = p_id $$;
 
 -- ui_session_end deletes a session of identity (any identity's when it is
 -- null: the platform admin's), returning whether there was one.
@@ -1097,12 +1101,12 @@ $$;
 REVOKE ALL ON FUNCTION veho.ui_key(), veho.ui_key_put(int, bytea), veho.ui_key_rewrap(int, int, bytea),
 	veho.ui_session_create(bytea, text, text, text, text, bytea, bytea, int, text, text),
 	veho.ui_session_use(bytea, interval, interval), veho.ui_session_lock(bytea),
-	veho.ui_session_tokens(bytea, bytea, bytea, int), veho.ui_session_tenant(bytea, text),
+	veho.ui_session_tokens(bytea, bytea, bytea, int), veho.ui_session_tenant(bytea, text, text),
 	veho.ui_session_end(bytea, text), veho.ui_session_logout(text, text, text),
 	veho.ui_sessions_of(text, interval, interval), veho.ui_sessions_prune(interval, interval) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION veho.ui_key(), veho.ui_key_put(int, bytea), veho.ui_key_rewrap(int, int, bytea),
 	veho.ui_session_create(bytea, text, text, text, text, bytea, bytea, int, text, text),
 	veho.ui_session_use(bytea, interval, interval), veho.ui_session_lock(bytea),
-	veho.ui_session_tokens(bytea, bytea, bytea, int), veho.ui_session_tenant(bytea, text),
+	veho.ui_session_tokens(bytea, bytea, bytea, int), veho.ui_session_tenant(bytea, text, text),
 	veho.ui_session_end(bytea, text), veho.ui_session_logout(text, text, text),
 	veho.ui_sessions_of(text, interval, interval), veho.ui_sessions_prune(interval, interval) TO veho_api;

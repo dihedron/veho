@@ -43,7 +43,7 @@ func setupAuth(t *testing.T) *authLab {
 	bt.Args.Name = a.tenant
 	_ = stdout(t, func() error { return bt.Execute(nil) })
 	be := &BootstrapEntitlementCommand{dbOptions: db, auditOptions: auditOptions{auditor: &audit.Recorder{}}, Kind: "oidc", Issuer: idp.URL,
-		Subject: "alice", Tenant: a.tenant, Role: "admin"}
+		Subject: "alice", Tenant: a.tenant, Roles: []string{"tenant-admin"}}
 	_ = stdout(t, func() error { return be.Execute(nil) })
 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

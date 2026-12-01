@@ -26,6 +26,7 @@ var validPolicyName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 // The permissions of a grant; submit_inline has no policy.
 const (
 	PermSubmit       = "submit"
+	PermView         = "view"
 	PermRead         = "read"
 	PermManage       = "manage"
 	PermSubmitInline = "submit_inline"
@@ -225,7 +226,7 @@ func (e *Engine) Grants(ctx context.Context, tenant uuid.UUID, name string) ([]G
 	return out, nil
 }
 
-// SetGrants replaces the grants of a policy (submit, read, manage); with
+// SetGrants replaces the grants of a policy (submit, view, read, manage); with
 // name "", the tenant-wide grants (submit_inline).
 func (e *Engine) SetGrants(ctx context.Context, tenant uuid.UUID, name string, grants []Grant) error {
 	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {

@@ -56,8 +56,8 @@ veho apikey revoke <id>                                  # at once
 veho serviceaccount disable ci                           # all its keys refused at once
 veho serviceaccount delete ci                            # its keys and the grants naming key:ci go too
 
-veho entitlement create --kind oidc --issuer https://idp.example --group storage-ops --role operator
-veho entitlement create --kind spiffe --issuer example.org --subject spiffe://example.org/backup --role operator
+veho entitlement create --kind oidc --issuer https://idp.example --group storage-ops --role operator --role reader
+veho entitlement create --kind spiffe --issuer example.org --subject spiffe://example.org/backup --role submitter
 veho entitlement list
 ```
 
@@ -71,7 +71,18 @@ A platform administrator, calling for the platform, manages the platform's servi
 
 A caller with an OIDC token or an SVID names the tenant of each call, also when it is entitled in one only: `--tenant` or `VEHO_TENANT`, the header `X-Veho-Tenant` in REST, the metadata `x-veho-tenant` in gRPC; `platform` for a platform administrator. An API key has its own tenant and need not name it. `platform` cannot be a tenant's name.
 
-Roles: `viewer` reads; `operator` also submits, cancels and retries jobs; `admin` also manages endpoints, secrets, policies, keys, entitlements and settings.
+Roles are sets of permissions, each an *entity · action · scope* (`veho auth status` shows the active role's). The built-in roles:
+
+| Role | May |
+| :--- | :--- |
+| `tenant-admin` | Everything in the tenant: endpoints, secrets, webhooks, policies and their grants, service accounts and keys, entitlements, settings, every job |
+| `operator` | Read, cancel and retry every job; read policies and endpoints; submit, and manage policies, as its grants allow |
+| `reader` | Read jobs, policies and endpoints |
+| `submitter` | Submit under the policies it holds `submit` on; read, cancel and retry its own jobs; read the jobs of the policies it holds `view` on |
+| `integrator` | Manage the access it creates for ligo; read policies |
+| `platform-admin` | Tenants, their quotas, the platform's service accounts, everyone's UI sessions; nothing inside a tenant |
+
+An entitlement may make several roles available (`--role` repeated); a call then names the one it acts as: `--as` (`VEHO_ROLE`), the header `X-Veho-Role`, the metadata `x-veho-role`. With several and none named the answer is `role_required`; the rights of two roles are never added up. `veho auth login --tenant acme --as operator` stores defaults. A service account has one role.
 
 ## Policies and who may use them
 

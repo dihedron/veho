@@ -84,7 +84,7 @@ func TestUIKeycloak(t *testing.T) {
 	l := labtest.New(t)
 	tn := l.Tenant()
 	issuer := os.Getenv("VEHO_TEST_KC_ISSUER")
-	for _, e := range []struct{ id, role string }{{alice.id, "admin"}, {bob.id, "viewer"}} {
+	for _, e := range []struct{ id, role string }{{alice.id, "tenant-admin"}, {bob.id, "reader"}} {
 		l.Bootstrap("entitlement", "--kind", "oidc", "--issuer", issuer, "--subject", e.id, "--tenant", tn.Name, "--role", e.role)
 	}
 	a1, c1 := l.URL("veho-a1"), l.URL("veho-c1")
@@ -175,7 +175,7 @@ func TestCLIKeycloak(t *testing.T) {
 	l := labtest.New(t)
 	tn := l.Tenant()
 	issuer := os.Getenv("VEHO_TEST_KC_ISSUER")
-	l.Bootstrap("entitlement", "--kind", "oidc", "--issuer", issuer, "--subject", carol.id, "--tenant", tn.Name, "--role", "viewer")
+	l.Bootstrap("entitlement", "--kind", "oidc", "--issuer", issuer, "--subject", carol.id, "--tenant", tn.Name, "--role", "reader")
 	env := append(os.Environ(), "XDG_CONFIG_HOME="+t.TempDir(), "VEHO_API_URL="+l.URL("veho-b1"), "VEHO_CA_FILE="+os.Getenv("VEHO_TEST_LAB_CA"),
 		"VEHO_IDP_CA_FILE="+os.Getenv("VEHO_TEST_LAB_CA"), "VEHO_TENANT="+tn.Name, "VEHO_TOKEN=")
 	login := exec.Command(l.Veho(), "auth", "login", "--device") //nolint:gosec // the lab's build

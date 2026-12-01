@@ -13,6 +13,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"errors"
+	"github.com/dihedron/veho/internal/authz"
 	"io"
 	"math/big"
 	"net"
@@ -184,8 +185,8 @@ api: {tls: {cert_file: /unused, key_file: /unused}}
 	for name, p := range map[string]struct {
 		tenant *uuid.UUID
 		role   string
-	}{"a-viewer": {&f.a, RoleViewer}, "a-operator": {&f.a, RoleOperator}, "a-admin": {&f.a, RoleAdmin}, "b-operator": {&f.b, RoleOperator},
-		"platform": {nil, RolePlatformAdmin}} {
+	}{"a-viewer": {&f.a, authz.Reader}, "a-operator": {&f.a, authz.Operator}, "a-admin": {&f.a, authz.TenantAdmin}, "b-operator": {&f.b, authz.Operator},
+		"platform": {nil, authz.PlatformAdmin}} {
 		f.keys[name] = f.key(t, p.tenant, p.role, name)
 	}
 	if err := os.WriteFile(filepath.Join(f.srcDir, "obj"), bytes.Repeat([]byte("x"), 1<<20), 0o600); err != nil {
@@ -457,13 +458,13 @@ func TestAuthentication(t *testing.T) {
 	for _, sd := range []grpc.ServiceDesc{vehov1.JobService_ServiceDesc, vehov1.PolicyService_ServiceDesc, vehov1.EndpointService_ServiceDesc,
 		vehov1.SecretService_ServiceDesc, vehov1.TenantService_ServiceDesc, vehov1.AdminService_ServiceDesc} {
 		for _, m := range sd.Methods {
-			if _, ok := roles["/"+sd.ServiceName+"/"+m.MethodName]; !ok {
-				t.Errorf("%s/%s has no role", sd.ServiceName, m.MethodName)
+			if _, ok := permissions["/"+sd.ServiceName+"/"+m.MethodName]; !ok {
+				t.Errorf("%s/%s has no permission", sd.ServiceName, m.MethodName)
 			}
 		}
 		for _, m := range sd.Streams {
-			if _, ok := roles["/"+sd.ServiceName+"/"+m.StreamName]; !ok {
-				t.Errorf("%s/%s has no role", sd.ServiceName, m.StreamName)
+			if _, ok := permissions["/"+sd.ServiceName+"/"+m.StreamName]; !ok {
+				t.Errorf("%s/%s has no permission", sd.ServiceName, m.StreamName)
 			}
 		}
 	}
@@ -472,7 +473,7 @@ func TestAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	revoked := f.key(t, &f.a, RoleOperator, "revoked")
+	revoked := f.key(t, &f.a, authz.Operator, "revoked")
 	id, _, _ := parseKey(revoked)
 	if _, err := f.migrator.Exec(context.Background(), "update veho.api_keys set revoked_at = now() where id = $1", id); err != nil {
 		t.Fatal(err)
@@ -507,9 +508,9 @@ func TestAuthentication(t *testing.T) {
 		if err := call(as(f.keys["platform"]), m, stream); status.Code(err) != codes.PermissionDenied {
 			t.Errorf("%s as platform admin: %v", m, err)
 		}
-		if roles["/veho.v1.JobService/"+m] == RoleOperator {
+		if r, _ := authz.Builtin(authz.Reader); r.Scope(permissions["/veho.v1.JobService/"+m]) == authz.None {
 			if err := call(as(f.keys["a-viewer"]), m, stream); status.Code(err) != codes.PermissionDenied {
-				t.Errorf("%s as viewer: %v", m, err)
+				t.Errorf("%s as reader: %v", m, err)
 			}
 		}
 	}
@@ -648,7 +649,7 @@ func TestLongPollAndRevocation(t *testing.T) {
 	}
 
 	// a stream of a job that does not settle, then the key revoked
-	revocable := f.key(t, &f.a, RoleViewer, "revocable")
+	revocable := f.key(t, &f.a, authz.Reader, "revocable")
 	id2 := f.running(t, f.a)
 	w2, err := c.WatchJob(as(revocable), &vehov1.JobRef{Id: id2})
 	if err != nil {

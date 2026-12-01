@@ -30,11 +30,13 @@ const maxDetails = 4 << 10
 // Event is what the caller says about an action (§2). Details is a
 // non-secret value encoded as JSON (INV-5).
 type Event struct {
-	Action       string
-	Outcome      string
-	TenantID     string
-	Principal    string
-	Groups       []string
+	Action    string
+	Outcome   string
+	TenantID  string
+	Principal string
+	Groups    []string
+	// Role is the principal's active role (veho-authentication.md §10).
+	Role         string
 	ResourceType string
 	ResourceID   string
 	ResourceName string
@@ -55,6 +57,7 @@ type Auditor interface {
 type Request struct {
 	Principal string
 	Groups    []string
+	Role      string
 	RequestID string
 }
 
@@ -68,7 +71,7 @@ func WithRequest(ctx context.Context, r Request) context.Context {
 func fill(ctx context.Context, e Event) Event {
 	if r, ok := ctx.Value(requestKey{}).(Request); ok {
 		if e.Principal == "" {
-			e.Principal, e.Groups = r.Principal, r.Groups
+			e.Principal, e.Groups, e.Role = r.Principal, r.Groups, r.Role
 		}
 		if e.RequestID == "" {
 			e.RequestID = r.RequestID
@@ -87,6 +90,7 @@ type record struct {
 	Outcome      string          `json:"outcome"`
 	TenantID     string          `json:"tenant_id,omitempty"`
 	Principal    string          `json:"principal,omitempty"`
+	Role         string          `json:"role,omitempty"`
 	Groups       []string        `json:"groups,omitempty"`
 	ResourceType string          `json:"resource_type,omitempty"`
 	ResourceID   string          `json:"resource_id,omitempty"`
@@ -148,7 +152,7 @@ func (l *Logger) Emit(ctx context.Context, e Event) {
 func (l *Logger) encode(e Event, now time.Time) []byte {
 	r := record{
 		Time: now.UTC().Format(time.RFC3339Nano), Node: l.node, Boot: l.boot, Seq: l.seq.Add(1),
-		Action: e.Action, Outcome: e.Outcome, TenantID: e.TenantID, Principal: e.Principal, Groups: e.Groups,
+		Action: e.Action, Outcome: e.Outcome, TenantID: e.TenantID, Principal: e.Principal, Role: e.Role, Groups: e.Groups,
 		ResourceType: e.ResourceType, ResourceID: e.ResourceID, ResourceName: e.ResourceName,
 		JobID: e.JobID, TransferID: e.TransferID, RequestID: e.RequestID, WorkflowID: e.WorkflowID,
 	}

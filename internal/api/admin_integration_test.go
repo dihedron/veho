@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/base64"
+	"github.com/dihedron/veho/internal/authz"
 	"net/http"
 	"os"
 	"strings"
@@ -148,7 +149,7 @@ func TestTenants(t *testing.T) {
 		t.Error("list: the new tenant is missing")
 	}
 	tid := uuid.MustParse(id)
-	key := f.key(t, &tid, RoleAdmin, "boss")
+	key := f.key(t, &tid, authz.TenantAdmin, "boss")
 	if r := f.rest(t, "GET", "/v1/jobs", key, nil); r.code != http.StatusOK {
 		t.Errorf("the tenant's key: %d", r.code)
 	}
@@ -171,7 +172,7 @@ func TestTenants(t *testing.T) {
 func TestAdmin(t *testing.T) {
 	f := setup(t, Options{})
 	admin := f.keys["a-admin"]
-	if r := f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": "ci", "role": "viewer"}); r.code != http.StatusOK {
+	if r := f.rest(t, "POST", "/v1/admin/serviceaccounts", admin, map[string]any{"name": "ci", "role": "reader"}); r.code != http.StatusOK {
 		t.Fatalf("create a service account: %d %v", r.code, r.body)
 	}
 	r := f.rest(t, "POST", "/v1/admin/keys", admin, map[string]any{"service_account": "ci"})
@@ -200,7 +201,7 @@ func TestAdmin(t *testing.T) {
 	if g := f.rest(t, "GET", "/v1/jobs", key, nil); g.code != http.StatusUnauthorized {
 		t.Errorf("a revoked key: %d", g.code)
 	}
-	e := f.rest(t, "POST", "/v1/admin/entitlements", admin, map[string]any{"kind": "oidc", "issuer": "https://idp.example", "subject": "zoe", "role": "viewer"})
+	e := f.rest(t, "POST", "/v1/admin/entitlements", admin, map[string]any{"kind": "oidc", "issuer": "https://idp.example", "subject": "zoe", "roles": []string{"reader"}})
 	if e.code != http.StatusOK {
 		t.Fatalf("create an entitlement: %d %v", e.code, e.body)
 	}
@@ -210,7 +211,7 @@ func TestAdmin(t *testing.T) {
 	if d := f.rest(t, "DELETE", "/v1/admin/entitlements/"+e.body["id"].(string), admin, nil); d.code != http.StatusOK {
 		t.Errorf("delete an entitlement: %d", d.code)
 	}
-	if r := f.rest(t, "POST", "/v1/admin/entitlements", admin, map[string]any{"kind": "oidc", "issuer": "https://idp.example", "role": "viewer"}); r.code != http.StatusBadRequest {
+	if r := f.rest(t, "POST", "/v1/admin/entitlements", admin, map[string]any{"kind": "oidc", "issuer": "https://idp.example", "roles": []string{"reader"}}); r.code != http.StatusBadRequest {
 		t.Errorf("an entitlement without subject or group: %d", r.code)
 	}
 	if s := f.rest(t, "PUT", "/v1/admin/settings", admin, map[string]string{"inline_policies": "none"}); s.code != http.StatusOK || s.body["inline_policies"] != "none" {

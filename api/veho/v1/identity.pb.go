@@ -223,8 +223,13 @@ type Identity struct {
 	Issuer  string   `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	Subject string   `protobuf:"bytes,4,opt,name=subject,proto3" json:"subject,omitempty"`
 	Groups  []string `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`
-	// Its roles: one per tenant it is entitled in, platform included.
-	Tenants       []*TenantRole `protobuf:"bytes,6,rep,name=tenants,proto3" json:"tenants,omitempty"`
+	// The roles available to it, per tenant it is entitled in, platform
+	// included.
+	Tenants []*TenantRole `protobuf:"bytes,6,rep,name=tenants,proto3" json:"tenants,omitempty"`
+	// The role active in this call, when it named a tenant.
+	Role string `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
+	// The active role's permissions, entity.action:scope, sorted.
+	Permissions   []string `protobuf:"bytes,8,rep,name=permissions,proto3" json:"permissions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -301,10 +306,24 @@ func (x *Identity) GetTenants() []*TenantRole {
 	return nil
 }
 
+func (x *Identity) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *Identity) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
 type TenantRole struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tenant        string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	Role          string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	Roles         []string               `protobuf:"bytes,2,rep,name=roles,proto3" json:"roles,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -346,11 +365,11 @@ func (x *TenantRole) GetTenant() string {
 	return ""
 }
 
-func (x *TenantRole) GetRole() string {
+func (x *TenantRole) GetRoles() []string {
 	if x != nil {
-		return x.Role
+		return x.Roles
 	}
-	return ""
+	return nil
 }
 
 var File_veho_v1_identity_proto protoreflect.FileDescriptor
@@ -368,18 +387,20 @@ const file_veho_v1_identity_proto_rawDesc = "" +
 	"\x06issuer\x18\x02 \x01(\tR\x06issuer\x12\"\n" +
 	"\rcli_client_id\x18\x03 \x01(\tR\vcliClientId\x12\x16\n" +
 	"\x06scopes\x18\x04 \x03(\tR\x06scopes\"\x0f\n" +
-	"\rWhoAmIRequest\"\xab\x01\n" +
+	"\rWhoAmIRequest\"\xe1\x01\n" +
 	"\bIdentity\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
 	"\x06issuer\x18\x03 \x01(\tR\x06issuer\x12\x18\n" +
 	"\asubject\x18\x04 \x01(\tR\asubject\x12\x16\n" +
 	"\x06groups\x18\x05 \x03(\tR\x06groups\x12-\n" +
-	"\atenants\x18\x06 \x03(\v2\x13.veho.v1.TenantRoleR\atenants\"8\n" +
+	"\atenants\x18\x06 \x03(\v2\x13.veho.v1.TenantRoleR\atenants\x12\x12\n" +
+	"\x04role\x18\a \x01(\tR\x04role\x12 \n" +
+	"\vpermissions\x18\b \x03(\tR\vpermissions\":\n" +
 	"\n" +
 	"TenantRole\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
-	"\x04role\x18\x02 \x01(\tR\x04role2c\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x14\n" +
+	"\x05roles\x18\x02 \x03(\tR\x05roles2c\n" +
 	"\vAuthService\x12T\n" +
 	"\tGetConfig\x12\x19.veho.v1.GetConfigRequest\x1a\x13.veho.v1.AuthConfig\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/auth/config2Z\n" +
 	"\x0fIdentityService\x12G\n" +

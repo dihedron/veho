@@ -103,7 +103,7 @@ func escaped(t *testing.T, p *pages, h string) {
 		"webhook":      webhookPage{Webhook: &vehov1.Webhook{Name: h, Url: h, Events: []string{h}, DisabledReason: h}, Events: []string{h}},
 		"accounts":     accountsPage{Accounts: []*vehov1.ServiceAccount{{Name: h, Role: h, State: h}}, Roles: []string{h}},
 		"account":      accountPage{Account: &vehov1.ServiceAccount{Name: h, Role: h, State: "active"}, Keys: []*vehov1.ApiKey{{Id: h, ServiceAccount: h}}},
-		"entitlements": entitlementsPage{Entitlements: []*vehov1.Entitlement{{Id: h, Kind: h, Issuer: h, Subject: h, Group: h, Role: h}}, Issuers: []string{h}},
+		"entitlements": entitlementsPage{Entitlements: []*vehov1.Entitlement{{Id: h, Kind: h, Issuer: h, Subject: h, Group: h, Roles: []string{h}}}, Issuers: []string{h}, Roles: []string{h}},
 		"settings":     &vehov1.TenantSettings{InlinePolicies: h},
 		"tenants":      []*vehov1.Tenant{{Id: h, Name: h, State: h}},
 		"tenant-admin": &vehov1.Tenant{Id: h, Name: h, State: h, Quotas: &vehov1.Quotas{MaxDestinations: 3, MinRetryInitial: durationpb.New(time.Second)}, Settings: &vehov1.TenantSettings{InlinePolicies: h}},
@@ -114,7 +114,7 @@ func escaped(t *testing.T, p *pages, h string) {
 		"job": jobPage{Live: liveJob{Job: hostileJob(h, true), Operate: true, ETag: h, Poll: true}, Filter: transferFilter{Destination: h, State: h, Written: h},
 			Transfers: []*vehov1.Transfer{{Id: h, Endpoint: h, Path: h, State: h, Object: h, Skipped: h, LastError: &vehov1.Problem{Code: h, Message: h}}},
 			Objects:   []*vehov1.Object{{Key: h, Version: h, ContentType: h, Sha256: h, Digest: h}}, NextTransfers: "/ui/?" + h, NextObjects: "/ui/?" + h},
-		"tenant":   map[string]any{"Tenants": []*vehov1.TenantRole{{Tenant: h, Role: h}}, "Next": h},
+		"tenant":   map[string]any{"Choices": []choice{{h, h}}, "Current": choice{h, h}, "Next": h},
 		"sessions": sessionsList{All: true, Sessions: []sessionRow{{ID: h, Identity: h, Tenant: h, Remote: h, UserAgent: h, Created: time.Now()}}},
 	}
 	for name, tpl := range p.page {

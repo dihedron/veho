@@ -358,6 +358,47 @@ type Filter struct {
 	Limit int
 	// Cursor is the NextCursor of the previous page.
 	Cursor string
+	// Reach, when not nil, keeps the jobs a caller reaches below the tenant
+	// scope (veho-authentication.md §3.5).
+	Reach *Reach
+}
+
+// Reach is what a caller below the tenant scope sees of the jobs: those
+// created by Creator and, with Viewers, those of the policies on which one
+// of Viewers holds view.
+type Reach struct {
+	Creator string
+	Viewers []string
+}
+
+// JobAccess is how a caller reaches a job.
+type JobAccess struct {
+	// Own: the caller created it.
+	Own bool
+	// Viewed: one of the viewers holds view on its policy.
+	Viewed bool
+	// Policy is the name of its named policy, "" for an inline one.
+	Policy string
+}
+
+// Access tells how creator and viewers reach a job; ErrNotFound when the
+// tenant has no such job.
+func (e *Engine) Access(ctx context.Context, tenant, job uuid.UUID, creator string, viewers []string) (JobAccess, error) {
+	var a JobAccess
+	err := store.InTenant(ctx, e.api, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `select j.created_by = $2, coalesce(p.name, ''),
+				p.name is not null and exists (select 1 from veho.policy_grants g
+					where g.policy = p.name and g.grantee = any($3) and g.permission = 'view')
+			from veho.jobs j left join veho.policies p on p.id = j.policy_ref where j.id = $1`, job, creator, viewers).
+			Scan(&a.Own, &a.Policy, &a.Viewed)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, ErrNotFound
+	}
+	if err != nil {
+		return a, fmt.Errorf("engine: access: %w", err)
+	}
+	return a, nil
 }
 
 // ListJobs returns a page of the tenant's jobs, newest first, without their
@@ -383,6 +424,10 @@ func (e *Engine) ListJobs(ctx context.Context, tenant uuid.UUID, f Filter) ([]Jo
 	if len(f.Labels) > 0 {
 		l, _ := json.Marshal(f.Labels)
 		q += " and j.labels @> " + arg(l) + "::jsonb"
+	}
+	if r := f.Reach; r != nil {
+		q += " and (j.created_by = " + arg(r.Creator) + ` or exists (select 1 from veho.policies p join veho.policy_grants g on g.policy = p.name
+			where p.id = j.policy_ref and g.permission = 'view' and g.grantee = any(` + arg(r.Viewers) + ")))"
 	}
 	if f.Cursor != "" {
 		at, id, err := parseCursor(f.Cursor)

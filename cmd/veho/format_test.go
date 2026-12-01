@@ -125,20 +125,20 @@ func TestFormatRefused(t *testing.T) {
 // borders, and every line is as wide as the others.
 func TestGridJoints(t *testing.T) {
 	got := printed(t, "table", false, &vehov1.Identity{Name: "oidc:https://idp#alice", Kind: "oidc",
-		Tenants: []*vehov1.TenantRole{{Tenant: "demo", Role: "admin"}, {Tenant: "platform", Role: "platform-admin"}}})
-	want := `┌─────────┬───────────────────────────┐
-│ FIELD   │ VALUE                     │
-├─────────┼───────────────────────────┤
-│ name    │ oidc:https://idp#alice    │
-├─────────┼───────────────────────────┤
-│ kind    │ oidc                      │
-├─────────┼────────────────┬──────────┤
-│ tenants │ ROLE           │ TENANT   │
-│         ├────────────────┼──────────┤
-│         │ admin          │ demo     │
-│         ├────────────────┼──────────┤
-│         │ platform-admin │ platform │
-└─────────┴────────────────┴──────────┘
+		Tenants: []*vehov1.TenantRole{{Tenant: "demo", Roles: []string{"tenant-admin", "reader"}}, {Tenant: "platform", Roles: []string{"platform-admin"}}}})
+	want := `┌─────────┬─────────────────────────────────┐
+│ FIELD   │ VALUE                           │
+├─────────┼─────────────────────────────────┤
+│ name    │ oidc:https://idp#alice          │
+├─────────┼─────────────────────────────────┤
+│ kind    │ oidc                            │
+├─────────┼──────────────────────┬──────────┤
+│ tenants │ ROLES                │ TENANT   │
+│         ├──────────────────────┼──────────┤
+│         │ tenant-admin, reader │ demo     │
+│         ├──────────────────────┼──────────┤
+│         │ platform-admin       │ platform │
+└─────────┴──────────────────────┴──────────┘
 `
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

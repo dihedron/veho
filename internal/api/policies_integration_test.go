@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"github.com/dihedron/veho/internal/authz"
 	"net/http"
 	"testing"
 	"uuid"
@@ -79,7 +80,7 @@ func TestPolicies(t *testing.T) {
 func TestGrants(t *testing.T) {
 	f := setupIdentities(t, Options{})
 	admin := f.keys["a-admin"]
-	op, opName := f.keyAs(t, &f.a, RoleOperator, "op-"+uuid.New().String()[:8])
+	op, opName := f.keyAs(t, &f.a, authz.Operator, "op-"+uuid.New().String()[:8])
 	f.rest(t, "POST", "/v1/policies", admin, map[string]any{"name": "geo", "policy": geo("g/x")})
 	grant := func(gs ...map[string]string) {
 		t.Helper()
@@ -87,11 +88,27 @@ func TestGrants(t *testing.T) {
 			t.Fatalf("set grants: %d %v", r.code, r.body)
 		}
 	}
-	if r := f.rest(t, "GET", "/v1/policies/geo", op, nil); r.code != http.StatusNotFound {
+	// an operator reads every policy, and needs a grant for the rest
+	if r := f.rest(t, "GET", "/v1/policies/geo", op, nil); r.code != http.StatusOK {
 		t.Errorf("no grant, get: %d", r.code)
 	}
-	if r := f.rest(t, "POST", "/v1/jobs", op, byRef("geo", 0)); r.code != http.StatusNotFound {
+	if r := f.rest(t, "POST", "/v1/jobs", op, byRef("geo", 0)); r.code != http.StatusForbidden {
 		t.Errorf("no grant, submit: %d", r.code)
+	}
+	// a submitter sees only the policies its grants reach
+	sub, subName := f.keyAs(t, &f.a, authz.Submitter, "sub-"+uuid.New().String()[:8])
+	if r := f.rest(t, "GET", "/v1/policies/geo", sub, nil); r.code != http.StatusNotFound {
+		t.Errorf("a submitter, no grant, get: %d", r.code)
+	}
+	if r := f.rest(t, "POST", "/v1/jobs", sub, byRef("geo", 0)); r.code != http.StatusNotFound {
+		t.Errorf("a submitter, no grant, submit: %d", r.code)
+	}
+	grant(map[string]string{"grantee": subName, "permission": "read"})
+	if r := f.rest(t, "GET", "/v1/policies/geo", sub, nil); r.code != http.StatusOK {
+		t.Errorf("a submitter, read, get: %d", r.code)
+	}
+	if r := f.rest(t, "GET", "/v1/policies/geo/grants", sub, nil); r.code != http.StatusForbidden {
+		t.Errorf("a submitter, read, grants: %d", r.code)
 	}
 	grant(map[string]string{"grantee": opName, "permission": "read"})
 	if r := f.rest(t, "GET", "/v1/policies/geo", op, nil); r.code != http.StatusOK {
@@ -131,7 +148,7 @@ func TestGrants(t *testing.T) {
 	}
 
 	// a group grant, for an OIDC member
-	f.entitle(t, "oidc", f.iss, "", "replicators", &f.a, RoleOperator)
+	f.entitle(t, "oidc", f.iss, "", "replicators", &f.a, authz.Operator)
 	grant(map[string]string{"grantee": "group:" + f.iss + "#replicators", "permission": "submit"})
 	member := f.token(t, "erin", map[string]any{"groups": []string{"replicators"}})
 	if r := f.rest(t, "POST", "/v1/jobs", member, byRef("geo", 0)); r.code != http.StatusAccepted {
@@ -145,7 +162,7 @@ func TestGrants(t *testing.T) {
 // API-T16: the tenant's inline_policies.
 func TestInlinePolicies(t *testing.T) {
 	f := setup(t, Options{})
-	op, opName := f.keyAs(t, &f.a, RoleOperator, "op-"+uuid.New().String()[:8])
+	op, opName := f.keyAs(t, &f.a, authz.Operator, "op-"+uuid.New().String()[:8])
 	setting := func(mode string) {
 		t.Helper()
 		if _, err := f.migrator.Exec(context.Background(), `update veho.tenants set settings = jsonb_build_object('inline_policies', $2::text) where id = $1`, f.a, mode); err != nil {

@@ -19,72 +19,74 @@ import (
 	"google.golang.org/grpc/peer"
 )
 
-// roles is the role each method needs (§3); a method missing here is
-// refused, so that a new method cannot be served unprotected (T-36).
-var roles = map[string]string{
-	"/veho.v1.JobService/CreateJob":     RoleOperator,
-	"/veho.v1.JobService/GetJob":        RoleViewer,
-	"/veho.v1.JobService/ListTransfers": RoleViewer,
-	"/veho.v1.JobService/ListObjects":   RoleViewer,
-	"/veho.v1.JobService/ListJobs":      RoleViewer,
-	"/veho.v1.JobService/CancelJob":     RoleOperator,
-	"/veho.v1.JobService/RetryJob":      RoleOperator,
-	"/veho.v1.JobService/WatchJob":      RoleViewer,
-	// the handlers check the grants (§5.1)
-	"/veho.v1.PolicyService/CreatePolicy":   RoleViewer,
-	"/veho.v1.PolicyService/GetPolicy":      RoleViewer,
-	"/veho.v1.PolicyService/ListPolicies":   RoleViewer,
-	"/veho.v1.PolicyService/DeletePolicy":   RoleViewer,
-	"/veho.v1.PolicyService/ValidatePolicy": RoleViewer,
-	"/veho.v1.PolicyService/GetGrants":      RoleViewer,
-	"/veho.v1.PolicyService/SetGrants":      RoleViewer,
+// permissions is the permission (entity.action, veho-authentication.md
+// §3.2) each method needs, at some scope; the handler narrows the objects to
+// that scope. A method missing here is refused, so that a new method cannot
+// be served unprotected (T-36).
+var permissions = map[string]string{
+	"/veho.v1.JobService/CreateJob":     "job.submit",
+	"/veho.v1.JobService/GetJob":        "job.read",
+	"/veho.v1.JobService/ListTransfers": "job.read",
+	"/veho.v1.JobService/ListObjects":   "job.read",
+	"/veho.v1.JobService/ListJobs":      "job.list",
+	"/veho.v1.JobService/CancelJob":     "job.cancel",
+	"/veho.v1.JobService/RetryJob":      "job.retry",
+	"/veho.v1.JobService/WatchJob":      "job.read",
 
-	"/veho.v1.EndpointService/CreateEndpoint": RoleAdmin,
-	"/veho.v1.EndpointService/GetEndpoint":    RoleViewer,
-	"/veho.v1.EndpointService/ListEndpoints":  RoleViewer,
-	"/veho.v1.EndpointService/UpdateEndpoint": RoleAdmin,
-	"/veho.v1.EndpointService/DeleteEndpoint": RoleAdmin,
-	"/veho.v1.EndpointService/TestEndpoint":   RoleAdmin,
-	// NC-5: what TestEndpoint may see
-	"/veho.v1.EndpointService/CheckEndpoint":      RoleAdmin,
-	"/veho.v1.EndpointService/ListEndpointChecks": RoleAdmin,
-	"/veho.v1.EndpointService/GetEndpointCheck":   RoleAdmin,
-	"/veho.v1.EndpointService/ListDrivers":        RoleViewer,
+	"/veho.v1.PolicyService/CreatePolicy":   "policy.create",
+	"/veho.v1.PolicyService/GetPolicy":      "policy.read",
+	"/veho.v1.PolicyService/ListPolicies":   "policy.list",
+	"/veho.v1.PolicyService/DeletePolicy":   "policy.delete",
+	"/veho.v1.PolicyService/ValidatePolicy": permInTenant,
+	"/veho.v1.PolicyService/GetGrants":      "policy.grant",
+	"/veho.v1.PolicyService/SetGrants":      "policy.grant",
 
-	"/veho.v1.SecretService/PutSecret":    RoleAdmin,
-	"/veho.v1.SecretService/GetSecret":    RoleAdmin,
-	"/veho.v1.SecretService/ListSecrets":  RoleAdmin,
-	"/veho.v1.SecretService/DeleteSecret": RoleAdmin,
+	"/veho.v1.EndpointService/CreateEndpoint": "endpoint.create",
+	"/veho.v1.EndpointService/GetEndpoint":    "endpoint.read",
+	"/veho.v1.EndpointService/ListEndpoints":  "endpoint.list",
+	"/veho.v1.EndpointService/UpdateEndpoint": "endpoint.update",
+	"/veho.v1.EndpointService/DeleteEndpoint": "endpoint.delete",
+	"/veho.v1.EndpointService/TestEndpoint":   "endpoint.test",
 
-	"/veho.v1.WebhookService/CreateWebhook":       RoleAdmin,
-	"/veho.v1.WebhookService/GetWebhook":          RoleAdmin,
-	"/veho.v1.WebhookService/ListWebhooks":        RoleAdmin,
-	"/veho.v1.WebhookService/UpdateWebhook":       RoleAdmin,
-	"/veho.v1.WebhookService/RotateWebhookSecret": RoleAdmin,
-	"/veho.v1.WebhookService/DeleteWebhook":       RoleAdmin,
-	"/veho.v1.WebhookService/TestWebhook":         RoleAdmin,
+	"/veho.v1.EndpointService/CheckEndpoint":      "endpoint.test",
+	"/veho.v1.EndpointService/ListEndpointChecks": "endpoint.test",
+	"/veho.v1.EndpointService/GetEndpointCheck":   "endpoint.test",
+	"/veho.v1.EndpointService/ListDrivers":        "endpoint.list",
 
-	"/veho.v1.TenantService/CreateTenant": RolePlatformAdmin,
-	"/veho.v1.TenantService/GetTenant":    RolePlatformAdmin,
-	"/veho.v1.TenantService/ListTenants":  RolePlatformAdmin,
-	"/veho.v1.TenantService/UpdateTenant": RolePlatformAdmin,
+	"/veho.v1.SecretService/PutSecret":    "secret.write",
+	"/veho.v1.SecretService/GetSecret":    "secret.read",
+	"/veho.v1.SecretService/ListSecrets":  "secret.list",
+	"/veho.v1.SecretService/DeleteSecret": "secret.delete",
 
-	"/veho.v1.AdminService/CreateServiceAccount":  roleScopeAdmin,
-	"/veho.v1.AdminService/ListServiceAccounts":   roleScopeAdmin,
-	"/veho.v1.AdminService/GetServiceAccount":     roleScopeAdmin,
-	"/veho.v1.AdminService/DisableServiceAccount": roleScopeAdmin,
-	"/veho.v1.AdminService/EnableServiceAccount":  roleScopeAdmin,
-	"/veho.v1.AdminService/DeleteServiceAccount":  roleScopeAdmin,
-	"/veho.v1.AdminService/CreateKey":             roleScopeAdmin,
-	"/veho.v1.AdminService/ListKeys":              roleScopeAdmin,
-	"/veho.v1.AdminService/RevokeKey":             roleScopeAdmin,
-	"/veho.v1.AdminService/CreateEntitlement":     RoleAdmin,
-	"/veho.v1.AdminService/ListEntitlements":      RoleAdmin,
-	"/veho.v1.AdminService/DeleteEntitlement":     RoleAdmin,
-	"/veho.v1.AdminService/GetSettings":           RoleAdmin,
-	"/veho.v1.AdminService/UpdateSettings":        RoleAdmin,
+	"/veho.v1.WebhookService/CreateWebhook":       "webhook.create",
+	"/veho.v1.WebhookService/GetWebhook":          "webhook.read",
+	"/veho.v1.WebhookService/ListWebhooks":        "webhook.list",
+	"/veho.v1.WebhookService/UpdateWebhook":       "webhook.update",
+	"/veho.v1.WebhookService/RotateWebhookSecret": "webhook.rotate",
+	"/veho.v1.WebhookService/DeleteWebhook":       "webhook.delete",
+	"/veho.v1.WebhookService/TestWebhook":         "webhook.test",
 
-	"/veho.v1.IdentityService/WhoAmI": roleIdentified,
+	"/veho.v1.TenantService/CreateTenant": "tenant.create",
+	"/veho.v1.TenantService/GetTenant":    "tenant.read",
+	"/veho.v1.TenantService/ListTenants":  "tenant.list",
+	"/veho.v1.TenantService/UpdateTenant": "tenant.update",
+
+	"/veho.v1.AdminService/CreateServiceAccount":  "serviceaccount.create",
+	"/veho.v1.AdminService/ListServiceAccounts":   "serviceaccount.list",
+	"/veho.v1.AdminService/GetServiceAccount":     "serviceaccount.read",
+	"/veho.v1.AdminService/DisableServiceAccount": "serviceaccount.update",
+	"/veho.v1.AdminService/EnableServiceAccount":  "serviceaccount.update",
+	"/veho.v1.AdminService/DeleteServiceAccount":  "serviceaccount.delete",
+	"/veho.v1.AdminService/CreateKey":             "serviceaccount.key-create",
+	"/veho.v1.AdminService/ListKeys":              "serviceaccount.key-list",
+	"/veho.v1.AdminService/RevokeKey":             "serviceaccount.key-revoke",
+	"/veho.v1.AdminService/CreateEntitlement":     "entitlement.create",
+	"/veho.v1.AdminService/ListEntitlements":      "entitlement.list",
+	"/veho.v1.AdminService/DeleteEntitlement":     "entitlement.delete",
+	"/veho.v1.AdminService/GetSettings":           "settings.read",
+	"/veho.v1.AdminService/UpdateSettings":        "settings.update",
+
+	"/veho.v1.IdentityService/WhoAmI": permIdentified,
 }
 
 // noTenant methods may be called by an OIDC identity that names no tenant.
@@ -142,15 +144,19 @@ type checkKey struct{}
 // the gRPC server, which believes it only from the in-process pipe (§4.4).
 const peerChainMD = "x-veho-peer-chain"
 
-// tenantMD names the tenant of a call (veho-authentication.md §4).
-const tenantMD = "x-veho-tenant"
+// tenantMD and roleMD name the tenant and the role of a call
+// (veho-authentication.md §4).
+const (
+	tenantMD = "x-veho-tenant"
+	roleMD   = "x-veho-role"
+)
 
 // credential picks the caller's credential (§4.4): a client certificate,
 // else the bearer token (an API key, a JWT-SVID or an OIDC token). It
 // returns the check that turns it into a principal, which a stream runs
 // again to re-authorise its caller.
 func (s *Server) credential(ctx context.Context) (func(context.Context) (Principal, error), error) {
-	tenant := first(ctx, tenantMD)
+	tenant, role := first(ctx, tenantMD), first(ctx, roleMD)
 	// a forwarded call authenticates by its bearer token: its certificate
 	// is the peer node's (veho-forwarding.md §2.2)
 	if chain := peerChain(ctx); len(chain) > 0 && s.ids != nil && s.ids.x509 != nil && first(ctx, forwardedMD) == "" {
@@ -159,7 +165,7 @@ func (s *Server) credential(ctx context.Context) (func(context.Context) (Princip
 			if err != nil {
 				return Principal{}, err
 			}
-			return entitle(ctx, s.api, id, tenant)
+			return entitle(ctx, s.api, id, tenant, role)
 		}, nil
 	}
 	token, ok := strings.CutPrefix(first(ctx, "authorization"), "Bearer ")
@@ -167,7 +173,7 @@ func (s *Server) credential(ctx context.Context) (func(context.Context) (Princip
 	case !ok:
 		return nil, fail(pUnauthenticated, "a credential is required")
 	case strings.HasPrefix(token, keyPrefix):
-		return func(ctx context.Context) (Principal, error) { return authenticate(ctx, s.api, token, tenant) }, nil
+		return func(ctx context.Context) (Principal, error) { return authenticate(ctx, s.api, token, tenant, role) }, nil
 	case s.ids == nil:
 		return nil, fail(pUnauthenticated, "invalid credentials")
 	}
@@ -176,7 +182,7 @@ func (s *Server) credential(ctx context.Context) (func(context.Context) (Princip
 		if err != nil {
 			return Principal{}, err
 		}
-		return entitle(ctx, s.api, id, tenant)
+		return entitle(ctx, s.api, id, tenant, role)
 	}, nil
 }
 
@@ -279,7 +285,7 @@ func (s *Server) admit(ctx context.Context, method string) (context.Context, err
 	if err != nil {
 		return nil, s.refuse(ctx, id, method, addr, p, err)
 	}
-	need, known := roles[method]
+	need, known := permissions[method]
 	if !known || !p.may(need) {
 		return nil, fail(pPermission, "not allowed")
 	}
@@ -300,7 +306,7 @@ func (s *Server) admit(ctx context.Context, method string) (context.Context, err
 	}
 	ctx = withPrincipal(ctx, p)
 	ctx = context.WithValue(ctx, checkKey{}, check)
-	ctx = audit.WithRequest(ctx, audit.Request{Principal: p.Name + "@" + tenant, Groups: p.Groups, RequestID: id})
+	ctx = audit.WithRequest(ctx, audit.Request{Principal: p.Name + "@" + tenant, Groups: p.Groups, Role: p.Role.Name, RequestID: id})
 	return ctx, nil
 }
 
@@ -323,6 +329,8 @@ func (s *Server) refuse(ctx context.Context, id, method, addr string, p Principa
 	switch {
 	case errors.Is(err, errTenantRequired): // a mistake, not an attempt
 		return fail(pTenantRequired, err.Error())
+	case errors.Is(err, errRoleRequired):
+		return fail(pRoleRequired, err.Error())
 	case errors.Is(err, errNotEntitled):
 		answer = fail(pNotEntitled, err.Error())
 	case errors.Is(err, errBadKey):
@@ -361,16 +369,20 @@ func (s *Server) stream(srv any, ss grpc.ServerStream, info *grpc.StreamServerIn
 	return toStatus(ctx, h(srv, stream{ServerStream: ss, ctx: ctx}))
 }
 
-// stillAllowed re-authenticates the caller of a stream (API-11): a key
-// revoked meanwhile ends it.
-func (s *Server) stillAllowed(ctx context.Context, role string) error {
+// stillAllowed re-authenticates the caller of a job's stream (API-11): a key
+// revoked, an entitlement deleted, or a role changed meanwhile, so that the
+// caller no longer reaches the job, ends it.
+func (s *Server) stillAllowed(ctx context.Context, t, job uuid.UUID) error {
 	check, _ := ctx.Value(checkKey{}).(func(context.Context) (Principal, error))
 	if check == nil {
 		return fail(pUnauthenticated, "the credential is no longer valid")
 	}
 	p, err := check(ctx)
-	if err != nil || !p.may(role) {
+	if err != nil || !p.may("job.read") {
 		return fail(pUnauthenticated, "the credential is no longer valid")
+	}
+	if _, err := s.reach(withPrincipal(ctx, p), t, job, "job.read"); err != nil {
+		return fail(pUnauthenticated, "the credential no longer reaches this job")
 	}
 	return nil
 }

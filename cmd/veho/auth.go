@@ -76,7 +76,7 @@ func (cmd *AuthLoginCommand) Execute([]string) error {
 		return errors.New("auth login: the API offers no CLI login")
 	}
 	l := &login{IssuerName: iss.GetName(), Issuer: iss.GetIssuer(), ClientID: iss.GetCliClientId(), Scopes: iss.GetScopes(),
-		IdPCAFile: cmd.IdPCAFile, Device: cmd.Device, Tenant: cmd.Tenant}
+		IdPCAFile: cmd.IdPCAFile, Device: cmd.Device, Tenant: cmd.Tenant, Role: cmd.As}
 	if err := signIn(ctx, l, cmd.stderr(), "", ""); err != nil {
 		return err
 	}

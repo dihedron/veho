@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/engine"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
@@ -54,7 +55,7 @@ func (s *Server) CreateJob(ctx context.Context, r *vehov1.CreateJobRequest) (*ve
 	)
 	if pr := r.GetPolicyRef(); pr != nil {
 		// submitting under a policy needs submit on it (SEC-21)
-		if err := s.pol.need(ctx, pr.GetName(), engine.PermSubmit); err != nil {
+		if err := s.pol.need(ctx, pr.GetName(), "job.submit"); err != nil {
 			return nil, err
 		}
 		ref = &engine.PolicyRef{Name: pr.GetName(), Version: int(pr.GetVersion())}
@@ -93,6 +94,32 @@ func (s *Server) job(ctx context.Context, t, id uuid.UUID) (*vehov1.Job, error) 
 // etag is the hash of a job's view.
 func etag(j *vehov1.Job) string { return vehov1.ETag(j) }
 
+// reach fails unless the caller holds perm on the job at its scope
+// (veho-authentication.md §3.5): NotFound when it cannot even read it
+// (INV-4), PermissionDenied when it can. It returns the job's access, empty
+// at the tenant scope.
+func (s *Server) reach(ctx context.Context, t, id uuid.UUID, perm string) (engine.JobAccess, error) {
+	p := principal(ctx)
+	sc := p.scope(perm)
+	if sc == authz.Tenant {
+		return engine.JobAccess{}, nil
+	}
+	a, err := s.engine.Access(ctx, t, id, p.Name, p.grantees())
+	if err != nil {
+		return a, err
+	}
+	reaches := func(sc authz.Scope) bool {
+		return sc == authz.Tenant || a.Own && sc >= authz.Own || a.Viewed && sc >= authz.Granted
+	}
+	switch {
+	case reaches(sc):
+		return a, nil
+	case reaches(p.scope("job.read")):
+		return a, fail(pPermission, "not allowed on this job")
+	}
+	return a, engine.ErrNotFound
+}
+
 // GetJob implements JobService, with the REST long poll (§5).
 func (s *Server) GetJob(ctx context.Context, r *vehov1.GetJobRequest) (*vehov1.Job, error) {
 	t, err := tenant(ctx)
@@ -101,6 +128,9 @@ func (s *Server) GetJob(ctx context.Context, r *vehov1.GetJobRequest) (*vehov1.J
 	}
 	id, err := jobID(r.GetId())
 	if err != nil {
+		return nil, err
+	}
+	if _, err := s.reach(ctx, t, id, "job.read"); err != nil {
 		return nil, err
 	}
 	wait := min(time.Duration(r.GetWait())*time.Second, maxWait)
@@ -138,6 +168,9 @@ func (s *Server) ListTransfers(ctx context.Context, r *vehov1.ListTransfersReque
 	if err != nil {
 		return nil, err
 	}
+	if _, err := s.reach(ctx, t, id, "job.read"); err != nil {
+		return nil, err
+	}
 	f := engine.TransferFilter{Destination: r.GetDestination(), State: r.GetState(), Limit: int(r.GetLimit()), Cursor: r.GetCursor()}
 	if r.Written != nil {
 		w := r.GetWritten()
@@ -164,6 +197,9 @@ func (s *Server) ListObjects(ctx context.Context, r *vehov1.ListObjectsRequest) 
 	if err != nil {
 		return nil, err
 	}
+	if _, err := s.reach(ctx, t, id, "job.read"); err != nil {
+		return nil, err
+	}
 	objs, next, err := s.engine.ListObjects(ctx, t, id, int(r.GetLimit()), r.GetCursor())
 	if err != nil {
 		return nil, err
@@ -186,6 +222,13 @@ func (s *Server) ListJobs(ctx context.Context, r *vehov1.ListJobsRequest) (*veho
 	if r.GetSince() != nil {
 		f.Since = r.GetSince().AsTime()
 	}
+	p := principal(ctx)
+	switch p.scope("job.list") {
+	case authz.Own:
+		f.Reach = &engine.Reach{Creator: p.Name}
+	case authz.Granted:
+		f.Reach = &engine.Reach{Creator: p.Name, Viewers: p.grantees()}
+	}
 	jobs, next, err := s.engine.ListJobs(ctx, t, f)
 	if err != nil {
 		return nil, err
@@ -199,15 +242,16 @@ func (s *Server) ListJobs(ctx context.Context, r *vehov1.ListJobsRequest) (*veho
 
 // CancelJob implements JobService.
 func (s *Server) CancelJob(ctx context.Context, r *vehov1.JobRef) (*vehov1.Job, error) {
-	return s.control(ctx, r, s.engine.Cancel)
+	return s.control(ctx, r, "job.cancel", s.engine.Cancel)
 }
 
-// RetryJob implements JobService.
+// RetryJob implements JobService: below the tenant scope, the caller must
+// still be allowed to submit under the job's policy (SEC-21).
 func (s *Server) RetryJob(ctx context.Context, r *vehov1.JobRef) (*vehov1.Job, error) {
-	return s.control(ctx, r, s.engine.Retry)
+	return s.control(ctx, r, "job.retry", s.engine.Retry)
 }
 
-func (s *Server) control(ctx context.Context, r *vehov1.JobRef, fn func(context.Context, uuid.UUID, uuid.UUID) error) (*vehov1.Job, error) {
+func (s *Server) control(ctx context.Context, r *vehov1.JobRef, perm string, fn func(context.Context, uuid.UUID, uuid.UUID) error) (*vehov1.Job, error) {
 	t, err := tenant(ctx)
 	if err != nil {
 		return nil, err
@@ -215,6 +259,20 @@ func (s *Server) control(ctx context.Context, r *vehov1.JobRef, fn func(context.
 	id, err := jobID(r.GetId())
 	if err != nil {
 		return nil, err
+	}
+	a, err := s.reach(ctx, t, id, perm)
+	if err != nil {
+		return nil, err
+	}
+	if perm == "job.retry" && principal(ctx).scope(perm) != authz.Tenant {
+		if a.Policy == "" {
+			err = s.pol.mayInline(ctx)
+		} else {
+			err = s.pol.need(ctx, a.Policy, "job.submit")
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := fn(ctx, t, id); err != nil {
 		return nil, err
@@ -240,10 +298,13 @@ func (s *Server) WatchJob(r *vehov1.JobRef, ss grpc.ServerStreamingServer[vehov1
 	if err != nil {
 		return err
 	}
+	if _, err := s.reach(ctx, t, id, "job.read"); err != nil {
+		return err
+	}
 	sent, checked := "", time.Now()
 	for {
 		if time.Since(checked) > s.reauth {
-			if err := s.stillAllowed(ctx, roles["/veho.v1.JobService/WatchJob"]); err != nil {
+			if err := s.stillAllowed(ctx, t, id); err != nil {
 				return err
 			}
 			checked = time.Now()

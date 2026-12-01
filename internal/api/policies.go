@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
+	"github.com/dihedron/veho/internal/authz"
 	"github.com/dihedron/veho/internal/engine"
 	"github.com/dihedron/veho/internal/policy"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -12,38 +13,50 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// policies is PolicyService (§5.1): every method checks the caller's
-// grants itself; a tenant admin may do everything.
+// policies is PolicyService (§5.1): the method's permission lets the caller
+// in; its scope says on which policies (veho-authentication.md §3.2).
 type policies struct {
 	vehov1.UnimplementedPolicyServiceServer
 	s *Server
 }
 
-// allowed is true when the caller is an admin or holds one of perms on the
-// policy name ("": the tenant-wide grants).
-func (ps policies) allowed(ctx context.Context, name string, perms ...string) (bool, error) {
-	p := principal(ctx)
-	if p.may(RoleAdmin) {
-		return true, nil
-	}
-	t, err := tenant(ctx)
-	if err != nil {
-		return false, err
-	}
-	return ps.s.engine.Permitted(ctx, t, name, p.grantees(), perms...)
+// grantsFor are the grants that give an action at the granted scope.
+var grantsFor = map[string][]string{
+	"policy.list":   {engine.PermRead, engine.PermSubmit, engine.PermView, engine.PermManage},
+	"policy.read":   {engine.PermRead, engine.PermSubmit, engine.PermView, engine.PermManage},
+	"policy.create": {engine.PermManage},
+	"policy.delete": {engine.PermManage},
+	"policy.grant":  {engine.PermManage},
+	"job.submit":    {engine.PermSubmit},
+	"job.list":      {engine.PermView},
+	"job.read":      {engine.PermView},
 }
 
-// reads are the permissions that let a caller see a policy.
-var reads = []string{engine.PermRead, engine.PermSubmit, engine.PermManage}
+// allowed is true when the caller holds perm on the policy name: every
+// policy at the tenant scope, those its grants reach at the granted one.
+func (ps policies) allowed(ctx context.Context, name, perm string) (bool, error) {
+	p := principal(ctx)
+	switch p.scope(perm) {
+	case authz.Tenant:
+		return true, nil
+	case authz.Granted:
+		t, err := tenant(ctx)
+		if err != nil {
+			return false, err
+		}
+		return ps.s.engine.Permitted(ctx, t, name, p.grantees(), grantsFor[perm]...)
+	}
+	return false, nil
+}
 
 // need fails with NotFound, as a missing policy, unless allowed (INV-4).
-func (ps policies) need(ctx context.Context, name string, perms ...string) error {
-	ok, err := ps.allowed(ctx, name, perms...)
+func (ps policies) need(ctx context.Context, name, perm string) error {
+	ok, err := ps.allowed(ctx, name, perm)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		if seen, _ := ps.allowed(ctx, name, reads...); seen {
+		if seen, _ := ps.allowed(ctx, name, "policy.read"); seen {
 			return fail(pPermission, "not allowed on this policy")
 		}
 		return engine.ErrNotFound
@@ -70,18 +83,18 @@ func spec(st *structpb.Struct) ([]byte, error) {
 	return b, nil
 }
 
-// CreatePolicy implements PolicyService: a new name needs an admin, a new
-// version manage.
+// CreatePolicy implements PolicyService: a new name needs policy.create at
+// the tenant scope, a new version policy.create on the policy.
 func (ps policies) CreatePolicy(ctx context.Context, r *vehov1.CreatePolicyRequest) (*vehov1.Policy, error) {
 	t, err := tenant(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !principal(ctx).may(RoleAdmin) {
+	if principal(ctx).scope("policy.create") != authz.Tenant {
 		if _, err := ps.s.engine.GetPolicy(ctx, t, r.GetName(), 0); err != nil {
-			return nil, fail(pPermission, "only an admin creates a policy")
+			return nil, fail(pPermission, "a new policy needs policy.create at the tenant scope")
 		}
-		if err := ps.need(ctx, r.GetName(), engine.PermManage); err != nil {
+		if err := ps.need(ctx, r.GetName(), "policy.create"); err != nil {
 			return nil, err
 		}
 	}
@@ -102,7 +115,7 @@ func (ps policies) GetPolicy(ctx context.Context, r *vehov1.GetPolicyRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	if err := ps.need(ctx, r.GetName(), reads...); err != nil {
+	if err := ps.need(ctx, r.GetName(), "policy.read"); err != nil {
 		return nil, err
 	}
 	pv, err := ps.s.engine.GetPolicy(ctx, t, r.GetName(), int(r.GetVersion()))
@@ -124,7 +137,7 @@ func (ps policies) ListPolicies(ctx context.Context, _ *vehov1.ListPoliciesReque
 	}
 	out := &vehov1.ListPoliciesResponse{}
 	for _, pv := range all {
-		if ok, err := ps.allowed(ctx, pv.Name, reads...); err != nil {
+		if ok, err := ps.allowed(ctx, pv.Name, "policy.list"); err != nil {
 			return nil, err
 		} else if !ok {
 			continue
@@ -144,7 +157,7 @@ func (ps policies) DeletePolicy(ctx context.Context, r *vehov1.PolicyName) (*veh
 	if err != nil {
 		return nil, err
 	}
-	if err := ps.need(ctx, r.GetName(), engine.PermManage); err != nil {
+	if err := ps.need(ctx, r.GetName(), "policy.delete"); err != nil {
 		return nil, err
 	}
 	return &vehov1.Empty{}, ps.s.engine.DeletePolicy(ctx, t, r.GetName())
@@ -176,7 +189,7 @@ func (ps policies) GetGrants(ctx context.Context, r *vehov1.PolicyName) (*vehov1
 	if err != nil {
 		return nil, err
 	}
-	if err := ps.need(ctx, r.GetName(), engine.PermManage); err != nil {
+	if err := ps.need(ctx, r.GetName(), "policy.grant"); err != nil {
 		return nil, err
 	}
 	gs, err := ps.s.engine.Grants(ctx, t, r.GetName())
@@ -196,7 +209,7 @@ func (ps policies) SetGrants(ctx context.Context, r *vehov1.SetGrantsRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	if err := ps.need(ctx, r.GetName(), engine.PermManage); err != nil {
+	if err := ps.need(ctx, r.GetName(), "policy.grant"); err != nil {
 		return nil, err
 	}
 	gs := make([]engine.Grant, len(r.GetGrants()))
@@ -222,11 +235,15 @@ func (ps policies) mayInline(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	p := principal(ctx)
 	switch mode {
 	case engine.InlineAll:
 		return nil
 	case engine.InlineGranted:
-		if ok, err := ps.allowed(ctx, "", engine.PermSubmitInline); err != nil || ok {
+		if p.scope("job.submit") == authz.Tenant {
+			return nil
+		}
+		if ok, err := ps.s.engine.Permitted(ctx, t, "", p.grantees(), engine.PermSubmitInline); err != nil || ok {
 			return err
 		}
 	}

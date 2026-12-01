@@ -183,7 +183,7 @@ func New(o Options) (*Server, error) {
 	mux := runtime.NewServeMux(
 		runtime.WithIncomingHeaderMatcher(func(h string) (string, bool) {
 			switch k := strings.ToLower(h); k {
-			case "authorization", "idempotency-key", "x-request-id", "if-none-match", tenantMD:
+			case "authorization", "idempotency-key", "x-request-id", "if-none-match", tenantMD, roleMD:
 				return k, true
 			}
 			return "", false

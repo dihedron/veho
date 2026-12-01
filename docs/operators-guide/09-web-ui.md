@@ -21,7 +21,7 @@ ui:
 
 ## Signing in and sessions
 
-`/ui/login` offers the configured issuers (or goes straight to the only one). After the identity provider, a person with entitlements in several tenants chooses one, and can change it from the header; a person with none is refused. The platform administrator's scope is the tenant `platform`.
+`/ui/login` offers the configured issuers (or goes straight to the only one). After the identity provider, a person with several tenants, or several roles in one, chooses a tenant and a role, and can change them from the header, which shows both; a person with none is refused. The pages offer what the role's permissions allow. The platform administrator's scope is the tenant `platform`.
 
 A session ends after `ui.session.idle` without a request, after `ui.session.absolute` in any case, on **Sign out** (which also revokes the refresh token and ends the session at the identity provider), when the identity provider's back-channel logout names it, or when it is ended from the **Sessions** page. Each person sees their own sessions there; the platform administrator sees everyone's and may end any one, which is audited (`UI_SESSION_ENDED`). Sessions are stored as the SHA-256 of their cookie, with the tokens encrypted under the KEK.
 
@@ -31,10 +31,10 @@ When the API asks for a stronger login (`step_up` on the issuer, for the methods
 
 | Who | Pages |
 | :-------------------- | :--------------------------------------------------------------------------------- |
-| Every role | Dashboard (jobs running, accepted, failed in 24 hours, the last failures); Jobs, filtered and paged; a job, with its destinations refreshed every 2 seconds while it runs, its transfers and objects; Policies and their versions; Endpoints; Sessions |
-| `operator`, `admin` | Submit a job; cancel and retry one |
+| Every role in a tenant | Dashboard (jobs running, accepted, failed in 24 hours, the last failures); Jobs, filtered and paged, as far as the role reaches; a job, with its destinations refreshed every 2 seconds while it runs, its transfers and objects; Policies and their versions; Endpoints (for the roles that read them); Sessions |
+| A role with `job.submit`, `job.cancel`, `job.retry` | Submit a job; cancel and retry one (its own, for a `submitter`) |
 | Anyone a policy's grants allow | A new policy or version in the policy editor; a policy's grants |
-| `admin` | Endpoints created and changed from a form built from the driver's schema, tested and checked (and their checks on the dashboard); Secrets; Webhooks; Service accounts and keys; Entitlements; Settings |
+| `tenant-admin` | Endpoints created and changed from a form built from the driver's schema, tested and checked (and their checks on the dashboard); Secrets; Webhooks; Service accounts and keys; Entitlements; Settings |
 | Platform administrator | Tenants (create, suspend, quotas); the platform's service accounts; everyone's sessions |
 
 The **policy editor** has two tabs over one document: a form, and the policy's JSON (*Advanced*), to paste or edit directly. The server keeps them aligned as the person types, validates the policy as the API does, and keeps the fields the form does not show. A webhook's secret and an API key are shown once, when created or rotated: copy them then. A secret's value is never shown.

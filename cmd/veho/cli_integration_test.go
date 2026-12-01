@@ -162,7 +162,7 @@ func TestCLI(t *testing.T) {
 	bt.Args.Name = tenant
 	_ = stdout(t, func() error { return bt.Execute(nil) })
 	ba := &BootstrapAPIKeyCommand{dbOptions: dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}, auditOptions: auditOptions{auditor: &audit.Recorder{}},
-		Tenant: tenant, Role: "admin", Name: "admin"}
+		Tenant: tenant, Role: "tenant-admin", Name: "admin"}
 	t.Setenv("VEHO_TOKEN", stdout(t, func() error { return ba.Execute(nil) }))
 
 	src := t.TempDir()

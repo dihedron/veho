@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"github.com/dihedron/veho/internal/authz"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -58,8 +59,8 @@ func (f *flaky) token(t *testing.T, sub string) string {
 func TestIssuerDown(t *testing.T) {
 	down := newFlaky(t)
 	f := setupIssuers(t, Options{}, oidcConf(down.URL, down.ca))
-	f.entitle(t, "oidc", down.URL, "dora", "", &f.a, RoleViewer)
-	f.entitle(t, "oidc", f.iss, "alice", "", &f.a, RoleViewer)
+	f.entitle(t, "oidc", down.URL, "dora", "", &f.a, authz.Reader)
+	f.entitle(t, "oidc", f.iss, "alice", "", &f.a, authz.Reader)
 	if r := f.rest(t, "GET", "/v1/jobs", f.keys["a-viewer"], nil); r.code != http.StatusOK {
 		t.Errorf("an API key: %d", r.code)
 	}
@@ -88,7 +89,7 @@ func TestTokenLifetime(t *testing.T) {
 	up.discovery.Store(true)
 	up.keysUp.Store(true)
 	f := setupIssuers(t, Options{}, oidcConf(up.URL, up.ca))
-	f.entitle(t, "oidc", up.URL, "dora", "", &f.a, RoleViewer)
+	f.entitle(t, "oidc", up.URL, "dora", "", &f.a, authz.Reader)
 	now := time.Now()
 	claims := func(iat, exp time.Time) map[string]any {
 		return map[string]any{"iss": up.URL, "sub": "dora", "aud": audience, "iat": iat.Unix(), "exp": exp.Unix()}

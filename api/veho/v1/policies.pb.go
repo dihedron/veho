@@ -470,7 +470,7 @@ type Grant struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// key:<name>, oidc:<issuer>#<sub>, spiffe://<id> or group:<issuer>#<group>.
 	Grantee string `protobuf:"bytes,1,opt,name=grantee,proto3" json:"grantee,omitempty"`
-	// submit, read or manage.
+	// submit, view, read or manage; submit_inline without a policy.
 	Permission    string `protobuf:"bytes,2,opt,name=permission,proto3" json:"permission,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

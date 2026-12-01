@@ -45,6 +45,8 @@ type Options struct {
 	KeyFile  string
 	// Tenant names the tenant of the calls; an API key has its own.
 	Tenant string
+	// Role names the role of the calls, among those available in the tenant.
+	Role string
 	// REST selects REST instead of gRPC.
 	REST bool
 	// Anonymous allows no credential, for the public methods (GetConfig).
@@ -57,6 +59,7 @@ type Client struct {
 	base   *url.URL
 	token  string
 	tenant string
+	role   string
 	http   *http.Client
 	conn   *grpc.ClientConn
 }
@@ -123,7 +126,7 @@ func New(o Options) (*Client, error) {
 	if token == "" && o.CertFile == "" && !o.Anonymous {
 		return nil, errors.New("client: no credential: set VEHO_TOKEN or --token-file, or give --cert-file and --key-file")
 	}
-	c := &Client{rest: o.REST, base: u, token: strings.TrimSpace(token), tenant: o.Tenant}
+	c := &Client{rest: o.REST, base: u, token: strings.TrimSpace(token), tenant: o.Tenant, role: o.Role}
 	if c.rest {
 		c.http = &http.Client{Transport: &http.Transport{TLSClientConfig: tc, ForceAttemptHTTP2: true}}
 		return c, nil
@@ -243,6 +246,9 @@ func (c *Client) outgoing(ctx context.Context, headers ...string) context.Contex
 	}
 	if c.tenant != "" {
 		ctx = metadata.AppendToOutgoingContext(ctx, "x-veho-tenant", c.tenant)
+	}
+	if c.role != "" {
+		ctx = metadata.AppendToOutgoingContext(ctx, "x-veho-role", c.role)
 	}
 	if len(headers) > 0 {
 		ctx = metadata.AppendToOutgoingContext(ctx, headers...)
@@ -366,6 +372,9 @@ func (c *Client) restCall(ctx context.Context, m protoreflect.MethodDescriptor, 
 	}
 	if c.tenant != "" {
 		hr.Header.Set("X-Veho-Tenant", c.tenant)
+	}
+	if c.role != "" {
+		hr.Header.Set("X-Veho-Role", c.role)
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		hr.Header.Set(headers[i], headers[i+1])

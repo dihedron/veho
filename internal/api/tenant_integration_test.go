@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/dihedron/veho/internal/authz"
 	"net/http"
 	"os"
 	"strings"
@@ -51,11 +52,11 @@ func TestNoCrossTenantLockout(t *testing.T) {
 	f := setupIdentities(t, Options{})
 	a, b := f.tenantName(t, f.a), f.tenantName(t, f.b)
 	alice, root := "alice-"+uuid.New().String()[:8], "root-"+uuid.New().String()[:8]
-	f.entitle(t, "oidc", f.iss, alice, "", &f.a, RoleOperator)
-	f.entitle(t, "oidc", f.iss, root, "", nil, RolePlatformAdmin)
-	bAdmin := f.key(t, &f.b, RoleAdmin, "b-admin")
+	f.entitle(t, "oidc", f.iss, alice, "", &f.a, authz.Operator)
+	f.entitle(t, "oidc", f.iss, root, "", nil, authz.PlatformAdmin)
+	bAdmin := f.key(t, &f.b, authz.TenantAdmin, "b-admin")
 	for _, sub := range []string{alice, root} {
-		if r := f.rest(t, "POST", "/v1/admin/entitlements", bAdmin, map[string]string{"kind": "oidc", "issuer": f.iss, "subject": sub, "role": "viewer"}); r.code != http.StatusOK {
+		if r := f.rest(t, "POST", "/v1/admin/entitlements", bAdmin, map[string]any{"kind": "oidc", "issuer": f.iss, "subject": sub, "roles": []string{"reader"}}); r.code != http.StatusOK {
 			t.Fatalf("b entitles %s: %d %v", sub, r.code, r.body)
 		}
 	}
@@ -74,7 +75,7 @@ func TestNoCrossTenantLockout(t *testing.T) {
 func TestTenantNaming(t *testing.T) {
 	f := setupIdentities(t, Options{})
 	alice := "alice-" + uuid.New().String()[:8]
-	f.entitle(t, "oidc", f.iss, alice, "", &f.a, RoleAdmin)
+	f.entitle(t, "oidc", f.iss, alice, "", &f.a, authz.TenantAdmin)
 	tok := f.token(t, alice, nil)
 	if code, problem, g := f.in(t, tok, ""); code != http.StatusBadRequest || problem != "tenant_required" || g != codes.InvalidArgument {
 		t.Errorf("no tenant: %d %s %v", code, problem, g)
@@ -84,7 +85,7 @@ func TestTenantNaming(t *testing.T) {
 	if err := f.migrator.QueryRow(context.Background(), "select veho.create_tenant($1)", suspended).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	f.entitle(t, "oidc", f.iss, alice, "", &id, RoleAdmin)
+	f.entitle(t, "oidc", f.iss, alice, "", &id, authz.TenantAdmin)
 	if _, err := f.migrator.Exec(context.Background(), "update veho.tenants set state = 'suspended' where id = $1", id); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,7 @@ func TestIssuersAreDistinct(t *testing.T) {
 	f := setupIssuers(t, Options{}, oidcConf(srv.URL, ca))
 	sub := "alice-" + uuid.New().String()[:8]
 	for _, iss := range []string{f.iss, srv.URL} {
-		f.entitle(t, "oidc", iss, sub, "", &f.a, RoleOperator)
+		f.entitle(t, "oidc", iss, sub, "", &f.a, authz.Submitter) // its policy reads come from its grants
 	}
 	claims := map[string]any{"iss": srv.URL, "sub": sub, "aud": audience, "groups": []string{"ops"},
 		"exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()}
@@ -149,7 +150,7 @@ func TestIssuersAreDistinct(t *testing.T) {
 func TestGroupMembersLimits(t *testing.T) {
 	f := setupIdentities(t, Options{RateLimit: rateLimit(1000, 0.01, 200, 1000)}) // two calls each
 	group := "g-" + uuid.New().String()[:8]
-	f.entitle(t, "oidc", f.iss, "", group, &f.a, RoleViewer)
+	f.entitle(t, "oidc", f.iss, "", group, &f.a, authz.Reader)
 	member := func(sub string) string { return f.token(t, sub, map[string]any{"groups": []string{group}}) }
 	for range 4 {
 		f.rest(t, "GET", "/v1/jobs", member("greedy"), nil)
@@ -166,8 +167,8 @@ func TestGroupMembersLimits(t *testing.T) {
 // (G-3, G-4).
 func TestIdempotencyPerCaller(t *testing.T) {
 	f := setup(t, Options{})
-	one, oneName := f.keyAs(t, &f.a, RoleOperator, "one-"+uuid.New().String()[:8])
-	two, _ := f.keyAs(t, &f.a, RoleOperator, "two-"+uuid.New().String()[:8])
+	one, oneName := f.keyAs(t, &f.a, authz.Operator, "one-"+uuid.New().String()[:8])
+	two, _ := f.keyAs(t, &f.a, authz.Operator, "two-"+uuid.New().String()[:8])
 	submit := func(key string) string {
 		t.Helper()
 		r := f.rest(t, "POST", "/v1/jobs", key, job("out/idem"), "Idempotency-Key", "k1")
@@ -210,7 +211,7 @@ func FuzzTenantName(f *testing.F) {
 	}
 	f.Cleanup(pool.Close)
 	f.Fuzz(func(t *testing.T, tenant string) {
-		_, err := entitle(context.Background(), pool, identity{kind: "oidc", issuer: "https://fuzz.example", subject: "nobody"}, tenant)
+		_, err := entitle(context.Background(), pool, identity{kind: "oidc", issuer: "https://fuzz.example", subject: "nobody"}, tenant, tenant)
 		if !errors.Is(err, errNotEntitled) && !errors.Is(err, errTenantRequired) {
 			t.Errorf("%q: %v", tenant, err)
 		}
