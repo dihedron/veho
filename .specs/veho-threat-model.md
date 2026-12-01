@@ -2,7 +2,7 @@
 
 This file is the threat model (STRIDE) of `veho`, version 0.1.0 of the specification. It closes OI-14: `AGENTS.md` (rule 3) asks for a threat model before the design of a complex solution is implemented, and every mitigation below is a requirement of the specification or of a topic specification, or becomes one when the affected component is specified. It is part of `veho_specification.md`.
 
-Status: reviewed 2026-11-24. Written 2026-11-21 before any implementation, from the design and from the DBOS spike (`veho-dbos-spike.md`); brought up to date at the review with OI-10 (built-in drivers compiled in) and the webhooks (T-38). The authentication design and the fit in the ligo ecosystem (backlog 37 and 38, `veho-authentication.md`, approved 2026-11-25, to be implemented) revise T-01, T-32 and T-34 and add AU-1 to AU-17 (its §11).
+Status: reviewed 2026-11-24. Written 2026-11-21 before any implementation, from the design and from the DBOS spike (`veho-dbos-spike.md`); brought up to date at the review with OI-10 (built-in drivers compiled in) and the webhooks (T-38). The authentication design and the fit in the ligo ecosystem (backlog 37 and 38, `veho-authentication.md`, approved 2026-11-25, to be implemented) revise T-01, T-32 and T-34 and add AU-1 to AU-17 (its §11); its amendment of 2026-12-01 (the permission matrix, custom roles, one role per call) adds AU-18 to AU-20 and revises AU-10 and AU-11.
 
 ## 1. Assets and actors
 

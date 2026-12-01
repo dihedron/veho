@@ -25,6 +25,7 @@
 - **The credential is never on the command line** (the process list shows it): `VEHO_TOKEN` (an API key, an OIDC token or a JWT-SVID) or `--token-file` (`VEHO_TOKEN_FILE`); or a client certificate, `--cert-file` and `--key-file` (an X.509-SVID).
 - `--api grpc|rest` (`VEHO_API`), default `grpc` (API-9). Both transports go through one generic call: for REST the client builds each request from the method's `google.api.http` annotation (the path's variables from the request, the rest in the body or the query) and decodes the answer, so the two cannot disagree on a field, and a new method needs no client code beyond its command.
 - `--timeout` [30s] per call.
+- `--role` (`VEHO_ROLE`), amended 2026-12-01: the active role, sent as `X-Veho-Role`, required when the identity has more than one in the tenant (`veho-authentication.md` §4); `veho auth login --tenant --role` stores defaults. `veho role permissions|list|show|create|update|delete` manages the tenant's roles; `veho apply` takes the kind `Role` (`name`, `permissions: [entity.action:scope, ...]`). `veho entitlement create --role` may be repeated.
 
 ## 3. Output
 
