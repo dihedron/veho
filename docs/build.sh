@@ -50,6 +50,15 @@ done
 out=build/docs work=build/docs/work
 rm -rf "$out"
 mkdir -p "$work/diagrams"
+cat >"$work/fonts.conf" <<'FONTS'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+  <dir>/data/docs/common/fonts</dir>
+  <cachedir>/tmp/fontconfig</cachedir>
+</fontconfig>
+FONTS
 
 # run IMAGE ARGS...: runs a container as the current user, with the
 # repository mounted as its working directory
@@ -57,7 +66,10 @@ run() {
 	local image="$1"
 	shift
 	# HOME: fontconfig and LaTeX need a writable cache for this user
-	"$engine" run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --env LANG=C.UTF-8 --volume "$repo:/data" --workdir /data "$image" "$@"
+	# FONTCONFIG_FILE: the documents' own faces (docs/common/fonts), for the
+	# diagrams, the charts and the PDFs alike
+	"$engine" run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --env LANG=C.UTF-8 --env FONTCONFIG_FILE=/data/$work/fonts.conf \
+		--volume "$repo:/data" --workdir /data "$image" "$@"
 }
 
 # diagrams: each docs/common/diagrams/NAME.md holds one mermaid block
@@ -81,7 +93,7 @@ last="$(awk -F, 'END { print $1 }' "$data")"
 byrtt="$work/latency-envelope-by-rtt.csv"
 { head -1 "$data" && tail -n +2 "$data" | sort -t, -k1,1 -k8,8n -k7,7 -k6,6n; } >"$byrtt"
 echo "docs: charts of $data"
-"$engine" run --rm --volume "$repo:/data" --workdir /data "$GNUPLOT_IMAGE" sh -c \
+"$engine" run --rm --env FONTCONFIG_FILE="/data/$work/fonts.conf" --volume "$repo:/data" --workdir /data "$GNUPLOT_IMAGE" sh -c \
 	"apt-get update -qq >/dev/null && { log=\$(DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $GNUPLOT_PACKAGE 2>&1) || { echo \"\$log\" >&2; exit 1; }; } &&
 	gnuplot -e \"data='$data'; byrtt='$byrtt'; out='$work/diagrams'; last='$last'; version='$(awk -F, 'END { print $2 }' "$data")';
 		rtts='$(csvcol 6 "$last")'; jitters='$(csvcol 7 "$last")'; commits='$(csvcol 1)'; versions='$(csvcol 2)'\" docs/common/plots/latency-envelope.gp &&

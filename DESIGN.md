@@ -306,6 +306,12 @@ Firm and compact; the primary is the only filled one.
 ### Copies Meter (signature)
 12px by 8px segments (20px by 10px on the job page), 2px apart, 2px radius, followed by `done/total` (`done of total` on the job page) in slate tabular figures. In the jobs table and the dashboard there is one segment per copy the job counts, copied or not yet. On the job page there is one segment per destination in its own state; a cancelled destination counts as failed. **Copied:** solid green. **Copying:** solid indigo that breathes between 100% and 40% opacity (1.6s, ease-out-expo, alternate). **Failed:** a red outline with red 135-degree hatching, so failure reads without colour. **Waiting:** a 1.5px grey outline, empty. The meter is an `img` with an accessible name that counts each state ("3 destinations: 1 copied, 1 copying, 1 failed"; a waiting segment is read as "not copied").
 
+## Brand and Print
+
+**The mark.** An indigo (`#635BFF`) rounded tile, 64-unit square with a 15-unit radius, carrying a white v (7.5-unit round strokes) whose right arm ends in a green (`#1F9D55`) dot ringed in indigo: veho carries, and a copy landed. It is flat, two colours and white, and reads from 16px up, on light and dark grounds alike (`internal/ui/web/static/veho-symbol.svg`, also the favicon). The lockup sets it beside the wordmark "veho" in Source Sans 3 Bold, ink `#1A1F36`, 18 units after the tile (`docs/common/artwork/veho-logo.svg`, text outlined). Never recolour, outline, shadow or rotate the mark, and never set the wordmark without it.
+
+**The PDF guides** follow this system in print: Source Sans 3 for text and headings at 11pt, JetBrains Mono for code at 0.85; ink headings with indigo numbers; indigo `#5851EC` links; tables one size smaller with `#F6F8FA` stripes and `#D0D6DE` rules; code on `#F6F8FA`; captions slate. Diagrams use indigo-tinted nodes (`#EEEDFF`, border `#635BFF`), slate lines and grey lifelines; charts draw their series in indigo, green, amber, blue, light indigo and slate, the threshold in `#DF1B41`. The settings live in `docs/common/defaults.yaml`, `mermaid.json` and `plots/latency-envelope.gp`.
+
 ## Do's and Don'ts
 
 ### Do:
