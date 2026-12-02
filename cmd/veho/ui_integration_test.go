@@ -222,7 +222,7 @@ func TestUILogin(t *testing.T) {
 	l.corp.Set("bob", "1", time.Hour)
 	bob := l.browser(t)
 	p = bob.login("/ui/login/corp?next=/ui/sessions")
-	if !strings.HasPrefix(p.url.Path, "/ui/tenant") || strings.Contains(p.body, "checked") || !strings.Contains(p.body, l.tenants[1]) {
+	if !strings.HasPrefix(p.url.Path, "/ui/tenant") || strings.Contains(strings.ReplaceAll(p.body, "aria-checked", ""), "checked") || !strings.Contains(p.body, l.tenants[1]) {
 		t.Fatalf("the tenant choice: %s %s", p.url, p.body)
 	}
 	if got := bob.post("/ui/tenant", url.Values{"choice": {"not-mine/reader"}}, p); got.code != http.StatusForbidden {
