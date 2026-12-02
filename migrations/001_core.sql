@@ -774,8 +774,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON veho.managed_access TO veho_api;
 CREATE TABLE veho.entitlements (
 	id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	tenant_id  uuid REFERENCES veho.tenants (id),
-	-- local: a local user of a development database, whose issuer is 'local'
-	kind       text NOT NULL CHECK (kind IN ('oidc', 'spiffe', 'local')),
+	-- local: a local user of a development database, whose issuer is 'local';
+	-- ldap: a person of a directory, whose issuer is the directory's name
+	kind       text NOT NULL CHECK (kind IN ('oidc', 'spiffe', 'local', 'ldap')),
 	issuer     text NOT NULL CHECK (issuer <> ''),
 	subject    text CHECK (subject <> ''),
 	"group"    text CHECK ("group" <> ''),
@@ -787,6 +788,7 @@ CREATE TABLE veho.entitlements (
 	-- built in or the tenant's own (check_roles)
 	roles      text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 16),
 	CHECK (kind <> 'local' OR (issuer = 'local' AND subject_pattern IS NULL)),
+	CHECK (kind <> 'ldap' OR (issuer <> 'local' AND subject_pattern IS NULL)),
 	created_at timestamptz NOT NULL DEFAULT now(),
 	CHECK (num_nonnulls(subject, "group", subject_pattern) = 1),
 	CHECK (subject_pattern IS NULL OR (kind = 'spiffe' AND tenant_id IS NOT NULL)),
@@ -1264,7 +1266,7 @@ CREATE TABLE veho.local_users (
 -- an access token: the SHA-256 of its secret, never the secret (DM-5)
 CREATE TABLE veho.password_tokens (
 	sha256     bytea PRIMARY KEY CHECK (length(sha256) = 32),
-	kind       text NOT NULL CHECK (kind IN ('local')),
+	kind       text NOT NULL CHECK (kind IN ('local', 'ldap')),
 	issuer     text NOT NULL,
 	subject    text NOT NULL,
 	username   text NOT NULL,
@@ -1397,12 +1399,18 @@ CREATE FUNCTION veho.password_token_revoke(p_sha256 bytea) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
 AS $$ UPDATE veho.password_tokens SET revoked_at = coalesce(revoked_at, now()) WHERE sha256 = p_sha256 $$;
 
+-- password_token_checked records a directory's re-check of a token: its
+-- person's groups now (veho-deployment-modes.md §6)
+CREATE FUNCTION veho.password_token_checked(p_sha256 bytea, p_groups text[]) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$ UPDATE veho.password_tokens SET groups = p_groups, checked_at = now() WHERE sha256 = p_sha256 AND kind = 'ldap' $$;
+
 REVOKE ALL ON FUNCTION veho.local_user_login(text), veho.local_user_create(text, text, boolean), veho.local_user_list(),
 	veho.local_user_set_password(text, text, boolean, bytea, bytea), veho.local_user_disable(text, boolean), veho.local_user_delete(text),
 	veho.password_token_create(bytea, text, text, text, text, text[], interval), veho.password_token_use(bytea),
-	veho.password_token_revoke(bytea) FROM PUBLIC;
+	veho.password_token_revoke(bytea), veho.password_token_checked(bytea, text[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION veho.local_user_login(text), veho.local_user_create(text, text, boolean), veho.local_user_list(),
 	veho.local_user_set_password(text, text, boolean, bytea, bytea), veho.local_user_disable(text, boolean), veho.local_user_delete(text),
 	veho.password_token_create(bytea, text, text, text, text, text[], interval), veho.password_token_use(bytea),
-	veho.password_token_revoke(bytea) TO veho_api;
+	veho.password_token_revoke(bytea), veho.password_token_checked(bytea, text[]) TO veho_api;
 

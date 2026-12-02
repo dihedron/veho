@@ -309,6 +309,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	if s.o.Development {
 		names = append(slices.Clone(names), localIssuer)
 	}
+	names = append(slices.Clone(names), s.o.Directories...)
 	if len(names) == 1 {
 		http.Redirect(w, r, "/ui/login/"+url.PathEscape(names[0])+"?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
@@ -320,8 +321,8 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 // the sealed login cookie, nothing in the database, and off to the issuer.
 func (s *Server) loginStart(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("issuer")
-	if name == localIssuer && s.o.Development {
-		s.localForm(w, r, "")
+	if s.password(name) {
+		s.localForm(w, r, name, "")
 		return
 	}
 	is, ok := s.issuers[name]
@@ -372,6 +373,8 @@ type tokens struct {
 	Refresh string    `json:"r,omitempty"`
 	ID      string    `json:"i,omitempty"`
 	Expiry  time.Time `json:"e"`
+	// User is a password sign-in's username, the person's name in the header.
+	User string `json:"u,omitempty"`
 }
 
 // callback is GET /ui/callback/{issuer} (veho-authentication.md §6.1).

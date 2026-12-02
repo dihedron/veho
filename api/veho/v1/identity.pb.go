@@ -515,10 +515,10 @@ func (*WhoAmIRequest) Descriptor() ([]byte, []int) {
 
 type Identity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The identity's name: key:<service account>, oidc:<issuer>#<sub> or a
-	// SPIFFE ID.
+	// The identity's name: key:<service account>, oidc:<issuer>#<sub>, a
+	// SPIFFE ID, local:<username> or ldap:<directory>#<entry's identifier>.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// api_key, oidc or spiffe.
+	// api_key, oidc, spiffe, local or ldap.
 	Kind    string   `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	Issuer  string   `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	Subject string   `protobuf:"bytes,4,opt,name=subject,proto3" json:"subject,omitempty"`

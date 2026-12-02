@@ -39,6 +39,10 @@ veho bootstrap localuser admin --platform-admin
 
 A platform administrator manages the others on the **Local users** page, or with `veho localuser create|list|disable|enable|delete|set-password` (the password from `--password-file` or `--stdin`, never an argument). A new user, and one whose password was reset, must change it at the next sign-in; a reset, a disable and a delete end the user's sessions. Entitle a local user as any identity, with kind `local`, issuer `local` and the username as subject. `veho auth login` asks a local user for the username and the password on the terminal, without echo; the token lasts 8 hours. Sign-ins are limited per address, and slowed per username after failures, never locked.
 
+### LDAP directories
+
+A node with `api.ldap` (modes `full` and `single`) offers each directory on `/ui/login`, beside the OIDC issuers; the UI needs no client of its own for them, and `ui.issuers` may then be empty. The form takes the directory's username and password; the account menu names the person by the username, with the identity's name (`ldap:<directory>#<entry's identifier>`) under it. The session lasts as long as its token, 8 hours at most, and ends at once when the directory's re-check finds the person gone. The password is changed in the directory, not in veho.
+
 ## The pages
 
 | Who | Pages |

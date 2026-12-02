@@ -132,11 +132,16 @@ func TestUIKeycloak(t *testing.T) {
 	b.Do(chromedp.Navigate(c1 + "/ui/"))
 	b.WaitFor(`!!document.querySelector('button[hx-post="/ui/logout"]')`, 30*time.Second)
 	b.Eval(`(() => { document.querySelector('button[hx-post="/ui/logout"]').click(); return ""; })()`)
-	// Keycloak's session ends too: back at /ui/login, the only issuer asks
-	// for the password again (Keycloak may first ask to confirm the logout)
-	b.WaitFor(`!!document.querySelector("#username, #kc-logout")`, 30*time.Second)
+	// Keycloak's session ends too: back at /ui/login (a choice, when the lab's
+	// directory is up too), Keycloak asks for the password again (it may
+	// first ask to confirm the logout)
+	b.WaitFor(`!!document.querySelector("#username, #kc-logout, a[href^='/ui/login/lab']")`, 30*time.Second)
 	if b.Eval(`String(!!document.querySelector("#kc-logout"))`) == "true" {
 		b.Do(chromedp.Click(chromedp.CSS("#kc-logout")))
+		b.WaitFor(`!!document.querySelector("#username, a[href^='/ui/login/lab']")`, 30*time.Second)
+	}
+	if b.Eval(`String(!!document.querySelector("a[href^='/ui/login/lab']"))`) == "true" {
+		b.Do(chromedp.Click(chromedp.CSS(`a[href^="/ui/login/lab"]`)))
 		b.WaitFor(`!!document.querySelector("#username")`, 30*time.Second)
 	}
 	if n := sessions(); n != before {
@@ -163,7 +168,8 @@ func enter(t *testing.T, b *labtest.Tab, tenant, want string) {
 	t.Helper()
 	b.WaitFor(`location.pathname === "/ui/tenant" || (document.querySelector("h1") && document.querySelector("h1").textContent === `+fmt.Sprintf("%q", want)+`)`, 30*time.Second)
 	if b.Eval(`location.pathname`) == "/ui/tenant" {
-		b.Do(chromedp.Click(chromedp.CSS(`input[name="tenant"][value=`+fmt.Sprintf("%q", tenant)+`]`)), chromedp.Click(chromedp.CSS(`form[hx-post="/ui/tenant"] button[type="submit"]`)))
+		// a choice is a tenant and a role: the first of the tenant's
+		b.Do(chromedp.Click(chromedp.CSS(`input[name="choice"][value^=`+fmt.Sprintf("%q", tenant+"/")+`]`)), chromedp.Click(chromedp.CSS(`form[hx-post="/ui/tenant"] button[type="submit"]`)))
 	}
 	b.WaitFor(`document.querySelector("h1") && document.querySelector("h1").textContent === `+fmt.Sprintf("%q", want), 30*time.Second)
 }

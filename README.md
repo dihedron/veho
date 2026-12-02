@@ -8,7 +8,17 @@ A client submits the URL of an object that is already available to the service (
 
 ## Status
 
-**0.6.2, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+**0.7.0, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+
+New in 0.7.0:
+
+- **Three deployment modes** (`mode`, `veho-deployment-modes.md`): `full` (three regions, the default), `single` (one node and one PostgreSQL, productive, which grows into `full` on the same database by configuration) and `development` (one node, loopback, a database marked for good by `veho migrate --development`, a banner and an hourly warning). The metric `veho_mode` and the start log say which. Setup Guide, *A single node* and *The development mode*.
+- **Sign-in by password to LDAP directories** in `full` and `single` (`api.ldap`): `ldaps://` or StartTLS only, the person's entry searched by a service account and bound with the password, groups read; one answer for every refusal; an 8-hour revocable token, the person looked up again every 5 minutes (gone: the token ends; groups: updated). Entitlements of kind `ldap`, by entry or group; `veho auth login [--issuer]` and a form per directory in the Web UI.
+- **Local users** in `development`: `veho localuser`, `veho bootstrap localuser`, the Web UI's Local users page and change of password, Argon2id hashes, limits per address and username.
+- **`test/dev/dev.sh`**: veho in the development mode on one host with a PostgreSQL container, in one command; `test/dev/check.sh` and `test/single/check.sh` kill the node and PostgreSQL mid-copy and grow a single node into two full ones, in CI.
+- **The lab** has a directory (`lab.sh ldap up`): the six nodes sign people in against it (`TestLDAPLab`).
+
+**Before upgrading from 0.6.x:** the schema changed in place (local users, password tokens, the deployment's mark, the entitlement kinds `local` and `ldap`): start from an empty database. `mode` defaults to `full`, as before.
 
 New in 0.6.2:
 
@@ -64,6 +74,7 @@ Known limits of this version (numbers of `.specs/veho-backlog.md`):
 - The `oci` driver is tested on the lab with zot, CNCF distribution and Docker Hub (AC-28), not yet with Nexus or Harbor; it needs chunked uploads and does not mount blobs across repositories.
 - The latency envelope is measured from 25 to 200 ms; 400 and 800 ms, and phase B, are still to be run; the state store's 24-hour stability over the real WAN and an eight-hour chaos soak are still to be run (3, 18, 28).
 - Packaging for Rocky/Alma has no SELinux policy yet (42).
+- Single sign-on by Kerberos (SPNEGO) is planned; a directory's people type their password (58).
 
 The work agreed for later is in `.specs/veho-backlog.md`.
 

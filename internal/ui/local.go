@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 )
 
 // Sign-in by password in the Web UI (.specs/veho-deployment-modes.md §5):
-// local users of a development deployment.
+// local users of a development deployment, people of an LDAP directory.
 
 // localIssuer is the password sign-in of local users, as GetConfig names it.
 const localIssuer = "local"
@@ -23,8 +24,14 @@ const localIssuer = "local"
 // §7.3): a random value, also in the form, that a cross-site post lacks.
 const preLoginCookie = "__Host-veho_prelogin"
 
-// localForm is GET /ui/login/local: the form, with a fresh pre-login value.
-func (s *Server) localForm(w http.ResponseWriter, r *http.Request, failed string) {
+// password is whether issuer is a sign-in by password of this node.
+func (s *Server) password(issuer string) bool {
+	return (issuer == localIssuer && s.o.Development) || slices.Contains(s.o.Directories, issuer)
+}
+
+// localForm is GET /ui/login/{issuer} of a sign-in by password: the form,
+// with a fresh pre-login value.
+func (s *Server) localForm(w http.ResponseWriter, r *http.Request, issuer, failed string) {
 	v := random()
 	setCookie(w, preLoginCookie, v, int(loginTTL.Seconds()), http.SameSiteStrictMode)
 	status := http.StatusOK
@@ -32,14 +39,16 @@ func (s *Server) localForm(w http.ResponseWriter, r *http.Request, failed string
 		status = http.StatusUnauthorized
 	}
 	s.page(w, r, status, "login-local", Page{Title: "Sign in", Development: s.o.Development,
-		Content: map[string]string{"Next": destination(r.URL.Query().Get("next")), "PreLogin": v, "Error": failed}})
+		Content: map[string]string{"Next": destination(r.URL.Query().Get("next")), "PreLogin": v, "Error": failed, "Issuer": issuer,
+			"Local": map[bool]string{true: "yes"}[issuer == localIssuer]}})
 }
 
 // localLogin is POST /ui/login/{issuer}: the password checked by the API,
 // then a session holding its token, as an OIDC login's would.
 func (s *Server) localLogin(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if r.PathValue("issuer") != localIssuer || !s.o.Development {
+	issuer := r.PathValue("issuer")
+	if !s.password(issuer) {
 		s.message(w, r, http.StatusNotFound, "Sign in", "There is no such sign-in.")
 		return
 	}
@@ -49,14 +58,15 @@ func (s *Server) localLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, preLoginCookie, "", -1, http.SameSiteStrictMode)
+	username := strings.TrimSpace(r.PostFormValue("username"))
 	md := metadata.Pairs("x-forwarded-for", clientIP(r), "x-request-id", requestID(ctx))
 	resp, err := vehov1.NewAuthServiceClient(s.conn).PasswordLogin(metadata.NewOutgoingContext(ctx, md),
-		&vehov1.PasswordLoginRequest{Issuer: localIssuer, Username: strings.TrimSpace(r.PostFormValue("username")), Password: r.PostFormValue("password")})
+		&vehov1.PasswordLoginRequest{Issuer: issuer, Username: username, Password: r.PostFormValue("password")})
 	if err != nil {
-		s.localForm(w, r, "Wrong username or password, or too many attempts: try again.")
+		s.localForm(w, r, issuer, "Wrong username or password, or too many attempts: try again.")
 		return
 	}
-	t := tokens{Access: resp.GetAccessToken(), Expiry: time.Now().Add(time.Duration(resp.GetExpiresInSeconds()) * time.Second)}
+	t := tokens{Access: resp.GetAccessToken(), Expiry: time.Now().Add(time.Duration(resp.GetExpiresInSeconds()) * time.Second), User: username}
 	who, err := vehov1.NewIdentityServiceClient(s.conn).WhoAmI(metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+t.Access,
 		"x-forwarded-for", clientIP(r))), &vehov1.WhoAmIRequest{})
 	if err != nil {
@@ -68,13 +78,13 @@ func (s *Server) localLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cookie := random()
-	if err := s.createSession(ctx, cookie, localIssuer, who, "", t, r); err != nil {
+	if err := s.createSession(ctx, cookie, issuer, who, "", t, r); err != nil {
 		slog.ErrorContext(ctx, "ui: create a session", "error", err)
 		s.message(w, r, http.StatusServiceUnavailable, "Sign in", "The session cannot be created. Try again later.")
 		return
 	}
 	s.o.Audit.Emit(ctx, audit.Event{Action: "UI_LOGIN", Outcome: audit.Success, Principal: who.GetName(), ResourceType: "session",
-		Details: map[string]string{"issuer": localIssuer, "remote": clientIP(r)}})
+		Details: map[string]string{"issuer": issuer, "remote": clientIP(r)}})
 	setCookie(w, sessionCookie, cookie, 0, http.SameSiteStrictMode)
 	if cs := choices(who); len(cs) == 1 {
 		if err := s.setTenant(ctx, hash(cookie), cs[0]); err != nil {
@@ -123,7 +133,7 @@ func (s *Server) passwordChange(w http.ResponseWriter, r *http.Request) {
 	go2(w, r, "/ui/")
 }
 
-// logoutLocal revokes a local session's token at the API.
+// logoutLocal revokes a password session's token at the API.
 func (s *Server) logoutLocal(r *http.Request, sess *session) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()

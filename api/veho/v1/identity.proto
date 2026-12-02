@@ -17,8 +17,9 @@ service AuthService {
   rpc GetConfig(GetConfigRequest) returns (AuthConfig) {
     option (google.api.http) = {get: "/v1/auth/config"};
   }
-  // PasswordLogin signs a local user (development) in, and gives an access
-  // token of 8 hours; Unimplemented where the mode has no password sign-in.
+  // PasswordLogin signs a local user (development) or a person of an LDAP
+  // directory (full, single) in, and gives an access token of 8 hours;
+  // Unimplemented where the node has no password sign-in.
   rpc PasswordLogin(PasswordLoginRequest) returns (PasswordLoginResponse) {
     option (google.api.http) = {post: "/v1/auth/password:login" body: "*"};
   }
@@ -88,10 +89,10 @@ service IdentityService {
 message WhoAmIRequest {}
 
 message Identity {
-  // The identity's name: key:<service account>, oidc:<issuer>#<sub> or a
-  // SPIFFE ID.
+  // The identity's name: key:<service account>, oidc:<issuer>#<sub>, a
+  // SPIFFE ID, local:<username> or ldap:<directory>#<entry's identifier>.
   string name = 1;
-  // api_key, oidc or spiffe.
+  // api_key, oidc, spiffe, local or ldap.
   string kind = 2;
   string issuer = 3;
   string subject = 4;

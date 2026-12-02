@@ -123,6 +123,7 @@ type API struct {
 	TLS        TLS       `yaml:"tls"`
 	MaxWatches int       `yaml:"max_watches"`
 	OIDC       []OIDC    `yaml:"oidc"`
+	LDAP       []LDAP    `yaml:"ldap"`
 	SPIFFE     SPIFFE    `yaml:"spiffe"`
 	RateLimit  RateLimit `yaml:"rate_limit"`
 	Keys       Keys      `yaml:"keys"`
@@ -177,6 +178,35 @@ type OIDC struct {
 	// StepUp, when set, is what the sensitive methods need of a token of
 	// this issuer (§5, RFC 9470).
 	StepUp *StepUp `yaml:"step_up"`
+}
+
+// LDAP is a directory people sign in to by password, in modes full and
+// single (veho-deployment-modes.md §6): an issuer of its own, by Name.
+type LDAP struct {
+	// Name is the issuer of its identities, ldap:<name>#<id>: [a-z0-9-],
+	// unique among api.oidc and api.ldap, and not "local".
+	Name string `yaml:"name"`
+	// URL is ldaps://host[:port], or ldap://host[:port] with StartTLS.
+	URL      string `yaml:"url"`
+	StartTLS bool   `yaml:"start_tls"`
+	// CAFile verifies the directory's certificate; empty, the system's roots.
+	CAFile string `yaml:"ca_file"`
+	// BindDN and the file of its password (mode 0600): the service account
+	// that searches.
+	BindDN           string `yaml:"bind_dn"`
+	BindPasswordFile string `yaml:"bind_password_file"`
+	UserBase         string `yaml:"user_base"`
+	// UserFilter finds the entry of {username}, escaped (RFC 4515).
+	UserFilter string `yaml:"user_filter"`
+	// IDAttribute is the entry's stable identifier; default entryUUID.
+	IDAttribute string `yaml:"id_attribute"`
+	// GroupBase, empty: no groups. GroupFilter finds the groups of {dn}
+	// (or {username}); default (member={dn}). GroupAttribute names a group;
+	// default cn.
+	GroupBase      string        `yaml:"group_base"`
+	GroupFilter    string        `yaml:"group_filter"`
+	GroupAttribute string        `yaml:"group_attribute"`
+	Timeout        time.Duration `yaml:"timeout"`
 }
 
 // StepUp is a token's acr, one of ACRValues, and its auth_time, at most
@@ -498,6 +528,9 @@ func (c *Config) validate() error {
 		check(o.Audience != "", "api.oidc[%d].audience is required", i)
 		issuers[o.Issuer] = true
 	}
+	for i := range c.API.LDAP {
+		errs = append(errs, c.API.LDAP[i].validate(i, names)...)
+	}
 	errs = append(errs, c.validateUI(names)...)
 	domains := map[string]bool{}
 	for i, td := range c.API.SPIFFE.TrustDomains {
@@ -511,6 +544,42 @@ func (c *Config) validate() error {
 		check(err == nil, "metrics.listen %q: want host:port or off", c.Metrics.Listen)
 	}
 	return errors.Join(errs...)
+}
+
+// validate checks a directory and completes its defaults; names are the
+// issuers' names so far, which it joins.
+func (l *LDAP) validate(i int, names map[string]bool) []error {
+	var errs []error
+	check := func(ok bool, format string, args ...any) {
+		if !ok {
+			errs = append(errs, fmt.Errorf("api.ldap[%d]"+format, append([]any{i}, args...)...))
+		}
+	}
+	check(issuerName.MatchString(l.Name) && !names[l.Name] && l.Name != "local", ".name %q: [a-z0-9-], up to 32, required, unique among api.oidc and api.ldap, not local", l.Name)
+	names[l.Name] = true
+	u, err := url.Parse(l.URL)
+	ok := err == nil && u.Hostname() != "" && (u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.User == nil
+	check(ok && (u.Scheme == "ldaps" && !l.StartTLS || u.Scheme == "ldap" && l.StartTLS),
+		".url %q: want ldaps://host[:port], or ldap://host[:port] with start_tls (plain LDAP is refused)", l.URL)
+	check(l.BindDN != "" && l.BindPasswordFile != "", ": bind_dn and bind_password_file are required")
+	check(l.UserBase != "" && strings.Count(l.UserFilter, "{username}") > 0 && strings.HasPrefix(l.UserFilter, "("),
+		": user_base and a user_filter with {username}, in parentheses, are required")
+	if l.IDAttribute == "" {
+		l.IDAttribute = "entryUUID"
+	}
+	if l.GroupFilter == "" {
+		l.GroupFilter = "(member={dn})"
+	}
+	if l.GroupAttribute == "" {
+		l.GroupAttribute = "cn"
+	}
+	check(strings.HasPrefix(l.GroupFilter, "(") && (strings.Contains(l.GroupFilter, "{dn}") || strings.Contains(l.GroupFilter, "{username}")),
+		".group_filter %q: want a filter with {dn} or {username}", l.GroupFilter)
+	if l.Timeout == 0 {
+		l.Timeout = 5 * time.Second
+	}
+	check(l.Timeout > 0 && l.Timeout <= time.Minute, ".timeout %v: want up to 1m", l.Timeout)
+	return errs
 }
 
 // validateUI checks the ui section; apiIssuers are the names of api.oidc.
@@ -528,7 +597,7 @@ func (c *Config) validateUI(apiIssuers map[string]bool) []error {
 	o, err := url.Parse(u.ExternalOrigin)
 	check(err == nil && o.Scheme == "https" && o.Hostname() != "" && o.Path == "" && o.RawQuery == "" && o.User == nil && o.Fragment == "",
 		"ui.external_origin %q: want https://host[:port]", u.ExternalOrigin)
-	check(len(u.Issuers) > 0 || c.Mode == ModeDevelopment, "ui.issuers: at least one is required")
+	check(len(u.Issuers) > 0 || c.Mode == ModeDevelopment || len(c.API.LDAP) > 0, "ui.issuers: at least one is required, without api.ldap")
 	seen := map[string]bool{}
 	for i := range u.Issuers {
 		is := &c.UI.Issuers[i]
@@ -545,7 +614,8 @@ func (c *Config) validateUI(apiIssuers map[string]bool) []error {
 }
 
 // validateMode checks what the mode allows (veho-deployment-modes.md §3):
-// in development, a loopback listener unless allow_remote, and no OIDC.
+// in development, a loopback listener unless allow_remote, and no OIDC or
+// LDAP.
 func (c *Config) validateMode() []error {
 	switch c.Mode {
 	case ModeFull, ModeSingle:
@@ -563,6 +633,9 @@ func (c *Config) validateMode() []error {
 	}
 	if len(c.API.OIDC) > 0 {
 		errs = append(errs, errors.New("api.oidc: mode development signs people in with local users only"))
+	}
+	if len(c.API.LDAP) > 0 {
+		errs = append(errs, errors.New("api.ldap: mode development signs people in with local users only"))
 	}
 	return errs
 }

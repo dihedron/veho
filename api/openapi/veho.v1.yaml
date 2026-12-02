@@ -525,7 +525,9 @@ components:
         kind:
           type: string
           title: kind
-          description: oidc or spiffe.
+          description: |-
+            oidc, spiffe or ldap (local: a development database's, made by veho
+             bootstrap localuser).
         issuer:
           type: string
           title: issuer
@@ -660,12 +662,12 @@ components:
           type: string
           title: name
           description: |-
-            The identity's name: key:<service account>, oidc:<issuer>#<sub> or a
-             SPIFFE ID.
+            The identity's name: key:<service account>, oidc:<issuer>#<sub>, a
+             SPIFFE ID, local:<username> or ldap:<directory>#<entry's identifier>.
         kind:
           type: string
           title: kind
-          description: api_key, oidc or spiffe.
+          description: api_key, oidc, spiffe, local or ldap.
         issuer:
           type: string
           title: issuer
@@ -1923,8 +1925,9 @@ paths:
         - veho.v1.AuthService
       summary: PasswordLogin
       description: |-
-        PasswordLogin signs a local user (development) in, and gives an access
-         token of 8 hours; Unimplemented where the mode has no password sign-in.
+        PasswordLogin signs a local user (development) or a person of an LDAP
+         directory (full, single) in, and gives an access token of 8 hours;
+         Unimplemented where the node has no password sign-in.
       operationId: veho.v1.AuthService.PasswordLogin
       requestBody:
         content:

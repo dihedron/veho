@@ -63,6 +63,19 @@ Every key of `veho.yaml`. Durations are Go durations (`30s`, `168h`). A node ref
 | `api.oidc[].scopes` | `openid offline_access` | The scopes the CLI asks for; `offline_access` gives the refresh token |
 | `api.oidc[].step_up.acr_values` | none (no step-up) | The `acr` values one of which a token needs to call a sensitive method (changing secrets, endpoints, webhooks, entitlements, service accounts and keys, grants, settings, tenants) |
 | `api.oidc[].step_up.max_age` | (required with `acr_values`) | How old the token's `auth_time` may be for a sensitive method |
+| `api.ldap[].name` | (required) | A directory people sign in to by password (modes `full` and `single`): its name, `[a-z0-9-]` up to 32, unique among `api.oidc` and `api.ldap`, not `local`; the issuer of its identities, `ldap:<name>#<id>` |
+| `api.ldap[].url` | (required) | `ldaps://host[:port]`, or `ldap://host[:port]` with `start_tls`; plain LDAP is refused |
+| `api.ldap[].start_tls` | `false` | StartTLS on an `ldap://` URL (required there) |
+| `api.ldap[].ca_file` | the system's roots | The CA that signed the directory's certificate |
+| `api.ldap[].bind_dn` | (required) | The service account that searches the directory; it needs no right but searching |
+| `api.ldap[].bind_password_file` | (required) | The file with the service account's password, mode `0600` or tighter, read at start, never logged |
+| `api.ldap[].user_base` | (required) | Where people are searched |
+| `api.ldap[].user_filter` | (required) | The filter of one person, with `{username}`, escaped (RFC 4515): `(&(objectClass=person)(uid={username}))`; exactly one entry must match |
+| `api.ldap[].id_attribute` | `entryUUID` | The entry's stable identifier, the identity's subject (`objectGUID` in Active Directory, kept in hex) |
+| `api.ldap[].group_base` | none (no groups) | Where groups are searched |
+| `api.ldap[].group_filter` | `(member={dn})` | The filter of a person's groups, with `{dn}` or `{username}` |
+| `api.ldap[].group_attribute` | `cn` | A group's name, as entitlements and grants name it (`group:<directory>#<name>`) |
+| `api.ldap[].timeout` | `5s` | Each connection and request to the directory, up to `1m` |
 | `api.spiffe.trust_domains[].name` | none (SPIFFE off) | A SPIFFE trust domain whose SVIDs the API accepts: the node's own, and the federated ones; each SVID is verified against its own domain's bundle only |
 | `api.spiffe.trust_domains[].x509_bundle_file` | none | The domain's X.509 bundle: clients authenticate with an X.509-SVID |
 | `api.spiffe.trust_domains[].jwt_bundle_file` | none | The domain's JWT bundle: clients authenticate with a JWT-SVID |
@@ -80,7 +93,7 @@ Every key of `veho.yaml`. Durations are Go durations (`30s`, `168h`). A node ref
 | `checks.max_clock_offset` | `1s` | The largest difference between the node's clock and the database's |
 | `ui.enabled` | `false` | Serve the Web UI under `/ui/` on `api.listen` |
 | `ui.external_origin` | (required when enabled) | The origin people use, `https://host[:port]`: the redirect URIs (`<origin>/ui/callback/<name>`) and the CSRF origin check |
-| `ui.issuers[].name` | (required) | The `api.oidc[].name` of an issuer people sign in with; its tokens are verified as the API's |
+| `ui.issuers[].name` | (required) | The `api.oidc[].name` of an issuer people sign in with; its tokens are verified as the API's. At least one issuer is required, unless the node has `api.ldap` or is in mode `development` |
 | `ui.issuers[].client_id` | (required) | The UI's confidential client at that issuer; it must differ from every `audience` |
 | `ui.issuers[].client_secret_file` | (required) | The file with the client's secret, mode `0600` or tighter |
 | `ui.issuers[].scopes` | `openid offline_access` | The scopes the UI asks for; `offline_access` gives the refresh token that keeps a session going where the identity provider needs it (Entra ID, Okta); with Keycloak use `openid` alone, so that signing out at Keycloak ends the session |

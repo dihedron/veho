@@ -55,6 +55,14 @@ veho localuser set-password alice --stdin              # a reset: alice's sessio
 veho localuser disable alice                           # also: enable, delete, list
 ```
 
+With an LDAP directory (`api.ldap`, modes `full` and `single`) `veho auth login` asks for the directory's username and password the same way; `--issuer` names the directory when the API offers several sign-ins. The token lasts 8 hours and is not refreshed; `veho auth logout` revokes it. The password is the directory's: change it there. Entitle the directory's groups (or one person by the identifier of the entry, `entryUUID` by default):
+
+```bash
+veho entitlement create --kind ldap --issuer corp --group storage-admins --role tenant-admin
+```
+
+veho asks the directory again about a signed-in person every 5 minutes, while the token is used: a person removed from it, or out of the filter, loses the token, and a group they left stops entitling them. When the directory cannot be reached, the tokens it gave keep working until they expire, and the node logs a warning; new sign-ins wait for it.
+
 ## People and applications (tenant administrators)
 
 ```bash

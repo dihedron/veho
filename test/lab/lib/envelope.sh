@@ -45,8 +45,7 @@ db_profile() {
 
 # db_etcd_wait_healthy: until the three members answer healthy (2 min).
 db_etcd_wait_healthy() {
-	local i
-	for i in $(seq 1 60); do
+	for _ in $(seq 1 60); do
 		[[ "$(db_etcdctl endpoint health -w json 2>/dev/null | jq '[.[] | select(.health)] | length' 2>/dev/null)" == 3 ]] && return 0
 		sleep 2
 	done
@@ -56,8 +55,8 @@ db_etcd_wait_healthy() {
 # envelope_settle: waits for 5 minutes with one etcd leader and term and
 # no change of Patroni leader, sampling every 10 s; 20 minutes at most.
 envelope_settle() {
-	local quiet=0 last="" now i
-	for i in $(seq 1 120); do
+	local quiet=0 last="" now
+	for _ in $(seq 1 120); do
 		now="$(db_etcdctl endpoint status -w json 2>/dev/null | jq -c '[.[] | {leader: .Status.leader, term: .Status.raftTerm}] | unique' 2>/dev/null) $(db_leader 2>/dev/null)"
 		if [[ "$now" == "$last" && "$now" != *null* ]]; then
 			quiet=$((quiet + 1))
@@ -139,8 +138,7 @@ campaign_envelope() {
 # member rejoins (a base backup over the cell's WAN can take long); 30
 # minutes at most.
 envelope_db_ready() {
-	local i
-	for i in $(seq 1 180); do
+	for _ in $(seq 1 180); do
 		[[ "$(db_members 2>/dev/null | jq '[.[] | select(.State == "streaming")] | length' 2>/dev/null)" == 2 ]] && return 0
 		sleep 10
 	done
