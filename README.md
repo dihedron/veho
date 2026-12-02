@@ -8,7 +8,12 @@ A client submits the URL of an object that is already available to the service (
 
 ## Status
 
-**0.6.1, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+**0.6.2, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+
+New in 0.6.2:
+
+- **A fix:** a job's cancel could fail with `503` (a database deadlock) while its transfers settled; every transaction that changes a transfer's state now locks the job first (57).
+- **The Web UI:** the account menu names the person (the identity provider's `name`, else `preferred_username`, else `email`) over the identity's name, and switches the theme: System, Light or Dark, remembered in the browser. The menu fits the sidebar, and the phone layout's bar no longer clips it.
 
 New in 0.6.1:
 
@@ -49,7 +54,6 @@ Known limits of this version (numbers of `.specs/veho-backlog.md`):
 
 - Administration by automation (`initial_admins`, `DeleteTenant`, locations over the API: A3b) is not implemented, managed access has no page in the Web UI, and a ligo binding end to end (AU-T18) is not tested (37).
 
-- A job's cancel can fail with `503` (a database deadlock) while its transfers settle; retrying it works (57).
 - No upgrade path for the schema: until a first deployment it is changed in place, and a new version may need an empty database.
 - The regions and zones of the topology are created with SQL (`veho.put_location`); no command manages them yet (17).
 - The audit is lightweight: events go to the system log, are not tamper-evident and can be lost on a crash (32).
