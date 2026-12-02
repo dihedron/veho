@@ -304,3 +304,108 @@ func TestPasswordLimits(t *testing.T) {
 		t.Errorf("the right password, the username slowed: %v", err)
 	}
 }
+
+// The refusals of the password sign-in and of LocalUserService: outside
+// development every call, and in development each malformed request.
+func TestPasswordRefusals(t *testing.T) {
+	full := setup(t, Options{Mode: "full"})
+	users := vehov1.NewLocalUserServiceClient(full.conn(t))
+	auth := vehov1.NewAuthServiceClient(full.conn(t))
+	pa := as(full.keys["platform"])
+	for name, call := range map[string]func() error{
+		"create": func() error {
+			_, err := users.CreateLocalUser(pa, &vehov1.CreateLocalUserRequest{Username: "x"})
+			return err
+		},
+		"reset": func() error {
+			_, err := users.SetLocalUserPassword(pa, &vehov1.SetLocalUserPasswordRequest{Username: "x"})
+			return err
+		},
+		"disable": func() error {
+			_, err := users.DisableLocalUser(pa, &vehov1.LocalUserRequest{Username: "x"})
+			return err
+		},
+		"enable": func() error { _, err := users.EnableLocalUser(pa, &vehov1.LocalUserRequest{Username: "x"}); return err },
+		"delete": func() error { _, err := users.DeleteLocalUser(pa, &vehov1.LocalUserRequest{Username: "x"}); return err },
+		"change": func() error {
+			_, err := auth.ChangePassword(as(full.keys["a-admin"]), &vehov1.ChangePasswordRequest{CurrentPassword: "a", NewPassword: "b"})
+			return err
+		},
+	} {
+		if err := call(); code(err) != codes.Unimplemented {
+			t.Errorf("%s outside development: %v", name, err)
+		}
+	}
+	if _, err := auth.Logout(as(full.keys["a-admin"]), &vehov1.LogoutRequest{}); code(err) != codes.InvalidArgument {
+		t.Errorf("the logout of an API key: %v", err)
+	}
+
+	f := setupDev(t, Options{})
+	c := f.conn(t)
+	users, auth = vehov1.NewLocalUserServiceClient(c), vehov1.NewAuthServiceClient(c)
+	pa = as(f.keys["platform"])
+	ctx := context.Background()
+	for name, want := range map[string]struct {
+		err  func() error
+		code codes.Code
+	}{
+		"an empty username": {func() error {
+			_, err := users.CreateLocalUser(pa, &vehov1.CreateLocalUserRequest{Password: "a long password"})
+			return err
+		}, codes.InvalidArgument},
+		"a username out of form": {func() error {
+			_, err := users.CreateLocalUser(pa, &vehov1.CreateLocalUserRequest{Username: "a*)(uid=*", Password: "a long password"})
+			return err
+		}, codes.InvalidArgument},
+		"a short reset": {func() error {
+			_, err := users.SetLocalUserPassword(pa, &vehov1.SetLocalUserPasswordRequest{Username: "nobody", Password: "short"})
+			return err
+		}, codes.InvalidArgument},
+		"the reset of nobody": {func() error {
+			_, err := users.SetLocalUserPassword(pa, &vehov1.SetLocalUserPasswordRequest{Username: "nobody-at-all", Password: "a long password"})
+			return err
+		}, codes.NotFound},
+		"the disable of nobody": {func() error {
+			_, err := users.DisableLocalUser(pa, &vehov1.LocalUserRequest{Username: "nobody-at-all"})
+			return err
+		}, codes.NotFound},
+		"the delete of nobody": {func() error {
+			_, err := users.DeleteLocalUser(pa, &vehov1.LocalUserRequest{Username: "nobody-at-all"})
+			return err
+		}, codes.NotFound},
+		"another issuer": {func() error {
+			_, err := auth.PasswordLogin(ctx, &vehov1.PasswordLoginRequest{Issuer: "corp", Username: "a", Password: "b"})
+			return err
+		}, codes.InvalidArgument},
+		"a username out of form, signing in": {func() error {
+			_, err := auth.PasswordLogin(ctx, &vehov1.PasswordLoginRequest{Username: "A*", Password: "a long password"})
+			return err
+		}, codes.Unauthenticated},
+		"a token out of form": {func() error {
+			_, err := vehov1.NewIdentityServiceClient(c).WhoAmI(bearer(passauth.TokenPrefix+"short", ""), &vehov1.WhoAmIRequest{})
+			return err
+		}, codes.Unauthenticated},
+		"a change by an API key": {func() error {
+			_, err := auth.ChangePassword(as(f.keys["a-admin"]), &vehov1.ChangePasswordRequest{CurrentPassword: "a", NewPassword: "b"})
+			return err
+		}, codes.Unimplemented},
+	} {
+		if err := want.err(); code(err) != want.code {
+			t.Errorf("%s: %v, want %s", name, err, want.code)
+		}
+	}
+	// a change to a short password, or to the same one
+	user := "u" + uuid.New().String()[:8]
+	if _, err := users.CreateLocalUser(pa, &vehov1.CreateLocalUserRequest{Username: user, Password: "the first password"}); err != nil {
+		t.Fatal(err)
+	}
+	in, err := auth.PasswordLogin(ctx, &vehov1.PasswordLoginRequest{Username: user, Password: "the first password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{"short", "the first password"} {
+		if _, err := auth.ChangePassword(bearer(in.GetAccessToken(), ""), &vehov1.ChangePasswordRequest{CurrentPassword: "the first password", NewPassword: next}); code(err) != codes.InvalidArgument {
+			t.Errorf("a change to %q: %v", next, err)
+		}
+	}
+}

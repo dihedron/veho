@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -74,6 +75,39 @@ func TestLocalUsersCLI(t *testing.T) {
 	}
 	if out := c.must(&LocalUserListCommand{apiOptions: platform(c.opts(""))}); !strings.Contains(out, bob) {
 		t.Errorf("localuser list: %s", out)
+	}
+	if err := (&LocalUserCreateCommand{apiOptions: platform(c.opts(""))}).Execute(nil); err == nil || !strings.Contains(err.Error(), "--password-file or --stdin") {
+		t.Errorf("no password given: %v", err)
+	}
+	pwFile := filepath.Join(t.TempDir(), "pw")
+	if err := os.WriteFile(pwFile, []byte("bob's first password\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []interface{ Execute([]string) error }{
+		&LocalUserDisableCommand{apiOptions: platform(c.opts(""))}, &LocalUserEnableCommand{apiOptions: platform(c.opts(""))},
+		&LocalUserSetPasswordCommand{apiOptions: platform(c.opts("")), passwordInput: passwordInput{PasswordFile: pwFile}},
+	} {
+		switch v := cmd.(type) {
+		case *LocalUserDisableCommand:
+			v.Args.Name = bob
+		case *LocalUserEnableCommand:
+			v.Args.Name = bob
+		case *LocalUserSetPasswordCommand:
+			v.Args.Name = bob
+		}
+		if err := cmd.Execute(nil); err != nil {
+			t.Errorf("%T: %v", cmd, err)
+		}
+	}
+	gone := &LocalUserCreateCommand{apiOptions: platform(c.opts("")), passwordInput: passwordInput{PasswordFile: pwFile}}
+	gone.Args.Name = "carol-" + uuid.New().String()[:8]
+	del := &LocalUserDeleteCommand{apiOptions: platform(c.opts(""))}
+	del.Args.Name = gone.Args.Name
+	if err := gone.Execute(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := del.Execute(nil); err != nil {
+		t.Errorf("localuser delete: %v", err)
 	}
 	if err := (&AuthLogoutCommand{apiOptions: c.opts("")}).Execute(nil); err != nil {
 		t.Fatal(err)
@@ -150,6 +184,12 @@ func TestUILocalUsers(t *testing.T) {
 	if !strings.HasSuffix(first.url.Path, "/ui/password") {
 		t.Fatalf("bob's first sign-in lands on %s", first.url)
 	}
+	if p := bb.get(uiOrigin + "/ui/jobs"); !strings.HasSuffix(p.url.Path, "/ui/password") {
+		t.Errorf("a page before the change: %s", p.url)
+	}
+	if p := bb.post("/ui/password", url.Values{"current": {"bob's first password"}, "new": {"a"}, "again": {"b"}}, first); p.code != http.StatusUnprocessableEntity {
+		t.Errorf("new passwords that differ: %d", p.code)
+	}
 	if p := bb.post("/ui/password", url.Values{"current": {"bob's first password"}, "new": {"bob's own password"}, "again": {"bob's own password"}}, first); p.code != http.StatusOK {
 		t.Fatalf("the change: %d %s", p.code, p.body)
 	}
@@ -157,7 +197,35 @@ func TestUILocalUsers(t *testing.T) {
 	if p := signIn(cb, bob, "bob's first password"); p.code != http.StatusUnauthorized {
 		t.Errorf("the first password after the change: %d", p.code)
 	}
-	if p := signIn(cb, bob, "bob's own password"); p.code == http.StatusUnauthorized || strings.HasSuffix(p.url.Path, "/ui/password") {
-		t.Errorf("the new password: %d %s", p.code, p.url)
+	signedIn := signIn(cb, bob, "bob's own password")
+	if signedIn.code == http.StatusUnauthorized || strings.HasSuffix(signedIn.url.Path, "/ui/password") {
+		t.Errorf("the new password: %d %s", signedIn.code, signedIn.url)
+	}
+	if signedIn.code != http.StatusForbidden || !strings.Contains(signedIn.body, "may not use veho") {
+		t.Errorf("bob, of no tenant: %d", signedIn.code)
+	}
+
+	// the administrator's actions on bob
+	users = b.get(uiOrigin + "/ui/localusers")
+	for _, a := range []struct {
+		path string
+		form url.Values
+	}{{"/ui/localusers/reset", url.Values{"username": {bob}, "password": {"a reset password"}}}, {"/ui/localusers/" + bob + "/disable", nil},
+		{"/ui/localusers/" + bob + "/enable", nil}, {"/ui/localusers/" + bob + "/delete", nil}} {
+		if p := b.post(a.path, a.form, users); p.code != http.StatusOK {
+			t.Errorf("%s: %d %s", a.path, p.code, p.body)
+		}
+	}
+	if p := b.post("/ui/localusers/"+bob+"/nope", nil, users); p.code != http.StatusNotFound {
+		t.Errorf("an unknown action: %d", p.code)
+	}
+	if strings.Contains(b.get(uiOrigin+"/ui/localusers").body, bob) {
+		t.Error("bob is still listed")
+	}
+	if p := b.post("/ui/logout", url.Values{}, b.get(uiOrigin+"/ui/localusers")); p.code != http.StatusOK {
+		t.Errorf("sign out: %d", p.code)
+	}
+	if p := b.get(uiOrigin + "/ui/localusers"); !strings.Contains(p.url.Path, "/ui/login") {
+		t.Errorf("after the sign-out: %s", p.url)
 	}
 }

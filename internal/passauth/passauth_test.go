@@ -116,3 +116,39 @@ func FuzzUsername(f *testing.F) {
 		}
 	})
 }
+
+func TestVerifyMalformed(t *testing.T) {
+	h, _ := Hash("a password of twelve")
+	parts := strings.Split(h, "$")
+	for _, bad := range []string{
+		strings.Replace(h, "argon2id", "argon2i", 1),
+		strings.Replace(h, "m=19456", "m=65536", 1),
+		strings.Join(append(append([]string{}, parts[:4]...), "!!", parts[5]), "$"),
+		strings.Join(append(append([]string{}, parts[:4]...), "c2FsdA", parts[5]), "$"),
+		strings.Join(append(append([]string{}, parts[:5]...), "!!"), "$"),
+		strings.Join(append(append([]string{}, parts[:5]...), "a2V5"), "$"),
+	} {
+		if Verify(bad, "a password of twelve") {
+			t.Errorf("%q verified", bad)
+		}
+	}
+	if VerifyUnknown("x") {
+		t.Error("an unknown user verified")
+	}
+}
+
+// a check waiting out the username's delay, or a slot, ends with its context
+func TestGateCancel(t *testing.T) {
+	g := NewGate(1)
+	g.Username = Rate{PerSecond: 0.001, Burst: 1}
+	g.Slow = time.Hour
+	ctx := context.Background()
+	if _, err := g.Check(ctx, "a", "eve", func() bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if _, err := g.Check(short, "a", "eve", func() bool { return true }); err == nil {
+		t.Error("the delay outlived the context")
+	}
+}
