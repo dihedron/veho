@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 	"uuid"
@@ -214,7 +215,10 @@ func (cmd *BootstrapLocalUserCommand) Execute([]string) error {
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err
 		}
-		fmt.Println(password)
+		// The one copy of the password, for the operator: stdout, never the log.
+		if _, err := os.Stdout.WriteString(password + "\n"); err != nil {
+			return nil, err
+		}
 		return map[string]string{"username": cmd.Args.Name, "tenant": cmd.Tenant, "roles": strings.Join(roles, ",")}, nil
 	})
 }
