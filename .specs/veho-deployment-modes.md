@@ -10,7 +10,7 @@ It also specifies sign-in by password, against local users or an LDAP directory.
 
 Status:
 - The development mode was approved on 2026-11-25 (this file was then `veho-development-mode.md`).
-- The three modes and LDAP were amended on 2026-12-02 and await approval.
+- The three modes and LDAP were amended and approved on 2026-12-02.
 - Nothing is implemented. The decisions of §2 were taken with the maintainer on those days.
 
 **The development mode is not secure or reliable enough for real data.** One database is one point of failure, and a password is the only factor. The `single` mode is productive by design: it has one point of failure, the database, which the operator backs up.
