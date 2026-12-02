@@ -1,6 +1,6 @@
 # veho: authentication
 
-This file specifies backlog items 37 and 38: how people (Web UI, CLI) and applications authenticate to veho, what their identities may do, and how veho takes part in the ligo ecosystem. It is part of `veho_specification.md`; it extends `veho-api-server.md` §3 and §4, `veho-cli.md` §2 and `veho-tenancy.md` §6, which it amends (§12). The pages of the Web UI are backlog 19; the local users of the development mode are `veho-development-mode.md`.
+This file specifies backlog items 37 and 38: how people (Web UI, CLI) and applications authenticate to veho, what their identities may do, and how veho takes part in the ligo ecosystem. It is part of `veho_specification.md`; it extends `veho-api-server.md` §3 and §4, `veho-cli.md` §2 and `veho-tenancy.md` §6, which it amends (§12). The pages of the Web UI are backlog 19; the local users of the development mode are `veho-deployment-modes.md`.
 
 Status: approved, 2026-11-25, with the open points of §15; steps A1, A2, A3, A4 (A4a and A4b) and A5 implemented (§13); A3b not. The decisions of §2 were taken with the maintainer the same day. **Amended and approved 2026-12-01:** the authorisation model of §3 and §4 (a permission matrix, built-in and custom roles, one role active per call) replaces the ladder of roles; A3 is rescoped on it (§13). The implemented steps keep their roles until A3 maps them (§3.3).
 
@@ -49,6 +49,7 @@ An identity has one canonical name, used in grants, job creators, rate limits an
 | OIDC | `oidc:<issuer>#<sub>` (an issuer URL has no fragment, so the first `#` separates) |
 | SPIFFE | `spiffe://<trust domain>/<path>` |
 | Local (development mode) | `local:<username>` |
+| LDAP (`full`, `single`; `veho-deployment-modes.md` §6) | `ldap:<directory>#<id>` (the entry's `id_attribute`, by default `entryUUID`) |
 
 A grantee is an identity name, `group:<issuer>#<group>`, or `entitlement:<id>`, which is every identity that the entitlement matches. `policy_grants.entitlement_id` references the entitlement and cascades on its deletion. Rate limits are keyed by tenant and identity name, not by entitlement or role.
 
