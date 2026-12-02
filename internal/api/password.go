@@ -207,6 +207,15 @@ func (l localUsers) emit(ctx context.Context, action, username string, err error
 	l.s.audit.Emit(ctx, audit.Event{Action: action, Outcome: outcome, ResourceType: "localuser", ResourceName: username})
 }
 
+// notSelf refuses that the caller disables or deletes itself, which would
+// lock the last administrator out.
+func notSelf(ctx context.Context, username string) error {
+	if principal(ctx).Name == "local:"+username {
+		return fail(pInvalid, "you cannot disable or delete yourself")
+	}
+	return nil
+}
+
 // usable refuses a call outside development, and a username out of form.
 func (l localUsers) usable(username string) error {
 	if !l.s.development() {
@@ -320,6 +329,11 @@ func (l localUsers) disable(ctx context.Context, username string, disabled bool)
 	if err := l.usable(username); err != nil {
 		return nil, err
 	}
+	if disabled {
+		if err := notSelf(ctx, username); err != nil {
+			return nil, err
+		}
+	}
 	var found bool
 	err := l.s.api.QueryRow(ctx, "select veho.local_user_disable($1, $2)", username, disabled).Scan(&found)
 	action := "LOCAL_USER_ENABLE"
@@ -349,6 +363,9 @@ func (l localUsers) EnableLocalUser(ctx context.Context, r *vehov1.LocalUserRequ
 // DeleteLocalUser implements LocalUserService: its sessions end.
 func (l localUsers) DeleteLocalUser(ctx context.Context, r *vehov1.LocalUserRequest) (*vehov1.DeleteLocalUserResponse, error) {
 	if err := l.usable(r.GetUsername()); err != nil {
+		return nil, err
+	}
+	if err := notSelf(ctx, r.GetUsername()); err != nil {
 		return nil, err
 	}
 	var found bool

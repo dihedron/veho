@@ -1,29 +1,32 @@
-{{define "content"}}<h1>Local users</h1>
+{{define "content"}}{{with .Content}}<h1>Local users</h1>
 <p class="hint">The people of this development deployment. A new user, and one whose password is reset, chooses a new password at the next sign-in. Entitle a user as <span class="mono">local:&lt;username&gt;</span>.</p>
 <div class="card table-wrap">
   <table>
     <thead><tr><th scope="col">Username</th><th scope="col">State</th><th scope="col">Password changed</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-    <tbody>{{range .Content}}
+    <tbody>{{$me := .Me}}{{range .Users}}
       <tr><td class="mono">{{.Username}}</td>
-        <td>{{if .Disabled}}<span class="badge">disabled</span>{{else if .MustChange}}<span class="badge badge-warning">must change the password</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td>
-        <td>{{ts .ChangedAt}}</td><td>{{ts .CreatedAt}}</td>
-        <td class="actions">{{if .Disabled}}<button class="button-secondary" hx-post="/ui/localusers/{{.Username}}/enable" {{hxnonce}}>Enable</button>{{else}}<button class="button-secondary" hx-post="/ui/localusers/{{.Username}}/disable" hx-confirm="Disable {{.Username}}? Its sessions end." {{hxnonce}}>Disable</button>{{end}}
-          <button class="button-danger" hx-post="/ui/localusers/{{.Username}}/delete" hx-confirm="Delete {{.Username}}? Its sessions end." {{hxnonce}}>Delete</button></td></tr>{{else}}
+        <td data-label="State">{{if .Disabled}}<span class="badge">disabled</span>{{else if .MustChange}}<span class="badge badge-warning">must change the password</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td>
+        <td class="nowrap" data-label="Password changed">{{ts .ChangedAt}}</td><td class="nowrap" data-label="Created">{{ts .CreatedAt}}</td>
+        <td class="nowrap">{{if eq .Username $me}}<span class="muted">You</span>{{else}}<span class="cell-actions">{{if .Disabled}}<button class="button-secondary" hx-post="/ui/localusers/{{.Username}}/enable" {{hxnonce}}>Enable</button>{{else}}<button class="button-secondary" hx-post="/ui/localusers/{{.Username}}/disable" hx-confirm="Disable {{.Username}}? Its sessions end." {{hxnonce}}>Disable</button>{{end}}
+          <button class="button-danger" hx-post="/ui/localusers/{{.Username}}/delete" hx-confirm="Delete {{.Username}}? Its sessions end." {{hxnonce}}>Delete</button></span>{{end}}</td></tr>{{else}}
       <tr><td colspan="5" class="muted">No local user yet.</td></tr>{{end}}
     </tbody>
   </table>
 </div>
 <h2>New local user</h2>
-<form class="card" method="post" action="/ui/localusers" hx-post="/ui/localusers" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" autocomplete="off" {{hxnonce}}>
-  <label>Username <input name="username" required class="mono" autocapitalize="none" spellcheck="false" pattern="[a-z0-9][a-z0-9._\-]{0,62}"></label>
-  <label>First password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+<form class="card" method="post" action="/ui/localusers" hx-post="/ui/localusers" hx-status:422="target:#create-errors swap:innerHTML" hx-status:409="target:#create-errors swap:innerHTML" autocomplete="off" {{hxnonce}}>
+  <label>Username <input name="username" required class="mono" autocapitalize="none" spellcheck="false" pattern="[a-z0-9][a-z0-9._\-]{0,62}" aria-describedby="username-hint"></label>
+  <p id="username-hint" class="hint">Lowercase letters, digits, dots, dashes and underscores.</p>
+  <label>First password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="first-hint"></label>
+  <p id="first-hint" class="hint">12 to 128 characters. The user chooses a new one at the first sign-in.</p>
   <div id="create-errors" class="errors"></div>
   <button type="submit">Create</button>
 </form>
 <h2>Reset a password</h2>
 <form class="card" method="post" action="/ui/localusers/reset" hx-post="/ui/localusers/reset" hx-status:422="target:#reset-errors swap:innerHTML" hx-status:404="target:#reset-errors swap:innerHTML" autocomplete="off" {{hxnonce}}>
-  <label>Username <select name="username">{{range .Content}}<option>{{.Username}}</option>{{end}}</select></label>
-  <label>New password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+  <label>Username <select name="username">{{range .Users}}{{if ne .Username $me}}<option>{{.Username}}</option>{{end}}{{end}}</select></label>
+  <label>New password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="reset-hint"></label>
+  <p id="reset-hint" class="hint">The user's sessions end, and the user chooses a new password at the next sign-in. Change your own from the account menu.</p>
   <div id="reset-errors" class="errors"></div>
   <button type="submit">Reset</button>
-</form>{{end}}
+</form>{{end}}{{end}}

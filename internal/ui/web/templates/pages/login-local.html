@@ -7,7 +7,7 @@
       <input type="hidden" name="next" value="{{.Content.Next}}">
       <label>Username <input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" class="mono"></label>
       <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-      {{with .Content.Error}}<p class="errors" role="alert">{{.}}</p>{{end}}
+      {{with .Content.Error}}<div class="alert" role="alert">{{.}}</div>{{end}}
       <button type="submit">Sign in</button>
     </form>
   </div>

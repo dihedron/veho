@@ -254,6 +254,7 @@ p.badge { display: inline-flex; margin: 0 0 0.75rem; }
 
 /* The copies meter: one segment per destination (veho's mark) */
 .copies { white-space: nowrap; }
+.cell-actions { display: inline-flex; gap: 0.5rem; }
 .meter { display: inline-flex; gap: 2px; vertical-align: middle; margin-right: 0.5rem; }
 .seg { display: block; width: 0.75rem; height: 0.5rem; border-radius: 2px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--seg-wait); }
 .seg-done { background: var(--ok); box-shadow: none; }

@@ -279,6 +279,7 @@ var navIcon = map[string]struct{ icon, group string }{
 	"/ui/webhooks": {"webhooks", "configure"},
 	"/ui/accounts": {"accounts", "access"}, "/ui/entitlements": {"entitlements", "access"}, "/ui/roles": {"roles", "access"},
 	"/ui/settings": {"settings", "access"}, "/ui/tenants": {"tenants", "work"}, "/ui/sessions": {"sessions", "account"},
+	"/ui/localusers": {"localusers", "access"},
 }
 
 // navPerm is the permission that shows an administration page in the

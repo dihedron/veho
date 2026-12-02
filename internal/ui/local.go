@@ -141,7 +141,8 @@ func (s *Server) localUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.frame(r, "Local users", "/ui/localusers")
-	p.Content = list.GetUsers()
+	me, _ := strings.CutPrefix(current(r).identity, "local:")
+	p.Content = localUsersPage{Users: list.GetUsers(), Me: me}
 	s.page(w, r, http.StatusOK, "localusers", p)
 }
 
@@ -182,4 +183,11 @@ func (s *Server) localUserAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go2(w, r, "/ui/localusers")
+}
+
+// localUsersPage is the local users, and the signed-in one's username, whose
+// row offers no action: nobody disables or deletes themselves.
+type localUsersPage struct {
+	Users []*vehov1.LocalUser
+	Me    string
 }

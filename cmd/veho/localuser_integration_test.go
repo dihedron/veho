@@ -76,6 +76,11 @@ func TestLocalUsersCLI(t *testing.T) {
 	if out := c.must(&LocalUserListCommand{apiOptions: platform(c.opts(""))}); !strings.Contains(out, bob) {
 		t.Errorf("localuser list: %s", out)
 	}
+	self := &LocalUserDeleteCommand{apiOptions: platform(c.opts(""))}
+	self.Args.Name = admin
+	if err := self.Execute(nil); err == nil || !strings.Contains(err.Error(), "yourself") {
+		t.Errorf("deleting oneself: %v", err)
+	}
 	if err := (&LocalUserCreateCommand{apiOptions: platform(c.opts(""))}).Execute(nil); err == nil || !strings.Contains(err.Error(), "--password-file or --stdin") {
 		t.Errorf("no password given: %v", err)
 	}
