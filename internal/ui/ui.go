@@ -258,6 +258,7 @@ type pages struct {
 func funcs() template.FuncMap {
 	return template.FuncMap{
 		"nonce":      func() string { return "" },
+		"theme":      func() string { return "" },
 		"hxnonce":    func() template.HTMLAttr { return "" },
 		"htmxConfig": func() string { return htmxConfig },
 		"when":       when,
@@ -277,11 +278,12 @@ func funcs() template.FuncMap {
 	}
 }
 
-// bound gives the templates the response's nonce; they write hx-nonce
-// through hxnonce only.
-func bound(n string) template.FuncMap {
+// bound gives the templates the response's nonce, and the person's theme;
+// they write hx-nonce through hxnonce only.
+func bound(n, theme string) template.FuncMap {
 	return template.FuncMap{
 		"nonce": func() string { return n },
+		"theme": func() string { return theme },
 		// n is our own base64 nonce, escaped; the attribute name is fixed
 		"hxnonce": func() template.HTMLAttr { return template.HTMLAttr(`hx-nonce="` + template.HTMLEscapeString(n) + `"`) }, //nolint:gosec
 	}
@@ -458,7 +460,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, name s
 
 func (s *Server) execute(w http.ResponseWriter, r *http.Request, status int, t *template.Template, name string, data any) {
 	var buf bytes.Buffer
-	if err := t.Funcs(bound(nonce(r.Context()))).ExecuteTemplate(&buf, name, data); err != nil {
+	if err := t.Funcs(bound(nonce(r.Context()), themeOf(r))).ExecuteTemplate(&buf, name, data); err != nil {
 		slog.ErrorContext(r.Context(), "ui: render", "template", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -537,4 +539,16 @@ func (s *Server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 		slog.WarnContext(r.Context(), "ui: API call failed", "code", st.Code().String(), "error", err)
 		s.message(w, r, http.StatusServiceUnavailable, "Unavailable", "veho cannot answer now. Try again later.")
 	}
+}
+
+// themeCookie keeps the person's theme in this browser: light or dark;
+// none follows the system (veho-webui.md §4). app.js sets it.
+const themeCookie = "veho_theme"
+
+// themeOf is the theme the request's cookie picks, "" for the system's.
+func themeOf(r *http.Request) string {
+	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
+		return c.Value
+	}
+	return ""
 }

@@ -56,6 +56,45 @@
     }
   });
 
+  // The theme: System (no cookie, the system's), Light or Dark, kept in this
+  // browser's veho_theme cookie, from which the server renders the page's
+  // data-theme (veho-webui.md §4).
+  function setTheme(choice) {
+    var root = document.documentElement;
+    if (choice === 'light' || choice === 'dark') {
+      root.setAttribute('data-theme', choice);
+      document.cookie = 'veho_theme=' + choice + '; Path=/ui/; Max-Age=31536000; SameSite=Strict; Secure';
+    } else {
+      choice = 'system';
+      root.removeAttribute('data-theme');
+      document.cookie = 'veho_theme=; Path=/ui/; Max-Age=0; SameSite=Strict; Secure';
+    }
+    document.querySelectorAll('[data-theme-choice]').forEach(function (button) {
+      var on = button.dataset.themeChoice === choice;
+      button.setAttribute('aria-checked', on ? 'true' : 'false');
+      button.tabIndex = on ? 0 : -1;
+    });
+  }
+  document.addEventListener('click', function (evt) {
+    var button = evt.target.closest('[data-theme-choice]');
+    if (button) {
+      setTheme(button.dataset.themeChoice);
+    }
+  });
+  // a radio group: the arrows move the choice and the focus
+  document.addEventListener('keydown', function (evt) {
+    var step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[evt.key];
+    var button = step && evt.target.closest ? evt.target.closest('[data-theme-choice]') : null;
+    if (!button) {
+      return;
+    }
+    evt.preventDefault();
+    var all = Array.prototype.slice.call(button.parentNode.querySelectorAll('[data-theme-choice]'));
+    var next = all[(all.indexOf(button) + step + all.length) % all.length];
+    setTheme(next.dataset.themeChoice);
+    next.focus();
+  });
+
   // "Copy" buttons copy the text of the element their data-copy names.
   document.addEventListener('click', function (evt) {
     var button = evt.target.closest('button[data-copy]');

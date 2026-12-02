@@ -129,7 +129,7 @@ func escaped(t *testing.T, p *pages, h string) {
 		}
 		var buf bytes.Buffer
 		page := Page{Title: h, CSRF: h, User: h, Tenant: h, Role: h, Nav: []NavItem{{Path: "/ui/", Label: h}}, Redirect: "/ui/" + h, Content: c}
-		if err := template.Must(tpl.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "layout", page); err != nil {
+		if err := template.Must(tpl.Clone()).Funcs(bound("n0nce", "")).ExecuteTemplate(&buf, "layout", page); err != nil {
 			t.Fatalf("page %s: %v", name, err)
 		}
 		out := buf.String()
@@ -146,7 +146,7 @@ func escaped(t *testing.T, p *pages, h string) {
 		e := editor{Tab: "json", JSON: h, JSONError: h, Problem: h, Unknown: []string{h}, Endpoints: []string{h}, OOB: oob,
 			Form: policyForm{Destinations: []destRow{{Endpoint: h, Path: h}}, Errors: map[string]string{h: h}}}
 		var buf bytes.Buffer
-		if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "policy-editor-sync", e); err != nil {
+		if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce", "")).ExecuteTemplate(&buf, "policy-editor-sync", e); err != nil {
 			t.Fatal(err)
 		}
 		if out := buf.String(); strings.Contains(out, "<script>alert") || strings.Contains(out, "<img src=x") || strings.Contains(out, `hx-swap-oob`) != oob {
@@ -184,7 +184,7 @@ func TestJobLive(t *testing.T) {
 			j.State = "RUNNING"
 		}
 		var buf bytes.Buffer
-		if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "job-live", live(j)); err != nil {
+		if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce", "")).ExecuteTemplate(&buf, "job-live", live(j)); err != nil {
 			t.Fatal(err)
 		}
 		out := buf.String()
@@ -192,7 +192,7 @@ func TestJobLive(t *testing.T) {
 			l := live(j)
 			l.Operate = operate
 			var buf bytes.Buffer
-			if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce")).ExecuteTemplate(&buf, "job-live", l); err != nil {
+			if err := template.Must(p.fragment.Clone()).Funcs(bound("n0nce", "")).ExecuteTemplate(&buf, "job-live", l); err != nil {
 				t.Fatal(err)
 			}
 			if got := strings.Contains(buf.String(), `hx-post="/ui/jobs/x/cancel"`); got != (operate && running) {
