@@ -23,6 +23,8 @@ ui:
 
 `/ui/login` offers the configured issuers (or goes straight to the only one). After the identity provider, a person with several tenants, or several roles in one, chooses a tenant and a role, and can change them from the switcher at the top of the sidebar, which shows both; a person with none is refused. The pages offer what the role's permissions allow. The platform administrator's scope is the tenant `platform`.
 
+The account menu names the person by the identity provider's `name` claim (else `preferred_username`, else `email`), with the identity's name (`oidc:<issuer>#<subject>`) under it: that name is the one to use in entitlements and grants, and the one the audit records. Give the UI's client the `profile` and `email` scopes for the claims; without them the menu shows the identity's name only.
+
 A session ends after `ui.session.idle` without a request, after `ui.session.absolute` in any case, on **Sign out** (which also revokes the refresh token and ends the session at the identity provider), when the identity provider's back-channel logout names it, or when it is ended from the **Sessions** page. Each person sees their own sessions there; the platform administrator sees everyone's and may end any one, which is audited (`UI_SESSION_ENDED`). Sessions are stored as the SHA-256 of their cookie, with the tokens encrypted under the KEK.
 
 When the API asks for a stronger login (`step_up` on the issuer, for the methods that change a tenant's configuration or access), the UI sends the person through the identity provider again and back to the page they were on, in the same tenant.

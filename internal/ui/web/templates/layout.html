@@ -22,9 +22,10 @@
     <a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{with .Icon}}<svg class="icon" aria-hidden="true"><use href="#i-{{.}}"/></svg>{{end}}<span>{{.Label}}</span></a>{{end}}
   </nav>
   <details class="user-menu">
-    <summary aria-label="Account menu of {{.User}}"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span class="user-summary mono">{{.User}}</span></summary>
+    <summary aria-label="Account menu of {{.User}}"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span class="user-summary">{{.User}}</span></summary>
     <div class="user-menu-panel">
-      <p class="user-id mono">{{.User}}</p>
+      <p class="user-name">{{.User}}</p>
+      {{if ne .User .Identity}}<p class="user-id mono">{{.Identity}}</p>{{end}}
       {{with .Role}}<p class="muted">Role: {{.}}</p>{{end}}
       <a class="user-menu-item" href="/ui/sessions">Sessions</a>
       <button class="user-menu-item menu-link" hx-post="/ui/logout" {{hxnonce}}>Sign out</button>
