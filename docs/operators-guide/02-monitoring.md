@@ -96,6 +96,7 @@ The actions:
 | `ENTITLEMENT_CREATE`, `ENTITLEMENT_DELETE` | An identity mapped to a tenant and role, or unmapped |
 | `KEK_INIT`, `KEK_ROTATE`, `KEK_REWRAP`, `KEK_REKEY` | The key-encryption key initialised, rotated; data keys re-wrapped; the unwrap key replaced |
 | `SYSTEM_ZOMBIE_ADOPTED`, `SYSTEM_ZOMBIE_RESTARTED`, `SYSTEM_ZOMBIE_REPAIRED` | Housekeeping adopted a dead node's work, restarted a lost workflow, repaired a job whose workflow ended unrecorded |
+| `SYSTEM_TRANSFER_REWOUND` | Housekeeping replayed the workflow of a transfer that ended without marking it (cancelled by DBOS, or failed on a database error during a failover), at most 3 times; the details carry the workflow, its status and the count |
 | `SYSTEM_JOB_EXPIRED`, `SYSTEM_RETENTION_PURGED` | A job failed at its deadline; old settled jobs deleted |
 
 :::

@@ -1,6 +1,6 @@
 # veho: DBOS spike report
 
-This file records the experiments that checked the assumptions the design makes about DBOS Transact for Go (`EXT-nn` in `veho_specification.md`). Round 1 ran on v0.11.0, round 2 on v1.9.0, which is the pinned version.
+This file records the experiments that checked the assumptions the design makes about DBOS Transact for Go (`EXT-nn` in `veho_specification.md`). Round 1 ran on v0.11.0, round 2 on v1.9.0; v1.10.0 is the pinned version (2026-12-02, below).
 
 Status: draft, 2026-11-21, for review.
 
@@ -32,8 +32,18 @@ failover). Timings are local, so only ordering/behaviour matters.
 | EXT-5 | Versioning | Recovery/dequeue filter by application version; v1.9.0 adds `AutoUpgrade` (re-enqueue PENDING work from old versions) but it is a **Transact Enterprise** feature (needs a key) — not used. Rolling-upgrade behaviour not exercised end to end (AC-20). | enterprise-gated option added |
 | EXT-6 | Step retry | `WithStepMaxRetries`, `WithStepBaseInterval`, `WithStepBackoffFactor`, `WithStepMaxInterval` **and `WithStepRetryPredicate(func(error) bool)`**. Tested: a transient error retried 5 times (200 ms→400→800→1 s cap) and succeeded; an error the predicate rejects was attempted **once** and returned as a workflow error. Still **no jitter**. ⇒ classify via the predicate; add jitter ourselves if needed. | v0.11.0: no classification (renamed options too: `WithStepBackoffFactor` etc.) |
 | EXT-7 | Messages between workflows (`Send`/`Recv`), the wake-up of `ReplicateJob` (`veho-multi-object.md` §4.2) | **Works.** `Send` from a workflow is a durable step; to a workflow that does not exist it fails with `ErrNonExistentWorkflow`. `Recv(topic, timeout)` is durable: with nothing received it fails with `ErrTimeout` (not a zero value), recorded, so a replay fails the same way; a message sent before the `Recv`, or while the executor is down, is delivered once, in order, after recovery. `TestSendRecv` in `test/dbos`. | new |
+| EXT-8 | Rewind of an ended workflow, the repair of a transfer that ended without marking (veho-audit-housekeeping.md §3.1) | **Works (v1.10.0).** `RewindWorkflow(id)` replays a `CANCELLED` or `ERROR` workflow in place: the same ID, from its first step (default), to `SUCCESS`. A cancel takes a workflow off its queue, so without `WithRewindQueue` it runs on DBOS's internal queue: veho names the queue and the partition (`WithRewindQueuePartitionKey`). `TestRewind` in `test/dbos`. | new |
 
-Other v1.9.0 facts that matter:
+Other facts that matter:
+- **v1.10.0 (pinned 2026-12-02):** a system-database call that fails with
+  `io.ErrUnexpectedEOF` (the server killed mid-reply) is retried, like
+  `io.EOF`; on v1.9.0 it failed the step, and the workflow ended `ERROR`
+  (`PostgresDialect.IsRetryable`). Found by the soak of 2026-12-02 (two
+  PostgreSQL leaders killed in a row: a transfer's copy verified, then its
+  workflow ended without marking it, and the job failed); reproduced by
+  `lab.sh campaign failover`, which exercises it, as no unit can (the
+  predicate is internal). The upgrade changed no other behaviour EXT-1 to
+  EXT-7 rely on; the suite passed on v1.10.0.
 - `AppName` must match `^[a-z0-9-_]{3,256}$`.
 - Enterprise-key features (`AutoUpgrade`, `Sharding`, `SuspendMode`, Conductor)
   **must stay disabled**; the design uses none of them.

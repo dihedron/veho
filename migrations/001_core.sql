@@ -167,6 +167,8 @@ CREATE TABLE veho.transfers (
 		CHECK (state IN ('PENDING', 'COPYING', 'VERIFYING', 'RETRY_WAIT', 'SUCCEEDED', 'FAILED', 'CANCELLED')),
 	attempt                 int NOT NULL DEFAULT 0 CHECK (attempt >= 0),
 	adoptions               int NOT NULL DEFAULT 0 CHECK (adoptions >= 0),
+	-- the times housekeeping rewound the transfer's ended workflow (§7)
+	rewinds                 int NOT NULL DEFAULT 0 CHECK (rewinds >= 0),
 	bytes_done              bigint NOT NULL DEFAULT 0 CHECK (bytes_done >= 0),
 	bytes_total             bigint CHECK (bytes_total >= 0),
 	resume_token            jsonb,

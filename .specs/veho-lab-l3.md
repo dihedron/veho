@@ -112,7 +112,7 @@ The lab is a test environment on one machine. Its threats concern the developer'
 
 ## 6. Long runs (C9c)
 
-`lab.sh campaign soak|wan24|long` runs them (`test/lab/lib/campaign.sh`, `test/acceptance/campaign_test.go`, built with the tags `acceptance campaign`); the soak passed a 10-minute smoke run (125 jobs, a pause past the lease) on 2026-11-22. Each campaign records its results in `test/lab/.evidence/campaign-<name>-<date>/` and ends with a summary: pass or fail per check, and the measurements. Durations are estimates.
+`lab.sh campaign soak|wan24|long|failover` runs them (`test/lab/lib/campaign.sh`, `test/acceptance/campaign_test.go`, built with the tags `acceptance campaign`); the soak passed a 10-minute smoke run (125 jobs, a pause past the lease) on 2026-11-22. Each campaign records its results in `test/lab/.evidence/campaign-<name>-<date>/` and ends with a summary: pass or fail per check, and the measurements. Durations are estimates.
 
 | Campaign | Duration | What runs | Pass |
 | :--- | :--- | :--- | :--- |
@@ -120,6 +120,7 @@ The lab is a test environment on one machine. Its threats concern the developer'
 | `wan24` (AC-18) | 24 h | Idle, plus 1 job a minute, profile `fiber1`, switched to `fiber2` and back every 2 h; then 1 h each at `rtt20`, `rtt30`, `rtt40` | No etcd leader change and no Patroni failover in the logs |
 | `envelope` (AC-24) | 3 nights of about 10 h | 6 RTTs × 5 jitter levels = 30 cells of 1 h of light load, 10 cells a night | Per cell: elections, demotions, acceptance p50 and p99, primary-kill recovery and adoption time, written to `veho-latency-envelope.md` §6 |
 | `long` (AC-1, AC-8) | 2 h | AC-1 at 4 GiB (**amended** 2026-11-22: 10 GiB needs the lab VM's disk grown past what the host has free); AC-8 with a 30 min outage | As in §4 |
+| `failover` (added 2026-12-02) | 3 to 5 min a round; `LAB_FAILOVER_ROUNDS` (10) | Each round: `LAB_FAILOVER_JOBS` (12) jobs of 20 objects of 1 MiB to two destinations; while they copy, the PostgreSQL leader killed, started again once another member leads, and `LAB_FAILOVER_GAP` (20 s) later the new leader killed too, so that no member takes writes for a while (the soak's failure of 2026-12-02) | Every job `SUCCEEDED` with the source's bytes; the first round with a failure ends the campaign |
 
 AC-1 at 10 GiB would write 30 GiB in the lab VM (the source and two copies), which needs its disk grown to 80 GiB; the host had 38 GB free, so `long` runs AC-1 at 4 GiB (64 parts, 12 GiB written), which exercises the same paths. A 10 GiB run waits for a host with room.
 

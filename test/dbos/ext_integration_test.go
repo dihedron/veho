@@ -1,7 +1,7 @@
 //go:build integration
 
 // Package dbos is the regression suite of the DBOS behaviours veho relies
-// on (AC-21, .specs/veho-dbos-spike.md EXT-1 to EXT-7), promoted from the
+// on (AC-21, .specs/veho-dbos-spike.md EXT-1 to EXT-8), promoted from the
 // spike. Run it on every DBOS version bump: test/lab/lab.sh test ./test/dbos.
 // The tests start real executors by running this test binary again as a
 // worker process, so that they can stop and kill them.
@@ -483,5 +483,47 @@ func TestSendRecv(t *testing.T) {
 	}
 	if err := dbos.Send(s.client, id("nobody"), "x", "ended"); !errors.Is(err, dbos.ErrNonExistentWorkflow) {
 		t.Errorf("send to no workflow: %v", err)
+	}
+}
+
+// EXT-8: RewindWorkflow replays a workflow that ended, CANCELLED or ERROR, in
+// place: the same ID, from its first step, to SUCCESS, on the queue that
+// WithRewindQueue names: a cancel takes a workflow off its queue, and without
+// it the rewind runs on DBOS's internal queue (veho-audit-housekeeping.md
+// §3.1, the transfers ended without marking).
+func TestRewind(t *testing.T) {
+	s := newSuite(t)
+	ctx := context.Background()
+	s.start(id("rw"), "")
+	cancelled, failed := id("rewind-cancelled"), id("rewind-failed")
+	h := s.enqueue(qParts, Job{ID: cancelled, Parts: 6, SleepMs: 300}, "")
+	s.waitFor(cancelled + " part 1 end")
+	if err := dbos.CancelWorkflow(s.client, cancelled); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.GetResult(dbos.WithHandleTimeout(30 * time.Second)); err == nil {
+		t.Fatal("the cancelled workflow succeeded")
+	}
+	s.result(s.enqueue(qParts, Job{ID: failed, Parts: 2}, ""))
+	// as DBOS records a workflow whose step failed on the system database
+	if _, err := s.pool.Exec(ctx, "update dbos.workflow_status set status = 'ERROR', output = null where workflow_uuid = $1", failed); err != nil {
+		t.Fatal(err)
+	}
+	for _, wf := range []string{cancelled, failed} {
+		h, err := dbos.RewindWorkflow[string](s.client, wf, dbos.WithRewindQueue(qParts))
+		if err != nil {
+			t.Fatalf("rewind %s: %v", wf, err)
+		}
+		if h.GetWorkflowID() != wf {
+			t.Errorf("rewound as %s, want %s", h.GetWorkflowID(), wf)
+		}
+		s.result(h)
+		var queue string
+		if err := s.pool.QueryRow(ctx, "select coalesce(queue_name, '') from dbos.workflow_status where workflow_uuid = $1", wf).Scan(&queue); err != nil || queue != qParts {
+			t.Errorf("%s ran on queue %q, %v, want %s", wf, queue, err, qParts)
+		}
+		if n := s.count(wf + " part 0 begin"); n != 2 {
+			t.Errorf("%s: part 0 began %d times, want 2 (replayed from the first step)", wf, n)
+		}
 	}
 }

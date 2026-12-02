@@ -98,6 +98,12 @@ func runStep[R any](ctx dbos.Context, name string, fn func(context.Context) R) (
 // which may start the next transfer at once.
 func (e *Engine) transferWorkflow(ctx dbos.Context, in TransferInput) (string, error) {
 	out, err := e.transfer(ctx, in)
+	if err != nil {
+		// DBOS may keep no error for the workflow (found by the soak of
+		// 2026-12-02): the log is the only record of why it ended
+		slog.ErrorContext(ctx, "the transfer's workflow ended with an error", "tenant_id", in.Tenant.String(), "job_id", in.Job.String(),
+			"transfer_id", in.Transfer.String(), "error", err)
+	}
 	if err == nil && in.Parent != "" {
 		// a job that ended meanwhile is no error: nothing waits any more
 		if serr := dbos.Send(ctx, in.Parent, in.Transfer.String(), topicEnded); serr != nil && !errors.Is(serr, dbos.ErrNonExistentWorkflow) {

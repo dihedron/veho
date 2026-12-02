@@ -10,7 +10,7 @@ require (
 	github.com/chromedp/cdproto v0.160.12
 	github.com/chromedp/chromedp v0.24.1
 	github.com/coreos/go-oidc/v3 v3.21.0
-	github.com/dbos-inc/dbos-transact-golang v1.9.0
+	github.com/dbos-inc/dbos-transact-golang v1.10.0
 	github.com/dihedron/netcheck/v2 v2.1.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/go-containerregistry v0.22.1

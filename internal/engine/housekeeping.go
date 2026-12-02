@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -23,6 +24,9 @@ const (
 	stale = 60 * time.Second
 	// maxAdoptions fails a transfer that keeps killing executors (AC-19)
 	maxAdoptions = 20
+	// maxRewinds fails a transfer whose workflow keeps ending without
+	// marking it (veho-job-lifecycle.md §7)
+	maxRewinds = 3
 	// executorRetention keeps the rows of nodes gone
 	executorRetention = 7 * 24 * time.Hour
 	batch             = 500
@@ -211,9 +215,13 @@ func ended(s dbos.WorkflowStatusType) bool {
 		s == dbos.WorkflowStatusMaxRecoveryAttemptsExceeded
 }
 
-// repairEnded marks FAILED the transfers left by a job whose workflows all
-// ended, and decides the job.
+// repairEnded rewinds the ended workflows of the transfers a job whose
+// workflows all ended left open; once none can be rewound, it marks them
+// FAILED and decides the job.
 func (e *Engine) repairEnded(ctx context.Context, tenant, job uuid.UUID) error {
+	if busy, err := e.rewind(ctx, tenant, job); err != nil || busy {
+		return err
+	}
 	msg, _ := json.Marshal(map[string]string{"class": classInternal, "message": "the workflow ended without marking the transfer"})
 	if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
 		// a job that ended before resolving has no transfer to mark: it fails
@@ -236,6 +244,87 @@ func (e *Engine) repairEnded(ctx context.Context, tenant, job uuid.UUID) error {
 	}
 	e.system(ctx, "SYSTEM_ZOMBIE_REPAIRED", tenant.String(), map[string]string{"job": job.String(), "reason": "workflow ended without marking"})
 	return nil
+}
+
+// rewind replays in place, from its first step, the workflow of each open
+// transfer of job that ended without marking it (cancelled by DBOS, or
+// failed on a system-database error in a failover, found by the soaks): the
+// transfer claims again, and copies or finds its copy done; its end decides
+// the job. At most maxRewinds times per transfer, and not for a job being
+// cancelled. busy is true while a transfer's workflow runs or was rewound.
+func (e *Engine) rewind(ctx context.Context, tenant, job uuid.UUID) (busy bool, err error) {
+	type open struct {
+		id      uuid.UUID
+		rewinds int
+	}
+	var (
+		ts     []open
+		cancel bool
+	)
+	if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, "select cancel_requested from veho.jobs where id = $1", job).Scan(&cancel); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "select id, rewinds from veho.transfers where job_id = $1 and state <> all($2)", job, terminal)
+		if err != nil {
+			return err
+		}
+		ts, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (open, error) {
+			var o open
+			return o, r.Scan(&o.id, &o.rewinds)
+		})
+		return err
+	}); err != nil || cancel {
+		return false, err
+	}
+	for _, t := range ts {
+		ws, err := dbos.ListWorkflows(e.dbos, dbos.WithFilterWorkflowIDPrefix(TransferWorkflowID(t.id)),
+			dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+		if err != nil {
+			return busy, err
+		}
+		if len(ws) == 0 || t.rewinds >= maxRewinds {
+			continue // never started, or rewound enough: it fails
+		}
+		last := ws[0] // a retried job runs again under new IDs: the last run
+		for _, w := range ws {
+			if !ended(w.Status) {
+				last = w
+				break
+			}
+			if w.CreatedAt.After(last.CreatedAt) {
+				last = w
+			}
+		}
+		if !ended(last.Status) {
+			busy = true
+			continue
+		}
+		// counted first: a rewind lost to a crash is not retried forever
+		var n int64
+		if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, "update veho.transfers set rewinds = rewinds + 1 where id = $1 and rewinds = $2", t.id, t.rewinds)
+			n = tag.RowsAffected()
+			return err
+		}); err != nil {
+			return busy, err
+		}
+		if n == 0 {
+			busy = true // another housekeeper took it
+			continue
+		}
+		// on the transfers' queue and the tenant's partition: a cancel
+		// takes a workflow off its queue, and a rewind would run it on
+		// DBOS's internal one (EXT-8)
+		if _, err := dbos.RewindWorkflow[string](e.dbos, last.ID, dbos.WithRewindQueue(QueueTransfer),
+			dbos.WithRewindQueuePartitionKey(tenant.String())); err != nil {
+			return busy, fmt.Errorf("engine: rewind %s: %w", last.ID, err)
+		}
+		busy = true
+		e.system(ctx, "SYSTEM_TRANSFER_REWOUND", tenant.String(), map[string]string{"job": job.String(), "transfer": t.id.String(),
+			"workflow": last.ID, "status": string(last.Status), "rewinds": strconv.Itoa(t.rewinds + 1)})
+	}
+	return busy, nil
 }
 
 // leases counts the transfers whose lease expired: a live executor renews

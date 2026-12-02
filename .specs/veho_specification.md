@@ -2,7 +2,7 @@
 
 - **Document Version:** `0.1.0`
 - **Status:** Draft, for review; not yet approved for implementation (`AGENTS.md`, rule 1)
-- **Target Stack:** Go 1.27.4+, PostgreSQL 15+ (`pgx/v5`), DBOS Transact for Go (pinned at v1.9.0; open-source features only), Patroni with etcd for the state store's failover, `github.com/jessevdk/go-flags`, `log/slog`; storage backends as plugins (S3, OpenStack Glance, local files for tests)
+- **Target Stack:** Go 1.27.4+, PostgreSQL 15+ (`pgx/v5`), DBOS Transact for Go (pinned at v1.10.0; open-source features only), Patroni with etcd for the state store's failover, `github.com/jessevdk/go-flags`, `log/slog`; storage backends as plugins (S3, OpenStack Glance, local files for tests)
 - **Purpose:** Requirements, decisions and open issues for Spec-Driven Development; the topic specifications listed in §10 hold the detail
 
 ---
@@ -26,7 +26,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHOULD**, **SHO
 | `FW-nn` | Future work: recorded for later, not part of this version |
 
 ### 0.3 Status of the DBOS assumptions
-Every assumption this design makes about DBOS Transact for Go was checked against v1.9.0 with a running PostgreSQL (`veho-dbos-spike.md`). The checks are the regression suite `test/dbos` (AC-21), run on every DBOS version bump.
+Every assumption this design makes about DBOS Transact for Go was checked against v1.9.0 with a running PostgreSQL (`veho-dbos-spike.md`), and again on v1.10.0, the pinned version (2026-12-02). The checks are the regression suite `test/dbos` (AC-21), run on every DBOS version bump.
 
 ## 1. Problem statement
 
@@ -195,7 +195,7 @@ accepted it (or an entire region) fails.
 
 | ADR | Decision | Rationale | Alternatives |
 |-----|----------|-----------|--------------|
-| 1 | DBOS Transact for Go **v1.9.0** on PostgreSQL as durable engine (OSS features only) | Already scaffolded; only Postgres to operate; fits low concurrency | Temporal; custom outbox+leases; CockroachDB/Yugabyte |
+| 1 | DBOS Transact for Go **v1.10.0** on PostgreSQL as durable engine (OSS features only) | Already scaffolded; only Postgres to operate; fits low concurrency | Temporal; custom outbox+leases; CockroachDB/Yugabyte |
 | 2 | Single-primary Postgres, synchronous quorum (`ANY 1`) to a remote region; Patroni + WAN-tuned 3-member etcd for failover, **gated by AC-18**; fallback = operator-approved cross-region failover (veho-architecture.md §3.3) | RPO=0 for a region loss; Raft only on the failover path, not on commits | Async replication (RPO>0); distributed SQL (same WAN quorum); pg_auto_failover (monitor SPOF) |
 | 3 | Consistency over availability (minority region refuses writes) | Never lose or fork job state | Active-active with conflict resolution |
 | 4 | Symmetric nodes; any node can accept or execute | Matches "A, A2, B or C will resume" | Per-region pinned executors |
@@ -238,7 +238,7 @@ Each invariant MUST have at least one automated test (`veho-acceptance-matrix.md
 - **OI-15 Control-plane placement.** *Decided* (2026-11-21): one etcd member and one PostgreSQL member per region (A, B, C), so the region is the unit of the quorum. In region A the members run in A1 or A2, the AZs with external links; A3 hosts only stateless `veho serve` nodes. Consequence: the loss of the AZ that hosts a region's members is the loss of that region's member, so one AZ failure uses up the one failure the 2-of-3 quorum tolerates (`veho-architecture.md` §3.3). Two members per region would remove that, at the cost of more nodes; not planned.
 - **OI-16 Secrets and audit signing.** *Decided* (2026-11-21): secrets are envelope-encrypted in PostgreSQL, with the KEK stored wrapped in the database and unwrapped at start automatically by a key the platform supplies outside the database (root-owned file, systemd encrypted credential or TPM). No Vault in v1, to avoid its operational weight. Vault (KV or Transit, a cluster per region), HSMs and a Shamir unseal with peer hand-off are further strategies behind the same interface, in scope and staged by tier (SEC-29, `veho-architecture.md` §7.2; backlog 25, 26 and 31). The audit checkpoints are signed by a key stored the same way (SEC-24 to SEC-28). Accepted cost: a compromised node can read every tenant's secrets (R-12).
 - **OI-17 Key services.** *Decided* (2026-11-21): the HSM is a Thales Luna reached through KMIP (pure Go, no cgo; PKCS#11 stays a later option through a plugin process). Vault is the community edition or OpenBao, and an Enterprise licence may become available; it makes no difference to the product, only to operators, who need to keep the secrets and the transit key in step between regional clusters (with the community edition or OpenBao by creating or importing the same key in each cluster, with Enterprise by replication): the Setup Guide describes both.
-- **OI-13 DBOS version.** *Resolved*: upgraded to v1.9.0 and the spike re-run (veho-dbos-spike.md).
+- **OI-13 DBOS version.** *Resolved*: upgraded to v1.9.0 and the spike re-run (veho-dbos-spike.md); v1.10.0 since 2026-12-02 (a failover fix, EXT-8).
 - **OI-14 Threat model.** *Reviewed* (2026-11-24): `veho-threat-model.md` (STRIDE, 40 threats, 20 accepted residual risks); R-07, R-12 and R-13 accepted, the audit hash chain in backlog 32, the quota catalog still open.
 
 ### 9.1 Resolved: the DBOS spike

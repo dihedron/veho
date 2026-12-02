@@ -55,7 +55,7 @@ Known limits of this version (numbers of `.specs/veho-backlog.md`):
 
 The work agreed for later is in `.specs/veho-backlog.md`.
 
-The design rests on DBOS Transact for Go (v1.9.0) over a PostgreSQL cluster spread across the three control-plane regions. The experiments that checked what the design assumes about DBOS are in `.specs/veho-dbos-spike.md`; they run as the regression suite `test/dbos` on every DBOS version bump.
+The design rests on DBOS Transact for Go (v1.10.0) over a PostgreSQL cluster spread across the three control-plane regions. The experiments that checked what the design assumes about DBOS are in `.specs/veho-dbos-spike.md`; they run as the regression suite `test/dbos` on every DBOS version bump.
 
 ## Verify a release
 
