@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en">
+<html lang="en"{{with theme}} data-theme="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,6 +27,11 @@
       <p class="user-name">{{.User}}</p>
       {{if ne .User .Identity}}<p class="user-id mono">{{.Identity}}</p>{{end}}
       {{with .Role}}<p class="muted">Role: {{.}}</p>{{end}}
+      {{$t := theme}}<div class="theme-row"><span id="theme-label">Theme</span><div class="theme-switch" role="radiogroup" aria-labelledby="theme-label">
+        <button type="button" role="radio" data-theme-choice="system" title="System" aria-checked="{{if not $t}}true{{else}}false{{end}}" tabindex="{{if not $t}}0{{else}}-1{{end}}"><svg class="icon" aria-hidden="true"><use href="#i-theme-system"/></svg><span class="visually-hidden">System</span></button>
+        <button type="button" role="radio" data-theme-choice="light" title="Light" aria-checked="{{if eq $t "light"}}true{{else}}false{{end}}" tabindex="{{if eq $t "light"}}0{{else}}-1{{end}}"><svg class="icon" aria-hidden="true"><use href="#i-theme-light"/></svg><span class="visually-hidden">Light</span></button>
+        <button type="button" role="radio" data-theme-choice="dark" title="Dark" aria-checked="{{if eq $t "dark"}}true{{else}}false{{end}}" tabindex="{{if eq $t "dark"}}0{{else}}-1{{end}}"><svg class="icon" aria-hidden="true"><use href="#i-theme-dark"/></svg><span class="visually-hidden">Dark</span></button>
+      </div></div>
       <a class="user-menu-item" href="/ui/sessions">Sessions</a>
       <button class="user-menu-item menu-link" hx-post="/ui/logout" {{hxnonce}}>Sign out</button>
     </div>

@@ -172,7 +172,7 @@ The veho Web UI is the category standard for an operations console, executed at 
 
 The one thing that is veho's own is the copies meter: a row of small segments that makes a job's copies countable at a glance. It appears wherever a job appears (the dashboard's failures, the jobs table, the job page). In lists each segment is a copy the job counts, filled as it lands; on the job page each segment is one destination in its own state (copied, copying, failed, waiting), so the shape of a job's progress is readable before any word is.
 
-Dark is first-class, not a filter: both palettes are complete and the UI follows the system's preference, or an explicit `data-theme`. The dark palette overrides tokens only; components never carry theme-specific rules. Everything is vendored and served under a strict CSP: system fonts, an inline SVG sprite, no external asset.
+Dark is first-class, not a filter: both palettes are complete and the UI follows the system's preference, or the theme the person picks in the account menu (System, Light, Dark), rendered by the server as `data-theme` on `<html>`. The dark palette overrides tokens only; components never carry theme-specific rules. Everything is vendored and served under a strict CSP: system fonts, an inline SVG sprite, no external asset.
 
 **Key Characteristics:**
 - Cool grey ground, white hairline panels, one indigo accent.

@@ -7,7 +7,7 @@ related_targets: []
 
 # Surface: the veho Web UI (all pages under /ui/)
 
-Mode: Operate. Audience: operators day to day, application teams occasionally (PRODUCT.md). Task: see what runs and what failed and why, act on jobs, configure endpoints, policies and access. Constraints: copy and wording unchanged; no JS beyond the vendored htmx and app.js; strict CSP with Trusted Types; WCAG 2.2 AA; light and dark, following the system. Must not feel decorative or sparse.
+Mode: Operate. Audience: operators day to day, application teams occasionally (PRODUCT.md). Task: see what runs and what failed and why, act on jobs, configure endpoints, policies and access. Constraints: copy and wording unchanged; no JS beyond the vendored htmx and app.js; strict CSP with Trusted Types; WCAG 2.2 AA; light and dark, following the system unless the person picks one in the account menu. Must not feel decorative or sparse.
 
 ## Direction contract
 
