@@ -358,6 +358,26 @@ GRANT SELECT ON veho.tenants, veho.locations TO veho_api, veho_worker;
 GRANT SELECT, INSERT, UPDATE, DELETE ON veho.endpoints, veho.policies TO veho_api;
 GRANT SELECT, INSERT, UPDATE ON veho.jobs, veho.transfers, veho.parts, veho.job_objects, veho.job_destinations TO veho_api;
 GRANT SELECT ON veho.executors TO veho_api;
+
+-- The deployment's mark (veho-deployment-modes.md §3): one row in a
+-- development database, written by `veho migrate --development` on an empty
+-- database and kept for good; no row in a full or single one.
+CREATE TABLE veho.deployment (
+	mode      text PRIMARY KEY CHECK (mode = 'development'),
+	marked_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE FUNCTION veho.deployment_kept() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	RAISE EXCEPTION 'the deployment''s mark is kept for good (veho-deployment-modes.md §3)';
+END $$;
+CREATE TRIGGER deployment_kept BEFORE UPDATE OR DELETE OR TRUNCATE ON veho.deployment
+	FOR EACH STATEMENT EXECUTE FUNCTION veho.deployment_kept();
+CREATE FUNCTION veho.is_development() RETURNS boolean
+LANGUAGE sql STABLE
+AS $$ SELECT exists (SELECT 1 FROM veho.deployment) $$;
+GRANT SELECT ON veho.deployment TO veho_api, veho_worker;
 GRANT SELECT ON veho.endpoints, veho.policies TO veho_worker;
 GRANT SELECT, INSERT, UPDATE, DELETE ON veho.jobs, veho.transfers, veho.parts, veho.job_objects, veho.job_destinations, veho.executors TO veho_worker;
 

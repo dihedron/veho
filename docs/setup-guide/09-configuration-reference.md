@@ -6,6 +6,8 @@ Every key of `veho.yaml`. Durations are Go durations (`30s`, `168h`). A node ref
 
 | Key | Default | Meaning |
 | :--------------------------------- | :------------------------ | :---------------------------------------------------------------------------- |
+| `mode` | `full` | The deployment mode: `full` (several nodes, a PostgreSQL cluster with a quorum standby), `single` (one node and one PostgreSQL; the quorum check only warns) or `development` (one node, a database marked by `veho migrate --development`, local users; not for real data) |
+| `development.allow_remote` | `false` | In mode `development` only: let `api.listen` be other than a loopback address |
 | `node.id` | the host name | This node's executor ID: unique and stable for the host's life; it names the node's work in the database |
 | `node.region` | (required) | The location of the topology this node is in |
 | `database.api.dsn_env` | `VEHO_API_DATABASE_URL` | The environment variable holding `veho_api`'s DSN |

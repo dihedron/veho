@@ -76,6 +76,8 @@ type Options struct {
 	// Forward, when set, forwards unary calls to the node nearest the
 	// state store (veho-forwarding.md).
 	Forward *Forward
+	// Mode is the deployment mode, which GetConfig gives.
+	Mode string
 }
 
 // Server is the API of a node.
@@ -93,6 +95,7 @@ type Server struct {
 	max     int64
 	reauth  time.Duration
 	ids     *Identities
+	mode    string
 	secrets *secrets.Store
 	audit   audit.Auditor
 	refused refusals
@@ -116,7 +119,7 @@ func (s *Server) MountUI(h http.Handler) { s.ui = h }
 // an in-process connection, so that REST goes through the same
 // interceptors (API-8, SEC-23).
 func New(o Options) (*Server, error) {
-	s := &Server{engine: o.Engine, api: o.API, ready: o.Ready, max: int64(o.MaxWatches), health: health.NewServer(), reauth: o.Reauthorise, ids: o.Identities}
+	s := &Server{engine: o.Engine, api: o.API, ready: o.Ready, max: int64(o.MaxWatches), health: health.NewServer(), reauth: o.Reauthorise, ids: o.Identities, mode: o.Mode}
 	if s.reauth <= 0 {
 		s.reauth = time.Minute
 	}

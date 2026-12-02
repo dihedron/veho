@@ -66,7 +66,9 @@ func (*GetConfigRequest) Descriptor() ([]byte, []int) {
 type AuthConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The OIDC issuers that offer the CLI's login.
-	Issuers       []*AuthIssuer `protobuf:"bytes,1,rep,name=issuers,proto3" json:"issuers,omitempty"`
+	Issuers []*AuthIssuer `protobuf:"bytes,1,rep,name=issuers,proto3" json:"issuers,omitempty"`
+	// The deployment mode: full, single or development (veho-deployment-modes.md §3).
+	Mode          string `protobuf:"bytes,2,opt,name=mode,proto3" json:"mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -106,6 +108,13 @@ func (x *AuthConfig) GetIssuers() []*AuthIssuer {
 		return x.Issuers
 	}
 	return nil
+}
+
+func (x *AuthConfig) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
 }
 
 type AuthIssuer struct {
@@ -377,10 +386,11 @@ var File_veho_v1_identity_proto protoreflect.FileDescriptor
 const file_veho_v1_identity_proto_rawDesc = "" +
 	"\n" +
 	"\x16veho/v1/identity.proto\x12\aveho.v1\x1a\x1cgoogle/api/annotations.proto\"\x12\n" +
-	"\x10GetConfigRequest\";\n" +
+	"\x10GetConfigRequest\"O\n" +
 	"\n" +
 	"AuthConfig\x12-\n" +
-	"\aissuers\x18\x01 \x03(\v2\x13.veho.v1.AuthIssuerR\aissuers\"t\n" +
+	"\aissuers\x18\x01 \x03(\v2\x13.veho.v1.AuthIssuerR\aissuers\x12\x12\n" +
+	"\x04mode\x18\x02 \x01(\tR\x04mode\"t\n" +
 	"\n" +
 	"AuthIssuer\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/dihedron/veho/internal/config"
 	"github.com/dihedron/veho/pkg/metadata"
 	"github.com/jessevdk/go-flags"
 )
@@ -16,6 +17,15 @@ func main() {
 	if len(os.Args) >= 2 && (os.Args[1] == "version" || os.Args[1] == "--version" || os.Args[1] == "v" || os.Args[1] == "--ver") {
 		if len(os.Args) >= 3 && (os.Args[2] == "--verbose" || os.Args[2] == "-v") {
 			metadata.PrintFull(os.Stdout)
+			// with --config FILE, the node's deployment mode too (veho-deployment-modes.md §3)
+			if len(os.Args) == 5 && os.Args[3] == "--config" {
+				cfg, _, err := config.Load(os.Args[4])
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "error: %v\n", err)
+					os.Exit(1)
+				}
+				fmt.Printf("Deployment mode: %s\n", cfg.Mode)
+			}
 			os.Exit(0)
 		}
 		metadata.Print(os.Stdout)

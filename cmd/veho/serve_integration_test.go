@@ -24,7 +24,7 @@ func TestServe(t *testing.T) {
 	if os.Getenv("VEHO_TEST_DATABASE_URL") == "" {
 		t.Skip("VEHO_TEST_DATABASE_URL is not set: run with test/lab/lab.sh test")
 	}
-	if err := (&MigrateCommand{dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}}).Execute(nil); err != nil {
+	if err := (&MigrateCommand{dbOptions: dbOptions{DSNEnv: "VEHO_TEST_DATABASE_URL"}}).Execute(nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
