@@ -46,8 +46,11 @@ type identity struct {
 
 // name is the identity's name (veho-authentication.md §3.1).
 func (id identity) name() string {
-	if id.kind == "spiffe" {
+	switch id.kind {
+	case "spiffe":
 		return id.subject
+	case "local":
+		return "local:" + id.subject
 	}
 	return id.kind + ":" + id.issuer + "#" + id.subject
 }
@@ -273,7 +276,7 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 	for _, g := range id.groups {
 		p.Groups = append(p.Groups, id.issuer+"#"+g)
 	}
-	if tenant == "" && id.kind == "oidc" && ctx.Value(noTenantKey{}) != nil {
+	if tenant == "" && (id.kind == "oidc" || id.kind == "local") && ctx.Value(noTenantKey{}) != nil {
 		// WhoAmI: who it is, everywhere; a SPIFFE identity's patterns would
 		// have to be matched in every tenant, so it names one
 		return p, nil

@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"github.com/dihedron/veho/internal/passauth"
 	"log/slog"
 	"net"
 	"slices"
@@ -101,10 +102,27 @@ var permissions = map[string]string{
 	"/veho.v1.ManagedAccessService/ResumeManagedAccess":  "managedaccess.suspend",
 
 	"/veho.v1.IdentityService/WhoAmI": permIdentified,
+
+	"/veho.v1.AuthService/ChangePassword": permIdentified,
+	"/veho.v1.AuthService/Logout":         permIdentified,
+
+	"/veho.v1.LocalUserService/CreateLocalUser":      "localuser.create",
+	"/veho.v1.LocalUserService/ListLocalUsers":       "localuser.list",
+	"/veho.v1.LocalUserService/SetLocalUserPassword": "localuser.update",
+	"/veho.v1.LocalUserService/DisableLocalUser":     "localuser.update",
+	"/veho.v1.LocalUserService/EnableLocalUser":      "localuser.update",
+	"/veho.v1.LocalUserService/DeleteLocalUser":      "localuser.delete",
+}
+
+// mustChangeAllowed are the methods of a local user whose password was
+// reset (veho-deployment-modes.md §4).
+var mustChangeAllowed = map[string]bool{
+	"/veho.v1.AuthService/ChangePassword": true, "/veho.v1.AuthService/Logout": true, "/veho.v1.IdentityService/WhoAmI": true,
 }
 
 // noTenant methods may be called by an OIDC identity that names no tenant.
-var noTenant = map[string]bool{"/veho.v1.IdentityService/WhoAmI": true, "/veho.v1.RoleService/ListPermissions": true}
+var noTenant = map[string]bool{"/veho.v1.IdentityService/WhoAmI": true, "/veho.v1.RoleService/ListPermissions": true,
+	"/veho.v1.AuthService/ChangePassword": true, "/veho.v1.AuthService/Logout": true}
 
 type noTenantKey struct{}
 
@@ -151,10 +169,11 @@ func steppedUp(p Principal, now time.Time) bool {
 
 // public methods need no credential.
 var public = map[string]bool{
-	"/veho.v1.AuthService/GetConfig": true,
-	"/grpc.health.v1.Health/Check":   true,
-	"/grpc.health.v1.Health/Watch":   true,
-	"/grpc.health.v1.Health/List":    true,
+	"/veho.v1.AuthService/GetConfig":     true,
+	"/veho.v1.AuthService/PasswordLogin": true,
+	"/grpc.health.v1.Health/Check":       true,
+	"/grpc.health.v1.Health/Watch":       true,
+	"/grpc.health.v1.Health/List":        true,
 }
 
 type requestIDKey struct{}
@@ -194,6 +213,8 @@ func (s *Server) credential(ctx context.Context) (func(context.Context) (Princip
 		return nil, fail(pUnauthenticated, "a credential is required")
 	case strings.HasPrefix(token, keyPrefix):
 		return func(ctx context.Context) (Principal, error) { return authenticate(ctx, s.api, token, tenant, role) }, nil
+	case strings.HasPrefix(token, passauth.TokenPrefix):
+		return func(ctx context.Context) (Principal, error) { return s.passwordPrincipal(ctx, token, tenant, role) }, nil
 	case s.ids == nil:
 		return nil, fail(pUnauthenticated, "invalid credentials")
 	}
@@ -305,6 +326,9 @@ func (s *Server) admit(ctx context.Context, method string) (context.Context, err
 	if err != nil {
 		return nil, s.refuse(ctx, id, method, addr, p, err)
 	}
+	if p.mustChange && !mustChangeAllowed[method] {
+		return nil, fail(pMustChange, "the password was reset: change it first (veho auth login)")
+	}
 	need, known := permissions[method]
 	if !known || !p.may(need) {
 		return nil, fail(pPermission, "not allowed")
@@ -338,6 +362,8 @@ func (s *Server) credentialKind(ctx context.Context) string {
 		return "certificate"
 	case ok && strings.HasPrefix(token, keyPrefix):
 		return "api_key"
+	case ok && strings.HasPrefix(token, passauth.TokenPrefix):
+		return "password"
 	}
 	return "jwt"
 }

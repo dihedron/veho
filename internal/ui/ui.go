@@ -54,6 +54,9 @@ type Options struct {
 	Pool  *pgxpool.Pool
 	KEK   secrets.KEK
 	Audit audit.Auditor
+	// Development offers local users' sign-in, and shows the development
+	// mode's banner (veho-deployment-modes.md §3, §5).
+	Development bool
 }
 
 // Server is the Web UI.
@@ -129,6 +132,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /ui/login", s.loginPage)
 	mux.HandleFunc("GET /ui/login/{issuer}", s.loginStart)
+	mux.HandleFunc("POST /ui/login/{issuer}", s.localLogin)
 	mux.HandleFunc("GET /ui/callback/{issuer}", s.callback)
 	mux.HandleFunc("POST /ui/backchannel-logout/{issuer}", s.backchannelLogout)
 	signedIn := http.NewServeMux()
@@ -186,6 +190,12 @@ func (s *Server) Handler() http.Handler {
 	signedIn.HandleFunc("GET /ui/tenant", s.tenantPage)
 	signedIn.HandleFunc("POST /ui/tenant", s.tenantPick)
 	signedIn.HandleFunc("POST /ui/logout", s.logout)
+	signedIn.HandleFunc("GET /ui/password", s.passwordPage)
+	signedIn.HandleFunc("POST /ui/password", s.passwordChange)
+	signedIn.HandleFunc("GET /ui/localusers", s.localUsers)
+	signedIn.HandleFunc("POST /ui/localusers", s.localUserCreate)
+	signedIn.HandleFunc("POST /ui/localusers/reset", s.localUserAction)
+	signedIn.HandleFunc("POST /ui/localusers/{name}/{action}", s.localUserAction)
 	signedIn.HandleFunc("GET /ui/sessions", s.sessionsPage)
 	signedIn.HandleFunc("POST /ui/sessions/{id}/end", s.sessionEnd)
 	mux.Handle("/ui/", s.authed(signedIn))
@@ -430,6 +440,10 @@ type Page struct {
 	Nav      []NavItem
 	Redirect string // the destination of a page that navigates on (after a login)
 	Content  any
+	// Development shows the development mode's banner; Local, a session of
+	// a local user, who changes its own password.
+	Development bool
+	Local       bool
 }
 
 // Can is true when the active role holds perm (entity.action) at some
@@ -449,6 +463,7 @@ type NavItem struct {
 
 // page renders the page name with the layout.
 func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, name string, p Page) {
+	p.Development = s.o.Development
 	t, ok := s.pages.page[name]
 	if !ok {
 		slog.ErrorContext(r.Context(), "ui: no such page", "page", name)
@@ -531,6 +546,12 @@ func (s *Server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 	case codes.InvalidArgument:
 		s.message(w, r, http.StatusUnprocessableEntity, "Refused", st.Message())
 	case codes.FailedPrecondition, codes.AlreadyExists:
+		for _, d := range st.Details() {
+			if info, ok := d.(*errdetails.ErrorInfo); ok && info.GetReason() == "password_change_required" {
+				go2(w, r, "/ui/password")
+				return
+			}
+		}
 		s.message(w, r, http.StatusConflict, "Refused", st.Message())
 	case codes.ResourceExhausted:
 		w.Header().Set("Retry-After", "5")

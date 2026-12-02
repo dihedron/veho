@@ -38,6 +38,10 @@ type Principal struct {
 	TenantName string
 	// The verified identity behind it, for WhoAmI and step-up.
 	id identity
+	// mustChange: a local user whose password was reset may only change it;
+	// token is the SHA-256 of its access token, which Logout revokes.
+	mustChange bool
+	token      []byte
 }
 
 // permIdentified, in the methods' permissions, is any verified identity:

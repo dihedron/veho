@@ -109,6 +109,10 @@ var (
 	pNotEntitled     = problem{codes.PermissionDenied, http.StatusForbidden, "not_entitled", false}
 	pRoleRequired    = problem{codes.InvalidArgument, http.StatusBadRequest, "role_required", false}
 	pStepUp          = problem{codes.Unauthenticated, http.StatusUnauthorized, "step_up_required", false}
+	pMustChange      = problem{codes.FailedPrecondition, http.StatusForbidden, "password_change_required", false}
+	pUnimplemented   = problem{codes.Unimplemented, http.StatusNotImplemented, "unimplemented", false}
+	pNotFound        = problem{codes.NotFound, http.StatusNotFound, "not_found", false}
+	pConflict        = problem{codes.AlreadyExists, http.StatusConflict, "already_exists", false}
 )
 
 // failStepUp asks for a login with one of su's acr_values within its

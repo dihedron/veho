@@ -27,6 +27,288 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type PasswordLoginRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The password sign-in: "local", or a directory's name.
+	Issuer        string `protobuf:"bytes,1,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	Username      string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PasswordLoginRequest) Reset() {
+	*x = PasswordLoginRequest{}
+	mi := &file_veho_v1_identity_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PasswordLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PasswordLoginRequest) ProtoMessage() {}
+
+func (x *PasswordLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_identity_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PasswordLoginRequest.ProtoReflect.Descriptor instead.
+func (*PasswordLoginRequest) Descriptor() ([]byte, []int) {
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *PasswordLoginRequest) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *PasswordLoginRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *PasswordLoginRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type PasswordLoginResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	AccessToken      string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
+	ExpiresInSeconds int64                  `protobuf:"varint,2,opt,name=expires_in_seconds,json=expiresInSeconds,proto3" json:"expires_in_seconds,omitempty"`
+	// The password must be changed before anything else (a reset).
+	MustChange    bool `protobuf:"varint,3,opt,name=must_change,json=mustChange,proto3" json:"must_change,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PasswordLoginResponse) Reset() {
+	*x = PasswordLoginResponse{}
+	mi := &file_veho_v1_identity_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PasswordLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PasswordLoginResponse) ProtoMessage() {}
+
+func (x *PasswordLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_identity_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PasswordLoginResponse.ProtoReflect.Descriptor instead.
+func (*PasswordLoginResponse) Descriptor() ([]byte, []int) {
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PasswordLoginResponse) GetAccessToken() string {
+	if x != nil {
+		return x.AccessToken
+	}
+	return ""
+}
+
+func (x *PasswordLoginResponse) GetExpiresInSeconds() int64 {
+	if x != nil {
+		return x.ExpiresInSeconds
+	}
+	return 0
+}
+
+func (x *PasswordLoginResponse) GetMustChange() bool {
+	if x != nil {
+		return x.MustChange
+	}
+	return false
+}
+
+type ChangePasswordRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CurrentPassword string                 `protobuf:"bytes,1,opt,name=current_password,json=currentPassword,proto3" json:"current_password,omitempty"`
+	NewPassword     string                 `protobuf:"bytes,2,opt,name=new_password,json=newPassword,proto3" json:"new_password,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ChangePasswordRequest) Reset() {
+	*x = ChangePasswordRequest{}
+	mi := &file_veho_v1_identity_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangePasswordRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangePasswordRequest) ProtoMessage() {}
+
+func (x *ChangePasswordRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_identity_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangePasswordRequest.ProtoReflect.Descriptor instead.
+func (*ChangePasswordRequest) Descriptor() ([]byte, []int) {
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ChangePasswordRequest) GetCurrentPassword() string {
+	if x != nil {
+		return x.CurrentPassword
+	}
+	return ""
+}
+
+func (x *ChangePasswordRequest) GetNewPassword() string {
+	if x != nil {
+		return x.NewPassword
+	}
+	return ""
+}
+
+type ChangePasswordResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangePasswordResponse) Reset() {
+	*x = ChangePasswordResponse{}
+	mi := &file_veho_v1_identity_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangePasswordResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangePasswordResponse) ProtoMessage() {}
+
+func (x *ChangePasswordResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_identity_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangePasswordResponse.ProtoReflect.Descriptor instead.
+func (*ChangePasswordResponse) Descriptor() ([]byte, []int) {
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{3}
+}
+
+type LogoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogoutRequest) Reset() {
+	*x = LogoutRequest{}
+	mi := &file_veho_v1_identity_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutRequest) ProtoMessage() {}
+
+func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_identity_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
+func (*LogoutRequest) Descriptor() ([]byte, []int) {
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{4}
+}
+
+type LogoutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogoutResponse) Reset() {
+	*x = LogoutResponse{}
+	mi := &file_veho_v1_identity_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutResponse) ProtoMessage() {}
+
+func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_veho_v1_identity_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
+func (*LogoutResponse) Descriptor() ([]byte, []int) {
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{5}
+}
+
 type GetConfigRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -35,7 +317,7 @@ type GetConfigRequest struct {
 
 func (x *GetConfigRequest) Reset() {
 	*x = GetConfigRequest{}
-	mi := &file_veho_v1_identity_proto_msgTypes[0]
+	mi := &file_veho_v1_identity_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47,7 +329,7 @@ func (x *GetConfigRequest) String() string {
 func (*GetConfigRequest) ProtoMessage() {}
 
 func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_identity_proto_msgTypes[0]
+	mi := &file_veho_v1_identity_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60,7 +342,7 @@ func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetConfigRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_identity_proto_rawDescGZIP(), []int{0}
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{6}
 }
 
 type AuthConfig struct {
@@ -68,14 +350,16 @@ type AuthConfig struct {
 	// The OIDC issuers that offer the CLI's login.
 	Issuers []*AuthIssuer `protobuf:"bytes,1,rep,name=issuers,proto3" json:"issuers,omitempty"`
 	// The deployment mode: full, single or development (veho-deployment-modes.md §3).
-	Mode          string `protobuf:"bytes,2,opt,name=mode,proto3" json:"mode,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Mode string `protobuf:"bytes,2,opt,name=mode,proto3" json:"mode,omitempty"`
+	// The password sign-ins: "local" in development, the directories' names.
+	PasswordIssuers []string `protobuf:"bytes,3,rep,name=password_issuers,json=passwordIssuers,proto3" json:"password_issuers,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AuthConfig) Reset() {
 	*x = AuthConfig{}
-	mi := &file_veho_v1_identity_proto_msgTypes[1]
+	mi := &file_veho_v1_identity_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -87,7 +371,7 @@ func (x *AuthConfig) String() string {
 func (*AuthConfig) ProtoMessage() {}
 
 func (x *AuthConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_identity_proto_msgTypes[1]
+	mi := &file_veho_v1_identity_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -100,7 +384,7 @@ func (x *AuthConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthConfig.ProtoReflect.Descriptor instead.
 func (*AuthConfig) Descriptor() ([]byte, []int) {
-	return file_veho_v1_identity_proto_rawDescGZIP(), []int{1}
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AuthConfig) GetIssuers() []*AuthIssuer {
@@ -117,6 +401,13 @@ func (x *AuthConfig) GetMode() string {
 	return ""
 }
 
+func (x *AuthConfig) GetPasswordIssuers() []string {
+	if x != nil {
+		return x.PasswordIssuers
+	}
+	return nil
+}
+
 type AuthIssuer struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Name   string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -130,7 +421,7 @@ type AuthIssuer struct {
 
 func (x *AuthIssuer) Reset() {
 	*x = AuthIssuer{}
-	mi := &file_veho_v1_identity_proto_msgTypes[2]
+	mi := &file_veho_v1_identity_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -142,7 +433,7 @@ func (x *AuthIssuer) String() string {
 func (*AuthIssuer) ProtoMessage() {}
 
 func (x *AuthIssuer) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_identity_proto_msgTypes[2]
+	mi := &file_veho_v1_identity_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -155,7 +446,7 @@ func (x *AuthIssuer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthIssuer.ProtoReflect.Descriptor instead.
 func (*AuthIssuer) Descriptor() ([]byte, []int) {
-	return file_veho_v1_identity_proto_rawDescGZIP(), []int{2}
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AuthIssuer) GetName() string {
@@ -194,7 +485,7 @@ type WhoAmIRequest struct {
 
 func (x *WhoAmIRequest) Reset() {
 	*x = WhoAmIRequest{}
-	mi := &file_veho_v1_identity_proto_msgTypes[3]
+	mi := &file_veho_v1_identity_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -206,7 +497,7 @@ func (x *WhoAmIRequest) String() string {
 func (*WhoAmIRequest) ProtoMessage() {}
 
 func (x *WhoAmIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_identity_proto_msgTypes[3]
+	mi := &file_veho_v1_identity_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -219,7 +510,7 @@ func (x *WhoAmIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoAmIRequest.ProtoReflect.Descriptor instead.
 func (*WhoAmIRequest) Descriptor() ([]byte, []int) {
-	return file_veho_v1_identity_proto_rawDescGZIP(), []int{3}
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{9}
 }
 
 type Identity struct {
@@ -245,7 +536,7 @@ type Identity struct {
 
 func (x *Identity) Reset() {
 	*x = Identity{}
-	mi := &file_veho_v1_identity_proto_msgTypes[4]
+	mi := &file_veho_v1_identity_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -257,7 +548,7 @@ func (x *Identity) String() string {
 func (*Identity) ProtoMessage() {}
 
 func (x *Identity) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_identity_proto_msgTypes[4]
+	mi := &file_veho_v1_identity_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -270,7 +561,7 @@ func (x *Identity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Identity.ProtoReflect.Descriptor instead.
 func (*Identity) Descriptor() ([]byte, []int) {
-	return file_veho_v1_identity_proto_rawDescGZIP(), []int{4}
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Identity) GetName() string {
@@ -339,7 +630,7 @@ type TenantRole struct {
 
 func (x *TenantRole) Reset() {
 	*x = TenantRole{}
-	mi := &file_veho_v1_identity_proto_msgTypes[5]
+	mi := &file_veho_v1_identity_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +642,7 @@ func (x *TenantRole) String() string {
 func (*TenantRole) ProtoMessage() {}
 
 func (x *TenantRole) ProtoReflect() protoreflect.Message {
-	mi := &file_veho_v1_identity_proto_msgTypes[5]
+	mi := &file_veho_v1_identity_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +655,7 @@ func (x *TenantRole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantRole.ProtoReflect.Descriptor instead.
 func (*TenantRole) Descriptor() ([]byte, []int) {
-	return file_veho_v1_identity_proto_rawDescGZIP(), []int{5}
+	return file_veho_v1_identity_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TenantRole) GetTenant() string {
@@ -385,12 +676,28 @@ var File_veho_v1_identity_proto protoreflect.FileDescriptor
 
 const file_veho_v1_identity_proto_rawDesc = "" +
 	"\n" +
-	"\x16veho/v1/identity.proto\x12\aveho.v1\x1a\x1cgoogle/api/annotations.proto\"\x12\n" +
-	"\x10GetConfigRequest\"O\n" +
+	"\x16veho/v1/identity.proto\x12\aveho.v1\x1a\x1cgoogle/api/annotations.proto\"f\n" +
+	"\x14PasswordLoginRequest\x12\x16\n" +
+	"\x06issuer\x18\x01 \x01(\tR\x06issuer\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\"\x89\x01\n" +
+	"\x15PasswordLoginResponse\x12!\n" +
+	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12,\n" +
+	"\x12expires_in_seconds\x18\x02 \x01(\x03R\x10expiresInSeconds\x12\x1f\n" +
+	"\vmust_change\x18\x03 \x01(\bR\n" +
+	"mustChange\"e\n" +
+	"\x15ChangePasswordRequest\x12)\n" +
+	"\x10current_password\x18\x01 \x01(\tR\x0fcurrentPassword\x12!\n" +
+	"\fnew_password\x18\x02 \x01(\tR\vnewPassword\"\x18\n" +
+	"\x16ChangePasswordResponse\"\x0f\n" +
+	"\rLogoutRequest\"\x10\n" +
+	"\x0eLogoutResponse\"\x12\n" +
+	"\x10GetConfigRequest\"z\n" +
 	"\n" +
 	"AuthConfig\x12-\n" +
 	"\aissuers\x18\x01 \x03(\v2\x13.veho.v1.AuthIssuerR\aissuers\x12\x12\n" +
-	"\x04mode\x18\x02 \x01(\tR\x04mode\"t\n" +
+	"\x04mode\x18\x02 \x01(\tR\x04mode\x12)\n" +
+	"\x10password_issuers\x18\x03 \x03(\tR\x0fpasswordIssuers\"t\n" +
 	"\n" +
 	"AuthIssuer\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
@@ -410,9 +717,12 @@ const file_veho_v1_identity_proto_rawDesc = "" +
 	"\n" +
 	"TenantRole\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x14\n" +
-	"\x05roles\x18\x02 \x03(\tR\x05roles2c\n" +
+	"\x05roles\x18\x02 \x03(\tR\x05roles2\xa6\x03\n" +
 	"\vAuthService\x12T\n" +
-	"\tGetConfig\x12\x19.veho.v1.GetConfigRequest\x1a\x13.veho.v1.AuthConfig\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/auth/config2Z\n" +
+	"\tGetConfig\x12\x19.veho.v1.GetConfigRequest\x1a\x13.veho.v1.AuthConfig\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/auth/config\x12r\n" +
+	"\rPasswordLogin\x12\x1d.veho.v1.PasswordLoginRequest\x1a\x1e.veho.v1.PasswordLoginResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/v1/auth/password:login\x12v\n" +
+	"\x0eChangePassword\x12\x1e.veho.v1.ChangePasswordRequest\x1a\x1f.veho.v1.ChangePasswordResponse\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/v1/auth/password:change\x12U\n" +
+	"\x06Logout\x12\x16.veho.v1.LogoutRequest\x1a\x17.veho.v1.LogoutResponse\"\x1a\x82\xd3\xe4\x93\x02\x14:\x01*\"\x0f/v1/auth:logout2Z\n" +
 	"\x0fIdentityService\x12G\n" +
 	"\x06WhoAmI\x12\x16.veho.v1.WhoAmIRequest\x1a\x11.veho.v1.Identity\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/v1/whoamiB-Z+github.com/dihedron/veho/api/veho/v1;vehov1b\x06proto3"
@@ -429,27 +739,39 @@ func file_veho_v1_identity_proto_rawDescGZIP() []byte {
 	return file_veho_v1_identity_proto_rawDescData
 }
 
-var file_veho_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_veho_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_veho_v1_identity_proto_goTypes = []any{
-	(*GetConfigRequest)(nil), // 0: veho.v1.GetConfigRequest
-	(*AuthConfig)(nil),       // 1: veho.v1.AuthConfig
-	(*AuthIssuer)(nil),       // 2: veho.v1.AuthIssuer
-	(*WhoAmIRequest)(nil),    // 3: veho.v1.WhoAmIRequest
-	(*Identity)(nil),         // 4: veho.v1.Identity
-	(*TenantRole)(nil),       // 5: veho.v1.TenantRole
+	(*PasswordLoginRequest)(nil),   // 0: veho.v1.PasswordLoginRequest
+	(*PasswordLoginResponse)(nil),  // 1: veho.v1.PasswordLoginResponse
+	(*ChangePasswordRequest)(nil),  // 2: veho.v1.ChangePasswordRequest
+	(*ChangePasswordResponse)(nil), // 3: veho.v1.ChangePasswordResponse
+	(*LogoutRequest)(nil),          // 4: veho.v1.LogoutRequest
+	(*LogoutResponse)(nil),         // 5: veho.v1.LogoutResponse
+	(*GetConfigRequest)(nil),       // 6: veho.v1.GetConfigRequest
+	(*AuthConfig)(nil),             // 7: veho.v1.AuthConfig
+	(*AuthIssuer)(nil),             // 8: veho.v1.AuthIssuer
+	(*WhoAmIRequest)(nil),          // 9: veho.v1.WhoAmIRequest
+	(*Identity)(nil),               // 10: veho.v1.Identity
+	(*TenantRole)(nil),             // 11: veho.v1.TenantRole
 }
 var file_veho_v1_identity_proto_depIdxs = []int32{
-	2, // 0: veho.v1.AuthConfig.issuers:type_name -> veho.v1.AuthIssuer
-	5, // 1: veho.v1.Identity.tenants:type_name -> veho.v1.TenantRole
-	0, // 2: veho.v1.AuthService.GetConfig:input_type -> veho.v1.GetConfigRequest
-	3, // 3: veho.v1.IdentityService.WhoAmI:input_type -> veho.v1.WhoAmIRequest
-	1, // 4: veho.v1.AuthService.GetConfig:output_type -> veho.v1.AuthConfig
-	4, // 5: veho.v1.IdentityService.WhoAmI:output_type -> veho.v1.Identity
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	8,  // 0: veho.v1.AuthConfig.issuers:type_name -> veho.v1.AuthIssuer
+	11, // 1: veho.v1.Identity.tenants:type_name -> veho.v1.TenantRole
+	6,  // 2: veho.v1.AuthService.GetConfig:input_type -> veho.v1.GetConfigRequest
+	0,  // 3: veho.v1.AuthService.PasswordLogin:input_type -> veho.v1.PasswordLoginRequest
+	2,  // 4: veho.v1.AuthService.ChangePassword:input_type -> veho.v1.ChangePasswordRequest
+	4,  // 5: veho.v1.AuthService.Logout:input_type -> veho.v1.LogoutRequest
+	9,  // 6: veho.v1.IdentityService.WhoAmI:input_type -> veho.v1.WhoAmIRequest
+	7,  // 7: veho.v1.AuthService.GetConfig:output_type -> veho.v1.AuthConfig
+	1,  // 8: veho.v1.AuthService.PasswordLogin:output_type -> veho.v1.PasswordLoginResponse
+	3,  // 9: veho.v1.AuthService.ChangePassword:output_type -> veho.v1.ChangePasswordResponse
+	5,  // 10: veho.v1.AuthService.Logout:output_type -> veho.v1.LogoutResponse
+	10, // 11: veho.v1.IdentityService.WhoAmI:output_type -> veho.v1.Identity
+	7,  // [7:12] is the sub-list for method output_type
+	2,  // [2:7] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_veho_v1_identity_proto_init() }
@@ -463,7 +785,7 @@ func file_veho_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_veho_v1_identity_proto_rawDesc), len(file_veho_v1_identity_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

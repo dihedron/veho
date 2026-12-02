@@ -43,8 +43,12 @@ type dashboard struct {
 // endpoints whose last network check failed.
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	sess := current(r)
-	if sess.tenant == "" {
+	switch sess.tenant {
+	case "":
 		http.Redirect(w, r, "/ui/tenant", http.StatusSeeOther)
+		return
+	case platform: // the platform's administrators have no jobs: their home is the tenants
+		http.Redirect(w, r, "/ui/tenants", http.StatusSeeOther)
 		return
 	}
 	ctx := call(r, sess)

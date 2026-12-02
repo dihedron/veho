@@ -279,6 +279,7 @@ var navIcon = map[string]struct{ icon, group string }{
 	"/ui/webhooks": {"webhooks", "configure"},
 	"/ui/accounts": {"accounts", "access"}, "/ui/entitlements": {"entitlements", "access"}, "/ui/roles": {"roles", "access"},
 	"/ui/settings": {"settings", "access"}, "/ui/tenants": {"tenants", "work"}, "/ui/sessions": {"sessions", "account"},
+	"/ui/localusers": {"localusers", "access"},
 }
 
 // navPerm is the permission that shows an administration page in the
@@ -290,12 +291,16 @@ var navPerm = map[string]string{"/ui/secrets": "secret.list", "/ui/webhooks": "w
 // the session's tenant as the API says, the navigation.
 func (s *Server) frame(r *http.Request, title, path string) Page {
 	sess := current(r)
-	p := Page{Title: title, CSRF: sess.csrf, User: displayName(sess.tokens.ID, sess.identity), Identity: sess.identity, Tenant: sess.tenant}
+	p := Page{Title: title, CSRF: sess.csrf, User: displayName(sess.tokens.ID, sess.identity), Identity: sess.identity, Tenant: sess.tenant,
+		Local: sess.issuer == localIssuer}
 	p.Role, p.Perms, p.Choices = s.role(r)
 	var nav []NavItem
 	switch {
 	case sess.tenant == platform:
 		nav = []NavItem{{Path: "/ui/tenants", Label: "Tenants"}, {Path: "/ui/accounts", Label: "Service accounts"}}
+		if s.o.Development {
+			nav = append(nav, NavItem{Path: "/ui/localusers", Label: "Local users"})
+		}
 	case sess.tenant != "":
 		nav = []NavItem{{Path: "/ui/", Label: "Dashboard"}, {Path: "/ui/jobs", Label: "Jobs"}, {Path: "/ui/policies", Label: "Policies"}, {Path: "/ui/endpoints", Label: "Endpoints"}}
 		for _, n := range []NavItem{{Path: "/ui/secrets", Label: "Secrets"}, {Path: "/ui/webhooks", Label: "Webhooks"},
@@ -374,6 +379,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, sessionCookie, "", -1, http.SameSiteStrictMode)
+	if sess.issuer == localIssuer {
+		s.logoutLocal(r, sess)
+	}
 	s.o.Audit.Emit(ctx, audit.Event{Action: "UI_LOGOUT", Outcome: audit.Success, Principal: sess.identity, ResourceType: "session"})
 	target := "/ui/login"
 	if is, ok := s.issuers[sess.issuer]; ok {

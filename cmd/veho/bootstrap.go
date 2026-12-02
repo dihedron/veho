@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 	"uuid"
 
 	"github.com/dihedron/veho/internal/api"
 	"github.com/dihedron/veho/internal/authz"
+	"github.com/dihedron/veho/internal/passauth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -21,6 +25,7 @@ type BootstrapCommand struct {
 	Tenant      BootstrapTenantCommand      `command:"tenant" description:"Create a tenant"`
 	APIKey      BootstrapAPIKeyCommand      `command:"apikey" description:"Create an API key of a service account, and the account if new; the key is printed once"`
 	Entitlement BootstrapEntitlementCommand `command:"entitlement" description:"Entitle an OIDC or SPIFFE identity, or a group, to a role in a tenant"`
+	LocalUser   BootstrapLocalUserCommand   `command:"localuser" description:"Create a local user of a development database, entitled as given; its password is printed once"`
 }
 
 // BootstrapTenantCommand is "veho bootstrap tenant <name>".
@@ -158,5 +163,62 @@ func (cmd *BootstrapEntitlementCommand) Execute([]string) error {
 		fmt.Println(id)
 		return map[string]string{"entitlement": id.String(), "kind": cmd.Kind, "issuer": cmd.Issuer, "subject": cmd.Subject,
 			"group": cmd.Group, "tenant": cmd.Tenant, "roles": strings.Join(roles, ",")}, nil
+	})
+}
+
+// BootstrapLocalUserCommand is "veho bootstrap localuser <name>"
+// (.specs/veho-deployment-modes.md §4): a development database only.
+type BootstrapLocalUserCommand struct {
+	dbOptions
+	auditOptions
+	nameArg
+	Tenant        string   `long:"tenant" description:"The tenant's name (not with --platform-admin)"`
+	Roles         []string `long:"role" description:"A role it has in the tenant; repeat for several"`
+	PlatformAdmin bool     `long:"platform-admin" description:"A platform administrator, of no tenant"`
+}
+
+// Execute creates the user with a random password, which it prints once
+// (DM-6), and its entitlement; the user need not change the password.
+func (cmd *BootstrapLocalUserCommand) Execute([]string) error {
+	if cmd.PlatformAdmin == (cmd.Tenant != "") || cmd.PlatformAdmin == (len(cmd.Roles) > 0) {
+		return errors.New("bootstrap localuser: give --tenant and --role, or --platform-admin")
+	}
+	if err := passauth.CheckUsername(cmd.Args.Name); err != nil {
+		return fmt.Errorf("bootstrap localuser: %w", err)
+	}
+	roles := cmd.Roles
+	if cmd.PlatformAdmin {
+		roles = []string{authz.PlatformAdmin}
+	}
+	secret := make([]byte, 18)
+	if _, err := rand.Read(secret); err != nil {
+		return err
+	}
+	password := base64.RawURLEncoding.EncodeToString(secret)
+	hash, err := passauth.Hash(password)
+	if err != nil {
+		return err
+	}
+	return audited(cmd.dbOptions, cmd.auditOptions, "bootstrap localuser", "LOCAL_USER_CREATE", func(ctx context.Context, conn *pgx.Conn) (any, error) {
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, "select veho.local_user_create($1, $2, false)", cmd.Args.Name, hash); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `insert into veho.entitlements (tenant_id, kind, issuer, subject, roles)
+			values ((select id from veho.tenants where name = nullif($1, '')), 'local', 'local', $2, $3)`, cmd.Tenant, cmd.Args.Name, roles); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+		// The one copy of the password, for the operator: stdout, never the log.
+		if _, err := os.Stdout.WriteString(password + "\n"); err != nil {
+			return nil, err
+		}
+		return map[string]string{"username": cmd.Args.Name, "tenant": cmd.Tenant, "roles": strings.Join(roles, ",")}, nil
 	})
 }

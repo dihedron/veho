@@ -21,6 +21,9 @@ type authService struct {
 // discovery documents.
 func (a authService) GetConfig(context.Context, *vehov1.GetConfigRequest) (*vehov1.AuthConfig, error) {
 	out := &vehov1.AuthConfig{Mode: a.s.mode}
+	if a.s.development() {
+		out.PasswordIssuers = []string{localIssuer}
+	}
 	if a.s.ids == nil {
 		return out, nil
 	}
@@ -53,7 +56,7 @@ func (is identityService) WhoAmI(ctx context.Context, _ *vehov1.WhoAmIRequest) (
 	case "api_key":
 		out.Tenants = []*vehov1.TenantRole{{Tenant: p.TenantName, Roles: []string{p.Role.Name}}}
 		return out, nil
-	case "oidc":
+	case "oidc", "local":
 	default: // SPIFFE: its patterns are matched in the tenant it named only
 		es, err := entitlementsFor(ctx, is.s.api, p.id, p.TenantName)
 		if err != nil {

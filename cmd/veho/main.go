@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/dihedron/veho/internal/config"
@@ -19,12 +20,10 @@ func main() {
 			metadata.PrintFull(os.Stdout)
 			// with --config FILE, the node's deployment mode too (veho-deployment-modes.md §3)
 			if len(os.Args) == 5 && os.Args[3] == "--config" {
-				cfg, _, err := config.Load(os.Args[4])
-				if err != nil {
+				if err := printMode(os.Stdout, os.Args[4]); err != nil {
 					fmt.Fprintf(os.Stderr, "error: %v\n", err)
 					os.Exit(1)
 				}
-				fmt.Printf("Deployment mode: %s\n", cfg.Mode)
 			}
 			os.Exit(0)
 		}
@@ -67,3 +66,13 @@ func main() {
 //
 //go:embed completion.bash
 var completionScript string
+
+// printMode prints the deployment mode of the configuration at path.
+func printMode(w io.Writer, path string) error {
+	cfg, _, err := config.Load(path)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "Deployment mode: %s\n", cfg.Mode)
+	return err
+}

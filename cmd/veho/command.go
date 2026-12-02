@@ -24,6 +24,7 @@ type Command struct {
 	ManagedAccess  ManagedAccessCommand  `command:"managedaccess" description:"See, suspend and delete the accesses that ligo's plugin manages"`
 	Settings       SettingsCommand       `command:"settings" description:"Show and change the tenant's settings"`
 	Tenant         TenantCommand         `command:"tenant" description:"Manage the tenants (platform administrators)"`
+	LocalUser      LocalUserCommand      `command:"localuser" description:"Manage the local users of a development deployment (platform administrators)"`
 }
 
 // Execute runs when no subcommand is given.

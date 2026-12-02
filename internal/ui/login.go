@@ -305,17 +305,25 @@ func setCookie(w http.ResponseWriter, name, value string, maxAge int, same http.
 // loginPage is GET /ui/login: the issuers to choose from, or the only one.
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	next := destination(r.URL.Query().Get("next"))
-	if len(s.names) == 1 {
-		http.Redirect(w, r, "/ui/login/"+url.PathEscape(s.names[0])+"?next="+url.QueryEscape(next), http.StatusSeeOther)
+	names := s.names
+	if s.o.Development {
+		names = append(slices.Clone(names), localIssuer)
+	}
+	if len(names) == 1 {
+		http.Redirect(w, r, "/ui/login/"+url.PathEscape(names[0])+"?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
 	}
-	s.page(w, r, http.StatusOK, "login", Page{Title: "Sign in", Content: map[string]any{"Issuers": s.names, "Next": next}})
+	s.page(w, r, http.StatusOK, "login", Page{Title: "Sign in", Content: map[string]any{"Issuers": names, "Next": next}})
 }
 
 // loginStart is GET /ui/login/{issuer}: state, nonce and PKCE verifier in
 // the sealed login cookie, nothing in the database, and off to the issuer.
 func (s *Server) loginStart(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("issuer")
+	if name == localIssuer && s.o.Development {
+		s.localForm(w, r, "")
+		return
+	}
 	is, ok := s.issuers[name]
 	if !ok {
 		s.message(w, r, http.StatusNotFound, "Sign in", "There is no such identity provider.")
