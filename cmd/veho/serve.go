@@ -20,6 +20,7 @@ import (
 	"github.com/dihedron/veho/internal/audit"
 	"github.com/dihedron/veho/internal/config"
 	"github.com/dihedron/veho/internal/engine"
+	"github.com/dihedron/veho/internal/ldapauth"
 	"github.com/dihedron/veho/internal/secrets"
 	"github.com/dihedron/veho/internal/store"
 	"github.com/dihedron/veho/internal/ui"
@@ -291,7 +292,15 @@ func serveAPI(ctx context.Context, cfg *config.Config, e *engine.Engine, pool *p
 		}
 		fw = &api.Forward{Node: cfg.Node.ID, PeerCAs: peers, Certificate: cert, Every: cfg.Engine.Heartbeat}
 	}
-	srv, err := api.New(api.Options{Engine: e, API: pool, Mode: string(cfg.Mode), MaxWatches: cfg.API.MaxWatches, Identities: ids, Secrets: secretStore,
+	dirs, dirNames := make([]*ldapauth.Directory, 0, len(cfg.API.LDAP)), make([]string, 0, len(cfg.API.LDAP))
+	for _, l := range cfg.API.LDAP {
+		d, err := ldapauth.New(l)
+		if err != nil {
+			return nil, fmt.Errorf("serve: api.ldap: %w", err)
+		}
+		dirs, dirNames = append(dirs, d), append(dirNames, l.Name)
+	}
+	srv, err := api.New(api.Options{Engine: e, API: pool, Mode: string(cfg.Mode), MaxWatches: cfg.API.MaxWatches, Identities: ids, Secrets: secretStore, Directories: dirs,
 		RateLimit: cfg.API.RateLimit, Keys: cfg.API.Keys, Audit: aud, Forward: fw, Ready: func(ctx context.Context) error {
 			if e.Fenced() {
 				return engine.ErrFenced
@@ -303,7 +312,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, e *engine.Engine, pool *p
 	}
 	if cfg.UI.Enabled {
 		web, err := ui.New(ctx, ui.Options{Config: cfg.UI, OIDC: cfg.API.OIDC, Conn: srv.Conn(), Pool: pool, KEK: kek, Audit: aud,
-			Development: cfg.Mode == config.ModeDevelopment})
+			Development: cfg.Mode == config.ModeDevelopment, Directories: dirNames})
 		if err != nil {
 			srv.Close()
 			return nil, fmt.Errorf("serve: %w", err)

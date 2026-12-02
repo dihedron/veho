@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/dihedron/veho/internal/ldapauth"
 	"github.com/dihedron/veho/internal/passauth"
 	"log/slog"
 	"net"
@@ -23,6 +24,7 @@ import (
 	"github.com/dihedron/veho/internal/secrets"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
@@ -81,6 +83,9 @@ type Options struct {
 	Mode string
 	// PasswordGate bounds the password checks; nil is passauth.NewGate(4).
 	PasswordGate *passauth.Gate
+	// Directories are the LDAP directories people sign in to by password
+	// (api.ldap), each the issuer of its name.
+	Directories []*ldapauth.Directory
 }
 
 // Server is the API of a node.
@@ -100,6 +105,8 @@ type Server struct {
 	ids     *Identities
 	mode    string
 	gate    *passauth.Gate
+	dirs    map[string]*ldapauth.Directory
+	recheck singleflight.Group // one re-check of a token at a time
 	secrets *secrets.Store
 	audit   audit.Auditor
 	refused refusals
@@ -124,6 +131,10 @@ func (s *Server) MountUI(h http.Handler) { s.ui = h }
 // interceptors (API-8, SEC-23).
 func New(o Options) (*Server, error) {
 	s := &Server{engine: o.Engine, api: o.API, ready: o.Ready, max: int64(o.MaxWatches), health: health.NewServer(), reauth: o.Reauthorise, ids: o.Identities, mode: o.Mode, gate: o.PasswordGate}
+	s.dirs = map[string]*ldapauth.Directory{}
+	for _, d := range o.Directories {
+		s.dirs[d.Name()] = d
+	}
 	if s.gate == nil {
 		s.gate = passauth.NewGate(4)
 	}

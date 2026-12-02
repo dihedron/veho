@@ -399,7 +399,8 @@ message KeyID {
 
 message Entitlement {
   string id = 1;
-  // oidc or spiffe.
+  // oidc, spiffe or ldap (local: a development database's, made by veho
+  // bootstrap localuser).
   string kind = 2;
   string issuer = 3;
   string subject = 4;

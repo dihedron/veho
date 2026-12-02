@@ -39,8 +39,9 @@ const (
 // credential.
 type AuthServiceClient interface {
 	GetConfig(ctx context.Context, in *GetConfigRequest, opts ...grpc.CallOption) (*AuthConfig, error)
-	// PasswordLogin signs a local user (development) in, and gives an access
-	// token of 8 hours; Unimplemented where the mode has no password sign-in.
+	// PasswordLogin signs a local user (development) or a person of an LDAP
+	// directory (full, single) in, and gives an access token of 8 hours;
+	// Unimplemented where the node has no password sign-in.
 	PasswordLogin(ctx context.Context, in *PasswordLoginRequest, opts ...grpc.CallOption) (*PasswordLoginResponse, error)
 	// ChangePassword changes the caller's own password (a local user's): it
 	// needs the current one, and ends the caller's other sessions.
@@ -106,8 +107,9 @@ func (c *authServiceClient) Logout(ctx context.Context, in *LogoutRequest, opts 
 // credential.
 type AuthServiceServer interface {
 	GetConfig(context.Context, *GetConfigRequest) (*AuthConfig, error)
-	// PasswordLogin signs a local user (development) in, and gives an access
-	// token of 8 hours; Unimplemented where the mode has no password sign-in.
+	// PasswordLogin signs a local user (development) or a person of an LDAP
+	// directory (full, single) in, and gives an access token of 8 hours;
+	// Unimplemented where the node has no password sign-in.
 	PasswordLogin(context.Context, *PasswordLoginRequest) (*PasswordLoginResponse, error)
 	// ChangePassword changes the caller's own password (a local user's): it
 	// needs the current one, and ends the caller's other sessions.

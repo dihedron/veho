@@ -2,7 +2,8 @@ name: CI
 
 # One workflow, three parallel jobs: the build (gofmt, go vet,
 # golangci-lint with gosec, compile, tests and coverage, the integration
-# tests on a PostgreSQL started by test/ci/postgres.sh, all through
+# tests on a PostgreSQL started by test/ci/postgres.sh and an OpenLDAP by
+# test/ci/ldap.sh, all through
 # "make", then the SonarQube Cloud analysis of the same checkout and
 # coverage), the secret scans, and, on pull requests, the dependency review.
 # Jobs run side by side on their own runners, so the run takes as long as
@@ -78,12 +79,18 @@ jobs:
       - name: Start PostgreSQL for the integration tests
         run: test/ci/postgres.sh up "$RUNNER_TEMP/postgres"
 
+      # OpenLDAP with ldaps:// and StartTLS, for the LDAP sign-in's tests
+      # (veho-deployment-modes.md SM-T2 to SM-T5)
+      - name: Start OpenLDAP for the integration tests
+        run: test/ci/ldap.sh up "$RUNNER_TEMP/ldap"
+
       - name: Test with coverage
         # -coverpkg credits code with the coverage of every package's tests,
         # not only its own; -p 1: the integration tests share the database
         run: |
           set -a
           . "$RUNNER_TEMP/postgres/env.sh"
+          . "$RUNNER_TEMP/ldap/ldap-env.sh"
           set +a
           go test -tags integration -p 1 -timeout 20m ./... -coverpkg=./... -coverprofile=coverage.txt
 

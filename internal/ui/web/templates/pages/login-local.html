@@ -1,8 +1,8 @@
 {{define "content"}}<div class="login">
   <div class="card">
     <h1 class="login-title"><img src="/ui/static/veho-symbol.svg" alt=""><span>Sign in to veho</span></h1>
-    <p>Sign in as a local user.</p>
-    <form method="post" action="/ui/login/local">
+    <p>{{if .Content.Local}}Sign in as a local user.{{else}}Sign in with your account of the directory <span class="mono">{{.Content.Issuer}}</span>.{{end}}</p>
+    <form method="post" action="/ui/login/{{.Content.Issuer}}">
       <input type="hidden" name="prelogin" value="{{.Content.PreLogin}}">
       <input type="hidden" name="next" value="{{.Content.Next}}">
       <label>Username <input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" class="mono"></label>

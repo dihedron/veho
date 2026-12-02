@@ -24,6 +24,10 @@ func (a authService) GetConfig(context.Context, *vehov1.GetConfigRequest) (*veho
 	if a.s.development() {
 		out.PasswordIssuers = []string{localIssuer}
 	}
+	for name := range a.s.dirs {
+		out.PasswordIssuers = append(out.PasswordIssuers, name)
+	}
+	slices.Sort(out.PasswordIssuers)
 	if a.s.ids == nil {
 		return out, nil
 	}
@@ -56,7 +60,7 @@ func (is identityService) WhoAmI(ctx context.Context, _ *vehov1.WhoAmIRequest) (
 	case "api_key":
 		out.Tenants = []*vehov1.TenantRole{{Tenant: p.TenantName, Roles: []string{p.Role.Name}}}
 		return out, nil
-	case "oidc", "local":
+	case "oidc", "local", "ldap":
 	default: // SPIFFE: its patterns are matched in the tenant it named only
 		es, err := entitlementsFor(ctx, is.s.api, p.id, p.TenantName)
 		if err != nil {

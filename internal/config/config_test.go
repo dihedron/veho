@@ -228,9 +228,58 @@ func TestModes(t *testing.T) {
 		"loopback address":  dev + "api: {listen: \"10.0.0.1:8443\", " + tls + "}\n",
 		"api.oidc":          dev + "api: {listen: \"127.0.0.1:8443\", " + tls + ", oidc: [{name: i, issuer: \"https://i.example\", audience: a}]}\n",
 		"allow_remote only": minimal + "development: {allow_remote: true}\n",
+		"api.ldap: mode":    dev + "api: {listen: \"127.0.0.1:8443\", " + tls + ", ldap: [" + ldapCorp + "]}\n",
 	} {
 		if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
 		}
+	}
+}
+
+const ldapCorp = `{name: corp, url: "ldaps://ldap.example", bind_dn: "cn=veho,dc=example", bind_password_file: /p, user_base: "ou=people,dc=example", user_filter: "(uid={username})"}`
+
+const (
+	noAPI  = "node: {id: veho-a1, region: region-a}\nsecrets: {unwrap_key: \"file:/etc/veho/unwrap.key\"}\n"
+	apiTLS = "tls: {cert_file: /etc/veho/api.crt, key_file: /etc/veho/api.key}"
+)
+
+// api.ldap (veho-deployment-modes.md §6): TLS only, the defaults, the names.
+func TestLDAP(t *testing.T) {
+	for _, mode := range []string{"", "mode: single\n"} {
+		c, err := Parse([]byte(noAPI + mode + "api: {" + apiTLS + ", ldap: [" + ldapCorp + "]}\n"))
+		if err != nil {
+			t.Fatalf("%q: %v", mode, err)
+		}
+		l := c.API.LDAP[0]
+		if l.IDAttribute != "entryUUID" || l.GroupFilter != "(member={dn})" || l.GroupAttribute != "cn" || l.Timeout != 5*time.Second {
+			t.Errorf("defaults: %+v", l)
+		}
+	}
+	starttls := strings.Replace(ldapCorp, "ldaps://ldap.example", "ldap://ldap.example:389\", start_tls: true, x: \"", 1)
+	starttls = strings.Replace(starttls, `, x: ""`, "", 1)
+	if _, err := Parse([]byte(noAPI + "api: {" + apiTLS + ", ldap: [" + starttls + "]}\n")); err != nil {
+		t.Errorf("StartTLS: %v", err)
+	}
+	if _, err := Parse([]byte(noAPI + "api: {" + apiTLS + ", ldap: [" + ldapCorp + "]}\nui: {enabled: true, external_origin: \"https://veho.example\"}\n")); err != nil {
+		t.Errorf("the UI with a directory and no OIDC: %v", err)
+	}
+	for want, l := range map[string]string{
+		"plain LDAP":     strings.Replace(ldapCorp, "ldaps://", "ldap://", 1),
+		"plain LDAP is":  strings.Replace(ldapCorp, "ldaps://ldap.example\"", "ldaps://ldap.example\", start_tls: true", 1),
+		"name \"local\"": strings.Replace(ldapCorp, "name: corp", "name: local", 1),
+		"bind_dn":        strings.Replace(ldapCorp, `bind_dn: "cn=veho,dc=example", `, "", 1),
+		"{username}":     strings.Replace(ldapCorp, "(uid={username})", "(uid=alice)", 1),
+		"group_filter":   strings.TrimSuffix(ldapCorp, "}") + `, group_filter: "(member=x)"}`,
+		".timeout":       strings.TrimSuffix(ldapCorp, "}") + ", timeout: 2h}",
+	} {
+		if _, err := Parse([]byte(noAPI + "api: {" + apiTLS + ", ldap: [" + l + "]}\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+	if _, err := Parse([]byte(noAPI + "api: {" + apiTLS + ", ldap: [" + ldapCorp + ", " + ldapCorp + "]}\n")); err == nil || !strings.Contains(err.Error(), "unique") {
+		t.Errorf("two directories of one name: %v", err)
+	}
+	if _, err := Parse([]byte(noAPI + "api: {" + apiTLS + ", oidc: [{name: corp, issuer: \"https://i.example\", audience: a}], ldap: [" + ldapCorp + "]}\n")); err == nil || !strings.Contains(err.Error(), "unique") {
+		t.Errorf("a directory named as an OIDC issuer: %v", err)
 	}
 }

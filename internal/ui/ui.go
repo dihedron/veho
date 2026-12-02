@@ -57,6 +57,8 @@ type Options struct {
 	// Development offers local users' sign-in, and shows the development
 	// mode's banner (veho-deployment-modes.md §3, §5).
 	Development bool
+	// Directories are api.ldap's names: each a sign-in by password.
+	Directories []string
 }
 
 // Server is the Web UI.
