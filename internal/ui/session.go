@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -288,7 +290,7 @@ var navPerm = map[string]string{"/ui/secrets": "secret.list", "/ui/webhooks": "w
 // the session's tenant as the API says, the navigation.
 func (s *Server) frame(r *http.Request, title, path string) Page {
 	sess := current(r)
-	p := Page{Title: title, CSRF: sess.csrf, User: sess.identity, Tenant: sess.tenant}
+	p := Page{Title: title, CSRF: sess.csrf, User: displayName(sess.tokens.ID, sess.identity), Identity: sess.identity, Tenant: sess.tenant}
 	p.Role, p.Perms, p.Choices = s.role(r)
 	var nav []NavItem
 	switch {
@@ -491,4 +493,36 @@ func (s *Server) sessionEnd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go2(w, r, "/ui/sessions")
+}
+
+// displayName is the person's name for the header: the first of the ID
+// token's name, preferred_username and email claims (the token was verified
+// when the session stored it, encrypted), else the identity's name. It is
+// personal data: shown to the person, never logged nor audited.
+func displayName(idToken, identity string) string {
+	parts := strings.Split(idToken, ".")
+	if len(parts) != 3 {
+		return identity
+	}
+	b, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return identity
+	}
+	var c struct {
+		Name              string `json:"name"`
+		PreferredUsername string `json:"preferred_username"`
+		Email             string `json:"email"`
+	}
+	if json.Unmarshal(b, &c) != nil {
+		return identity
+	}
+	for _, v := range []string{c.Name, c.PreferredUsername, c.Email} {
+		if v = strings.TrimSpace(v); v != "" {
+			if r := []rune(v); len(r) > 64 {
+				v = string(r[:64]) + "…"
+			}
+			return v
+		}
+	}
+	return identity
 }

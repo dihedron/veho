@@ -419,7 +419,8 @@ func parse() (*pages, error) {
 type Page struct {
 	Title    string
 	CSRF     string
-	User     string // the identity's name, signed in
+	User     string // the person's name for the header, signed in (displayName)
+	Identity string // the identity's name, oidc:<issuer>#<sub>
 	Tenant   string
 	Role     string
 	Perms    []string // the active role's permissions, entity.action:scope

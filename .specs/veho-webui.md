@@ -52,6 +52,8 @@ The two stay aligned both ways, and the server does the conversion, so there is 
 
 **Amended 2026-12-01:** after the tenant, the person picks the role, among those available there (`veho-authentication.md` §4); both are kept in the session, shown in the header, and changed from it. The pages offer what the active role's permissions allow, at their scopes, and the API refuses the rest.
 
+**Amended 2026-12-02:** the header names the person by the ID token's `name`, else `preferred_username`, else `email` (the token verified at the login, kept encrypted in the session; nothing new stored), and the account menu shows that name over the identity's name (`oidc:<issuer>#<sub>`), which entitlements and the audit use. Without those claims the header shows the identity's name. The display name is personal data: shown to the person only, never logged nor audited.
+
 As `veho-authentication.md` §6, which this specification implements (step A5): the sealed login cookie, the callback per issuer, the session row with its tokens envelope-encrypted, idle 30 minutes and absolute 8 hours, refresh under a row lock, logout and back-channel logout, cookies never on `/v1` nor bearers on `/ui`.
 
 ## 5. Security (T-34)
