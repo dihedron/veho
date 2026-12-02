@@ -73,7 +73,7 @@ func (e *Engine) Retry(ctx context.Context, tenant, job uuid.UUID) error {
 		if err := tx.QueryRow(ctx, "select count(*) from dbos.workflow_status where workflow_uuid like $1", JobWorkflowID(job)+"%").Scan(&run); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `update veho.transfers set state = 'PENDING', attempt = 0, adoptions = 0, bytes_done = 0, resume_token = null,
+		if _, err := tx.Exec(ctx, `update veho.transfers set state = 'PENDING', attempt = 0, adoptions = 0, rewinds = 0, bytes_done = 0, resume_token = null,
 			last_error = null, started_at = null, finished_at = null, fence = fence + 1, lease_owner = null, lease_expires_at = null
 			where job_id = $1 and state in ('FAILED', 'CANCELLED')`, job); err != nil {
 			return err

@@ -52,6 +52,7 @@ commands:
                             nodes deploy, then the daytime acceptance suite
                             (go test -tags acceptance ./test/acceptance)
   campaign soak [--duration D] [--jobs N] | wan24 [--hours H] | long
+                            | failover (LAB_FAILOVER_ROUNDS, _JOBS, _GAP: two leader kills in a row)
   campaign envelope --phase A|B [--rtt R,R] [--dry-run] | --report | --publish
                             AC-24, one or two rows a night
                             (.specs/veho-latency-campaign.md)

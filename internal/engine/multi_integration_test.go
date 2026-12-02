@@ -637,11 +637,12 @@ func TestJobInline(t *testing.T) {
 	}
 }
 
-// A transfer whose workflow ended without marking its row (a workflow
-// fenced by DBOS after a pause, found by the soak) does not hold its job's
-// workflow forever: it ends, and housekeeping repairs the job.
-func TestJobDeadTransfer(t *testing.T) {
-	f := setup(t)
+// deadTransfer runs a set of two objects to one destination with the
+// transfer of copy/a held in its upload until kill ended its workflow
+// without marking its row, then waits for the job's workflow to end, the job
+// still RUNNING with the row COPYING; it returns the job and that transfer.
+func deadTransfer(t *testing.T, f fixture, kill func(transfer uuid.UUID)) (job, dead uuid.UUID) {
+	t.Helper()
 	saved := recvWait
 	recvWait = 2 * time.Second
 	t.Cleanup(func() { recvWait = saved })
@@ -653,30 +654,29 @@ func TestJobDeadTransfer(t *testing.T) {
 	f.sets.set(func(s *sets) {
 		s.begin = func(key string) error {
 			if key == "copy/a" {
-				once.Do(func() { close(entered) })
-				<-release
+				first := false
+				once.Do(func() { first = true; close(entered) })
+				if first {
+					<-release
+					kill(dead)
+				}
 			}
 			return nil
 		}
 	})
 	f.launch(t)
-	job := f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "copy"}]}`)
+	job = f.submitSet(t, "set/", `{"destinations": [{"endpoint": "d", "path": "copy"}]}`)
 	select {
 	case <-entered:
 	case <-time.After(60 * time.Second):
 		t.Fatal("no upload began")
 	}
-	var dead uuid.UUID
 	for _, tr := range f.transfers(t, job) {
 		if tr.Object == "a" {
 			dead = tr.ID
 		}
 	}
-	if err := dbos.CancelWorkflow(f.e.dbos, TransferWorkflowID(dead)); err != nil {
-		t.Fatal(err)
-	}
 	close(release)
-	// the job's workflow ends, the job still RUNNING with the row COPYING
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		h, err := dbos.RetrieveWorkflow[string](f.e.dbos, JobWorkflowID(job))
@@ -691,6 +691,62 @@ func TestJobDeadTransfer(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	f.sql(t, "update veho.jobs set updated_at = now() - interval '1 hour' where id = $1", job)
+	return job, dead
+}
+
+// A transfer whose workflow ended without marking its row does not hold its
+// job's workflow forever: the job's workflow ends, and housekeeping rewinds
+// the transfer's workflow, which copies again; the job succeeds. Cancelled
+// (a workflow fenced by DBOS after a pause, found by the soak of 2026-11-30)
+// or failed (a system-database call that failed in a failover, found by the
+// soak of 2026-12-02; a panic here).
+func TestJobDeadTransfer(t *testing.T) {
+	for name, kill := range map[string]func(fixture) func(uuid.UUID){
+		"cancelled": func(f fixture) func(uuid.UUID) {
+			return func(tr uuid.UUID) {
+				if err := dbos.CancelWorkflow(f.e.dbos, TransferWorkflowID(tr)); err != nil {
+					t.Error(err)
+				}
+			}
+		},
+		"failed": func(fixture) func(uuid.UUID) {
+			return func(uuid.UUID) { panic("the system database went away") }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			job, dead := deadTransfer(t, f, kill(f))
+			f.housekeep(t)
+			if s := f.wait(t, job, isSettled); s.State != "SUCCEEDED" {
+				t.Errorf("job: %+v", s)
+			}
+			for _, tr := range f.transfers(t, job) {
+				if tr.ID == dead && tr.State != "SUCCEEDED" {
+					t.Errorf("the dead transfer: %+v", tr)
+				}
+			}
+			if n := f.jobEvents("SYSTEM_TRANSFER_REWOUND", job); n != 1 {
+				t.Errorf("%d SYSTEM_TRANSFER_REWOUND, want 1", n)
+			}
+			// rewound on the transfers' queue, not DBOS's internal one
+			ws, err := dbos.ListWorkflows(f.e.dbos, dbos.WithFilterWorkflowIDPrefix(TransferWorkflowID(dead)), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+			if err != nil || len(ws) != 1 || ws[0].QueueName != QueueTransfer {
+				t.Errorf("the dead transfer's workflows: %+v, %v", ws, err)
+			}
+		})
+	}
+}
+
+// A transfer rewound maxRewinds times already is not rewound again: it
+// FAILED, the job is decided.
+func TestJobDeadTransferCap(t *testing.T) {
+	f := setup(t)
+	job, dead := deadTransfer(t, f, func(tr uuid.UUID) {
+		if err := dbos.CancelWorkflow(f.e.dbos, TransferWorkflowID(tr)); err != nil {
+			t.Error(err)
+		}
+	})
+	f.sql(t, "update veho.transfers set rewinds = $2 where id = $1", dead, maxRewinds)
 	f.housekeep(t)
 	if s := f.wait(t, job, isSettled); s.State != "FAILED" {
 		t.Errorf("job: %+v", s)

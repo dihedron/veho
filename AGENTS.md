@@ -42,7 +42,7 @@
 * `*.mk` - The build: `go.mk`, `help.mk` and `release.mk` are identical in ligo and netcheck (keep them in sync with those copies); `Makefile` and `custom.mk` hold this project's settings and targets. Run `make help`.
 
 ## Project Notes
-* **Durable engine:** DBOS Transact for Go, pinned at v1.9.0, open-source features only (no Conductor, `AutoUpgrade`, `Sharding` or `SuspendMode`: they need a key). Every behaviour the design relies on is an `EXT-nn` assumption in `.specs/veho-dbos-spike.md`; recheck them with the regression suite on every DBOS version bump (`test/lab/lab.sh test ./test/dbos`).
+* **Durable engine:** DBOS Transact for Go, pinned at v1.10.0, open-source features only (no Conductor, `AutoUpgrade`, `Sharding` or `SuspendMode`: they need a key). Every behaviour the design relies on is an `EXT-nn` assumption in `.specs/veho-dbos-spike.md`; recheck them with the regression suite on every DBOS version bump (`test/lab/lab.sh test ./test/dbos`).
 * **State store:** one PostgreSQL cluster across three regions with a synchronous quorum standby; application tables live in the DBOS system database so that a job and its workflow commit in one transaction (INV-1). Connect to PostgreSQL directly, not through a transaction-mode pooler.
 * **Idempotency:** every step that touches a storage system must be idempotent per `(transfer, part)`, because a paused executor can still finish its in-flight step after another one has taken over (INV-3).
 
