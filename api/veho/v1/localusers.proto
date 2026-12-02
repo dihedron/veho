@@ -1,0 +1,67 @@
+// The local users of a development deployment
+// (.specs/veho-deployment-modes.md §4): Unimplemented in the other modes.
+//
+// Generate with: make proto
+syntax = "proto3";
+
+package veho.v1;
+
+option go_package = "github.com/dihedron/veho/api/veho/v1;vehov1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// LocalUserService is the platform administrator's.
+service LocalUserService {
+  rpc CreateLocalUser(CreateLocalUserRequest) returns (LocalUser) {
+    option (google.api.http) = {post: "/v1/localusers" body: "*"};
+  }
+  rpc ListLocalUsers(ListLocalUsersRequest) returns (ListLocalUsersResponse) {
+    option (google.api.http) = {get: "/v1/localusers"};
+  }
+  // SetLocalUserPassword resets a password: the user must change it at the
+  // next sign-in, and its sessions end.
+  rpc SetLocalUserPassword(SetLocalUserPasswordRequest) returns (LocalUser) {
+    option (google.api.http) = {post: "/v1/localusers/{username}:setPassword" body: "*"};
+  }
+  rpc DisableLocalUser(LocalUserRequest) returns (LocalUser) {
+    option (google.api.http) = {post: "/v1/localusers/{username}:disable" body: "*"};
+  }
+  rpc EnableLocalUser(LocalUserRequest) returns (LocalUser) {
+    option (google.api.http) = {post: "/v1/localusers/{username}:enable" body: "*"};
+  }
+  rpc DeleteLocalUser(LocalUserRequest) returns (DeleteLocalUserResponse) {
+    option (google.api.http) = {delete: "/v1/localusers/{username}"};
+  }
+}
+
+message LocalUser {
+  string username = 1;
+  bool must_change = 2;
+  bool disabled = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp changed_at = 5;
+}
+
+message CreateLocalUserRequest {
+  string username = 1;
+  // 12 to 128 characters; the user changes it at the first sign-in.
+  string password = 2;
+}
+
+message ListLocalUsersRequest {}
+
+message ListLocalUsersResponse {
+  repeated LocalUser users = 1;
+}
+
+message SetLocalUserPasswordRequest {
+  string username = 1;
+  string password = 2;
+}
+
+message LocalUserRequest {
+  string username = 1;
+}
+
+message DeleteLocalUserResponse {}

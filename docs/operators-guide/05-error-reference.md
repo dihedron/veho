@@ -12,6 +12,8 @@ The gRPC API answers errors with a status and an `ErrorInfo` detail (domain `veh
 | `step_up_required` | `UNAUTHENTICATED` | 401 | no | The method is sensitive and the login is not strong or recent enough for the issuer's `step_up`: sign in again with the `acr_values` and `max_age` the error carries (REST: in `WWW-Authenticate`). `veho` does it by itself in a terminal |
 | `permission_denied` | `PERMISSION_DENIED` | 403 | no | The principal's role, or its policy grants, do not allow the call |
 | `tenant_required` | `INVALID_ARGUMENT` | 400 | no | The caller has an OIDC token or an SVID and named no tenant: `X-Veho-Tenant`, or `--tenant` |
+| `password_change_required` | `FAILED_PRECONDITION` | 403 | no | A local user's password was reset (or is new): change it first (`veho auth login` asks for it; the Web UI shows the form). Only `ChangePassword`, `Logout` and `WhoAmI` answer until then |
+| `unimplemented` | `UNIMPLEMENTED` | 501 | no | The method does not exist in this deployment's mode: sign-in by password and local users exist in the development mode only |
 | `role_required` | `INVALID_ARGUMENT` | 400 | no | The caller's entitlements make several roles available in the tenant, and it named none: `X-Veho-Role`, or `--as` |
 | `not_entitled` | `PERMISSION_DENIED` | 403 | no | The identity is verified, and has no entitlement in the tenant it named, or that tenant does not exist or is suspended, or the role it named is not available to it there; or an API key named a tenant or a role that is not its own |
 | `tenant_suspended` | `PERMISSION_DENIED` | 403 | no | The tenant is suspended: a platform administrator must reactivate it |

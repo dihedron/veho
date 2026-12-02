@@ -94,6 +94,8 @@ The actions:
 | `SERVICEACCOUNT_CREATE`, `SERVICEACCOUNT_DISABLE`, `SERVICEACCOUNT_ENABLE`, `SERVICEACCOUNT_DELETE` | A service account created, disabled, enabled or deleted; a deletion counts the keys and grants it removed |
 | `APIKEY_CREATE`, `APIKEY_REVOKE` | An API key issued, with its service account and expiry, or revoked |
 | `AUTH_REFUSED` | Refused credentials, summed every minute by address, kind and reason; the principal is given only when the identity was verified |
+| `LOCAL_LOGIN` | A sign-in by password of a local user (development mode), granted or denied with its reason; never the password, and `local:(invalid)` for a username out of form |
+| `LOCAL_USER_CREATE`, `LOCAL_USER_PASSWORD_RESET`, `LOCAL_USER_PASSWORD_CHANGE`, `LOCAL_USER_DISABLE`, `LOCAL_USER_ENABLE`, `LOCAL_USER_DELETE` | A local user created, its password reset by an administrator or changed by the user, disabled, enabled, deleted |
 | `ENTITLEMENT_CREATE`, `ENTITLEMENT_DELETE` | An identity mapped to a tenant and role, or unmapped |
 | `KEK_INIT`, `KEK_ROTATE`, `KEK_REWRAP`, `KEK_REKEY` | The key-encryption key initialised, rotated; data keys re-wrapped; the unwrap key replaced |
 | `SYSTEM_ZOMBIE_ADOPTED`, `SYSTEM_ZOMBIE_RESTARTED`, `SYSTEM_ZOMBIE_REPAIRED` | Housekeeping adopted a dead node's work, restarted a lost workflow, repaired a job whose workflow ended unrecorded |

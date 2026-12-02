@@ -302,7 +302,8 @@ func serveAPI(ctx context.Context, cfg *config.Config, e *engine.Engine, pool *p
 		return nil, err
 	}
 	if cfg.UI.Enabled {
-		web, err := ui.New(ctx, ui.Options{Config: cfg.UI, OIDC: cfg.API.OIDC, Conn: srv.Conn(), Pool: pool, KEK: kek, Audit: aud})
+		web, err := ui.New(ctx, ui.Options{Config: cfg.UI, OIDC: cfg.API.OIDC, Conn: srv.Conn(), Pool: pool, KEK: kek, Audit: aud,
+			Development: cfg.Mode == config.ModeDevelopment})
 		if err != nil {
 			srv.Close()
 			return nil, fmt.Errorf("serve: %w", err)

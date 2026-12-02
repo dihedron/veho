@@ -82,9 +82,12 @@ func FuzzTemplatesEscape(f *testing.F) {
 func escaped(t *testing.T, p *pages, h string) {
 	t.Helper()
 	content := map[string]any{
-		"login":    map[string]any{"Issuers": []string{h}, "Next": h},
-		"continue": nil,
-		"message":  map[string]string{"Text": h, "RequestID": h},
+		"login":       map[string]any{"Issuers": []string{h}, "Next": h},
+		"continue":    nil,
+		"login-local": map[string]string{"Next": h, "PreLogin": h, "Error": h},
+		"password":    nil,
+		"localusers":  []*vehov1.LocalUser{{Username: h, MustChange: true}, {Username: h, Disabled: true}},
+		"message":     map[string]string{"Text": h, "RequestID": h},
 		"dashboard": dashboard{Running: count{N: 2, More: true}, Failures: []*vehov1.Job{hostileJob(h, false)},
 			Unreachable: []endpointProblem{{Name: h, Problem: h}}},
 		"jobs":     jobsPage{Jobs: []*vehov1.Job{hostileJob(h, true)}, Filter: jobFilter{State: h, Source: h, Label: h, Since: h}, Next: "/ui/jobs?cursor=" + h, States: jobStates},

@@ -46,6 +46,15 @@ veho auth logout                   # revokes the refresh token and forgets the l
 
 When an issuer has `step_up`, changing secrets, endpoints, webhooks, entitlements, service accounts and keys, grants, settings or tenants needs a recent login of the required strength (for example with a second factor). In a terminal `veho` signs you in again with what is asked for, and repeats the command once; in a script it fails with `step_up_required`. Revoking keys, disabling or deleting service accounts and deleting entitlements never need it, so that an access can always be ended at once.
 
+In the development mode there is no identity provider: `veho auth login` asks for a local user's username and password on the terminal (without echo), and for a new password when it was reset. A platform administrator manages the local users (*Web UI*, local users):
+
+```bash
+veho bootstrap localuser admin --platform-admin       # the first one, from the database; prints its password once
+veho localuser create alice --password-file pw.txt    # or --stdin; alice changes it at the first sign-in
+veho localuser set-password alice --stdin              # a reset: alice's sessions end
+veho localuser disable alice                           # also: enable, delete, list
+```
+
 ## People and applications (tenant administrators)
 
 ```bash

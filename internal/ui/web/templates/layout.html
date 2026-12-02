@@ -12,7 +12,8 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-{{template "sprite"}}
+{{if .Development}}<div class="banner banner-warning" role="note">Development mode: one node, one database, local users. Not for real data.</div>
+{{end}}{{template "sprite"}}
 {{if .User}}<div class="shell">
 <aside class="sidebar">
   <a class="brand" href="/ui/"><img src="/ui/static/veho-symbol.svg" alt="veho"><span>veho</span></a>
@@ -32,6 +33,7 @@
         <button type="button" role="radio" data-theme-choice="light" title="Light" aria-checked="{{if eq $t "light"}}true{{else}}false{{end}}" tabindex="{{if eq $t "light"}}0{{else}}-1{{end}}"><svg class="icon" aria-hidden="true"><use href="#i-theme-light"/></svg><span class="visually-hidden">Light</span></button>
         <button type="button" role="radio" data-theme-choice="dark" title="Dark" aria-checked="{{if eq $t "dark"}}true{{else}}false{{end}}" tabindex="{{if eq $t "dark"}}0{{else}}-1{{end}}"><svg class="icon" aria-hidden="true"><use href="#i-theme-dark"/></svg><span class="visually-hidden">Dark</span></button>
       </div></div>
+      {{if .Local}}<a class="user-menu-item" href="/ui/password">Change the password</a>{{end}}
       <a class="user-menu-item" href="/ui/sessions">Sessions</a>
       <button class="user-menu-item menu-link" hx-post="/ui/logout" {{hxnonce}}>Sign out</button>
     </div>

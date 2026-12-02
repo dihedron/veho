@@ -331,12 +331,25 @@ db_superuser() {
 db_database() {
 	if [[ "$(db_superuser -tAc "select 1 from pg_roles where rolname = 'veho_worker'" </dev/null)" == 1 ]]; then
 		info "database veho and its roles exist"
+		db_dev_database
 		return
 	fi
 	db_superuser -q -v migrator_password="$(password veho_migrator)" -v dbos_password="$(password veho_dbos)" \
 		-v api_password="$(password veho_api)" -v worker_password="$(password veho_worker)" -f - \
 		<"$REPO_DIR/packaging/postgres/roles.sql" || die "cannot create the database veho and its roles"
 	info "database veho and roles veho_migrator, veho_dbos, veho_api, veho_worker created (packaging/postgres/roles.sql)"
+	db_dev_database
+}
+
+# db_dev_database creates veho_dev, the development mode's tests' database
+# (veho-deployment-modes.md §3), once.
+db_dev_database() {
+	if [[ "$(db_superuser -tAc "select 1 from pg_database where datname = 'veho_dev'" </dev/null)" == 1 ]]; then
+		return
+	fi
+	db_superuser -q -v dbname=veho_dev -v database_only=1 -f - <"$REPO_DIR/packaging/postgres/roles.sql" ||
+		die "cannot create the database veho_dev"
+	info "database veho_dev created, for the development mode's tests"
 }
 
 # db_dsn [ROLE [HOSTS ROOTCERT]]: the DSN of veho_ROLE (default migrator) to
@@ -358,7 +371,9 @@ db_env() {
 	for role in dbos api worker; do
 		upper="$(tr '[:lower:]' '[:upper:]' <<<"$role")"
 		printf 'export VEHO_TEST_%s_DATABASE_URL=%q\n' "$upper" "$(db_dsn "$role")"
+		printf 'export VEHO_TEST_DEV_%s_DATABASE_URL=%q\n' "$upper" "$(db_dsn "$role" | sed 's|/veho?|/veho_dev?|')"
 	done
+	printf 'export VEHO_TEST_DEV_DATABASE_URL=%q\n' "$(db_dsn migrator | sed 's|/veho?|/veho_dev?|')"
 }
 
 # db_psql [--region X] ARGS: psql as veho_migrator over TLS, run in db-b (or

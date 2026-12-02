@@ -25,6 +25,9 @@ type login struct {
 	Expiry     time.Time `json:"expiry"`
 	Tenant     string    `json:"tenant,omitempty"`
 	Role       string    `json:"role,omitempty"`
+	// Password: a password sign-in's token (veho-deployment-modes.md §5),
+	// which ends at its expiry and is revoked by the API.
+	Password bool `json:"password,omitempty"`
 }
 
 // credentials is the cache file: the logins by API URL.
@@ -72,7 +75,7 @@ func parseCredentials(b []byte) (*credentials, error) {
 		c.Logins = map[string]*login{}
 	}
 	for url, l := range c.Logins {
-		if l == nil || l.Issuer == "" || l.ClientID == "" || l.Access == "" {
+		if l == nil || l.Access == "" || (!l.Password && (l.Issuer == "" || l.ClientID == "")) {
 			return nil, fmt.Errorf("credentials: the login of %s is incomplete", url)
 		}
 	}

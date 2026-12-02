@@ -774,7 +774,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON veho.managed_access TO veho_api;
 CREATE TABLE veho.entitlements (
 	id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	tenant_id  uuid REFERENCES veho.tenants (id),
-	kind       text NOT NULL CHECK (kind IN ('oidc', 'spiffe')),
+	-- local: a local user of a development database, whose issuer is 'local'
+	kind       text NOT NULL CHECK (kind IN ('oidc', 'spiffe', 'local')),
 	issuer     text NOT NULL CHECK (issuer <> ''),
 	subject    text CHECK (subject <> ''),
 	"group"    text CHECK ("group" <> ''),
@@ -785,6 +786,7 @@ CREATE TABLE veho.entitlements (
 	-- the roles it makes available; a call activates one (veho-authentication.md §4)
 	-- built in or the tenant's own (check_roles)
 	roles      text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 16),
+	CHECK (kind <> 'local' OR (issuer = 'local' AND subject_pattern IS NULL)),
 	created_at timestamptz NOT NULL DEFAULT now(),
 	CHECK (num_nonnulls(subject, "group", subject_pattern) = 1),
 	CHECK (subject_pattern IS NULL OR (kind = 'spiffe' AND tenant_id IS NOT NULL)),
@@ -1246,3 +1248,161 @@ GRANT EXECUTE ON FUNCTION veho.ui_key(), veho.ui_key_put(int, bytea), veho.ui_ke
 	veho.ui_session_tokens(bytea, bytea, bytea, int), veho.ui_session_tenant(bytea, text, text),
 	veho.ui_session_end(bytea, text), veho.ui_session_logout(text, text, text),
 	veho.ui_sessions_of(text, interval, interval), veho.ui_sessions_prune(interval, interval) TO veho_api;
+
+-- Sign-in by password (veho-deployment-modes.md §4, §5). Local users exist
+-- in a development database only; the tokens serve local users and, later,
+-- LDAP. No role has a grant on either table: the functions below are the
+-- only way in, and those of local users refuse outside development (DM-7).
+CREATE TABLE veho.local_users (
+	username      text PRIMARY KEY CHECK (username ~ '^[a-z0-9][a-z0-9._-]{0,62}$'),
+	password_hash text NOT NULL CHECK (password_hash LIKE '$argon2id$%'),
+	must_change   boolean NOT NULL DEFAULT true,
+	disabled_at   timestamptz,
+	created_at    timestamptz NOT NULL DEFAULT now(),
+	changed_at    timestamptz NOT NULL DEFAULT now()
+);
+-- an access token: the SHA-256 of its secret, never the secret (DM-5)
+CREATE TABLE veho.password_tokens (
+	sha256     bytea PRIMARY KEY CHECK (length(sha256) = 32),
+	kind       text NOT NULL CHECK (kind IN ('local')),
+	issuer     text NOT NULL,
+	subject    text NOT NULL,
+	username   text NOT NULL,
+	groups     text[] NOT NULL DEFAULT '{}',
+	created_at timestamptz NOT NULL DEFAULT now(),
+	checked_at timestamptz NOT NULL DEFAULT now(),
+	expires_at timestamptz NOT NULL,
+	revoked_at timestamptz
+);
+CREATE INDEX password_tokens_subject ON veho.password_tokens (kind, issuer, subject);
+
+CREATE FUNCTION veho.require_development() RETURNS void
+LANGUAGE plpgsql STABLE SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	IF NOT veho.is_development() THEN
+		RAISE EXCEPTION 'local users exist in a development database only' USING ERRCODE = 'insufficient_privilege';
+	END IF;
+END $$;
+
+-- local_user_end revokes a local user's tokens and ends its Web UI
+-- sessions, but the token and the session kept (a change of one's own
+-- password keeps the session it is made from).
+CREATE FUNCTION veho.local_user_end(p_username text, p_keep_token bytea, p_keep_session bytea) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	UPDATE veho.password_tokens SET revoked_at = now()
+	 WHERE kind = 'local' AND subject = p_username AND revoked_at IS NULL AND sha256 IS DISTINCT FROM p_keep_token;
+	DELETE FROM veho.ui_sessions WHERE identity = 'local:' || p_username AND id_sha256 IS DISTINCT FROM p_keep_session;
+$$;
+REVOKE ALL ON FUNCTION veho.local_user_end(text, bytea, bytea) FROM PUBLIC;
+
+-- local_user_login is what a sign-in checks; no row for an unknown user
+CREATE FUNCTION veho.local_user_login(p_username text)
+RETURNS TABLE (password_hash text, must_change boolean, disabled boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	PERFORM veho.require_development();
+	RETURN QUERY SELECT u.password_hash, u.must_change, u.disabled_at IS NOT NULL FROM veho.local_users u WHERE u.username = p_username;
+END $$;
+
+CREATE FUNCTION veho.local_user_create(p_username text, p_hash text, p_must_change boolean) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	PERFORM veho.require_development();
+	INSERT INTO veho.local_users (username, password_hash, must_change) VALUES (p_username, p_hash, p_must_change);
+END $$;
+
+CREATE FUNCTION veho.local_user_list()
+RETURNS TABLE (username text, must_change boolean, disabled_at timestamptz, created_at timestamptz, changed_at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	PERFORM veho.require_development();
+	RETURN QUERY SELECT u.username, u.must_change, u.disabled_at, u.created_at, u.changed_at FROM veho.local_users u ORDER BY u.username;
+END $$;
+
+-- local_user_set_password sets a password and ends the user's other tokens
+-- and sessions; false for an unknown user
+CREATE FUNCTION veho.local_user_set_password(p_username text, p_hash text, p_must_change boolean, p_keep_token bytea, p_keep_session bytea)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	PERFORM veho.require_development();
+	UPDATE veho.local_users SET password_hash = p_hash, must_change = p_must_change, changed_at = now() WHERE username = p_username;
+	IF NOT FOUND THEN
+		RETURN false;
+	END IF;
+	PERFORM veho.local_user_end(p_username, p_keep_token, p_keep_session);
+	RETURN true;
+END $$;
+
+-- local_user_disable disables (or enables) a user, ending its tokens and
+-- sessions when it disables; false for an unknown user
+CREATE FUNCTION veho.local_user_disable(p_username text, p_disabled boolean) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	PERFORM veho.require_development();
+	UPDATE veho.local_users SET disabled_at = CASE WHEN p_disabled THEN coalesce(disabled_at, now()) END WHERE username = p_username;
+	IF NOT FOUND THEN
+		RETURN false;
+	END IF;
+	IF p_disabled THEN
+		PERFORM veho.local_user_end(p_username, NULL, NULL);
+	END IF;
+	RETURN true;
+END $$;
+
+CREATE FUNCTION veho.local_user_delete(p_username text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	PERFORM veho.require_development();
+	PERFORM veho.local_user_end(p_username, NULL, NULL);
+	DELETE FROM veho.local_users WHERE username = p_username;
+	RETURN FOUND;
+END $$;
+
+-- password_token_create records a token, pruning the subject's expired ones
+CREATE FUNCTION veho.password_token_create(p_sha256 bytea, p_kind text, p_issuer text, p_subject text, p_username text,
+	p_groups text[], p_ttl interval) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+BEGIN
+	IF p_kind = 'local' THEN
+		PERFORM veho.require_development();
+	END IF;
+	DELETE FROM veho.password_tokens WHERE kind = p_kind AND issuer = p_issuer AND subject = p_subject AND expires_at < now() - interval '1 day';
+	INSERT INTO veho.password_tokens (sha256, kind, issuer, subject, username, groups, expires_at)
+	VALUES (p_sha256, p_kind, p_issuer, p_subject, p_username, p_groups, now() + p_ttl);
+END $$;
+
+-- password_token_use is a live token's identity; no row for one revoked,
+-- expired, of a disabled local user, or local outside development
+CREATE FUNCTION veho.password_token_use(p_sha256 bytea)
+RETURNS TABLE (kind text, issuer text, subject text, username text, groups text[], checked_at timestamptz, must_change boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$
+	SELECT t.kind, t.issuer, t.subject, t.username, t.groups, t.checked_at, coalesce(u.must_change, false)
+	  FROM veho.password_tokens t LEFT JOIN veho.local_users u ON t.kind = 'local' AND u.username = t.subject
+	 WHERE t.sha256 = p_sha256 AND t.revoked_at IS NULL AND t.expires_at > now()
+	   AND (t.kind <> 'local' OR (veho.is_development() AND u.username IS NOT NULL AND u.disabled_at IS NULL))
+$$;
+
+CREATE FUNCTION veho.password_token_revoke(p_sha256 bytea) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = veho, pg_temp
+AS $$ UPDATE veho.password_tokens SET revoked_at = coalesce(revoked_at, now()) WHERE sha256 = p_sha256 $$;
+
+REVOKE ALL ON FUNCTION veho.local_user_login(text), veho.local_user_create(text, text, boolean), veho.local_user_list(),
+	veho.local_user_set_password(text, text, boolean, bytea, bytea), veho.local_user_disable(text, boolean), veho.local_user_delete(text),
+	veho.password_token_create(bytea, text, text, text, text, text[], interval), veho.password_token_use(bytea),
+	veho.password_token_revoke(bytea) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION veho.local_user_login(text), veho.local_user_create(text, text, boolean), veho.local_user_list(),
+	veho.local_user_set_password(text, text, boolean, bytea, bytea), veho.local_user_disable(text, boolean), veho.local_user_delete(text),
+	veho.password_token_create(bytea, text, text, text, text, text[], interval), veho.password_token_use(bytea),
+	veho.password_token_revoke(bytea) TO veho_api;
+

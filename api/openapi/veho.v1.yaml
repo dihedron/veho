@@ -42,8 +42,10 @@ info:
     ## veho.v1.AuthService
 
 
-    AuthService tells a client how to sign in; it needs no credential.
+    AuthService tells a client how to sign in, and signs in by password
 
+     (.specs/veho-deployment-modes.md §5); GetConfig and PasswordLogin need no
+     credential.
 
     ## veho.v1.IdentityService
 
@@ -55,6 +57,12 @@ info:
 
 
     JobService accepts, shows, cancels and retries replication jobs.
+
+
+    ## veho.v1.LocalUserService
+
+
+    LocalUserService is the platform administrator's.
 
 
     ## veho.v1.ManagedAccessService
@@ -180,6 +188,12 @@ components:
           type: string
           title: mode
           description: 'The deployment mode: full, single or development (veho-deployment-modes.md §3).'
+        password_issuers:
+          type: array
+          items:
+            type: string
+          title: password_issuers
+          description: 'The password sign-ins: "local" in development, the directories'' names.'
       title: AuthConfig
       additionalProperties: false
     veho.v1.AuthIssuer:
@@ -201,6 +215,21 @@ components:
             type: string
           title: scopes
       title: AuthIssuer
+      additionalProperties: false
+    veho.v1.ChangePasswordRequest:
+      type: object
+      properties:
+        current_password:
+          type: string
+          title: current_password
+        new_password:
+          type: string
+          title: new_password
+      title: ChangePasswordRequest
+      additionalProperties: false
+    veho.v1.ChangePasswordResponse:
+      type: object
+      title: ChangePasswordResponse
       additionalProperties: false
     veho.v1.Copies:
       type: object
@@ -255,6 +284,18 @@ components:
             Seconds from now, at most api.keys.max_lifetime; 0 is
              api.keys.default_lifetime.
       title: CreateKeyRequest
+      additionalProperties: false
+    veho.v1.CreateLocalUserRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          title: username
+        password:
+          type: string
+          title: password
+          description: 12 to 128 characters; the user changes it at the first sign-in.
+      title: CreateLocalUserRequest
       additionalProperties: false
     veho.v1.CreatePolicyRequest:
       type: object
@@ -329,6 +370,10 @@ components:
           title: secret
           description: The secret that signs the deliveries; shown once.
       title: CreatedWebhook
+      additionalProperties: false
+    veho.v1.DeleteLocalUserResponse:
+      type: object
+      title: DeleteLocalUserResponse
       additionalProperties: false
     veho.v1.Destination:
       type: object
@@ -781,6 +826,16 @@ components:
           title: keys
       title: ListKeysResponse
       additionalProperties: false
+    veho.v1.ListLocalUsersResponse:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/veho.v1.LocalUser'
+          title: users
+      title: ListLocalUsersResponse
+      additionalProperties: false
     veho.v1.ListManagedAccessResponse:
       type: object
       properties:
@@ -886,6 +941,34 @@ components:
             $ref: '#/components/schemas/veho.v1.Webhook'
           title: webhooks
       title: ListWebhooksResponse
+      additionalProperties: false
+    veho.v1.LocalUser:
+      type: object
+      properties:
+        username:
+          type: string
+          title: username
+        must_change:
+          type: boolean
+          title: must_change
+        disabled:
+          type: boolean
+          title: disabled
+        created_at:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        changed_at:
+          title: changed_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: LocalUser
+      additionalProperties: false
+    veho.v1.LogoutRequest:
+      type: object
+      title: LogoutRequest
+      additionalProperties: false
+    veho.v1.LogoutResponse:
+      type: object
+      title: LogoutResponse
       additionalProperties: false
     veho.v1.ManagedAccess:
       type: object
@@ -1038,6 +1121,37 @@ components:
       title: Objects
       additionalProperties: false
       description: Objects counts a destination's objects.
+    veho.v1.PasswordLoginRequest:
+      type: object
+      properties:
+        issuer:
+          type: string
+          title: issuer
+          description: 'The password sign-in: "local", or a directory''s name.'
+        username:
+          type: string
+          title: username
+        password:
+          type: string
+          title: password
+      title: PasswordLoginRequest
+      additionalProperties: false
+    veho.v1.PasswordLoginResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+          title: access_token
+        expires_in_seconds:
+          type: string
+          title: expires_in_seconds
+          format: int64
+        must_change:
+          type: boolean
+          title: must_change
+          description: The password must be changed before anything else (a reset).
+      title: PasswordLoginResponse
+      additionalProperties: false
     veho.v1.Permission:
       type: object
       properties:
@@ -1777,6 +1891,82 @@ paths:
           $ref: '#/components/responses/Problem'
         "5XX":
           $ref: '#/components/responses/Problem'
+  /v1/auth/password:change:
+    post:
+      tags:
+        - veho.v1.AuthService
+      summary: ChangePassword
+      description: |-
+        ChangePassword changes the caller's own password (a local user's): it
+         needs the current one, and ends the caller's other sessions.
+      operationId: veho.v1.AuthService.ChangePassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/veho.v1.ChangePasswordRequest'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ChangePasswordResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/auth/password:login:
+    post:
+      tags:
+        - veho.v1.AuthService
+      summary: PasswordLogin
+      description: |-
+        PasswordLogin signs a local user (development) in, and gives an access
+         token of 8 hours; Unimplemented where the mode has no password sign-in.
+      operationId: veho.v1.AuthService.PasswordLogin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/veho.v1.PasswordLoginRequest'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.PasswordLoginResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/auth:logout:
+    post:
+      tags:
+        - veho.v1.AuthService
+      summary: Logout
+      description: Logout revokes the caller's access token of a password sign-in.
+      operationId: veho.v1.AuthService.Logout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/veho.v1.LogoutRequest'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.LogoutResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
   /v1/drivers:
     get:
       tags:
@@ -2352,6 +2542,156 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/veho.v1.Job'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/localusers:
+    get:
+      tags:
+        - veho.v1.LocalUserService
+      summary: ListLocalUsers
+      operationId: veho.v1.LocalUserService.ListLocalUsers
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.ListLocalUsersResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+    post:
+      tags:
+        - veho.v1.LocalUserService
+      summary: CreateLocalUser
+      operationId: veho.v1.LocalUserService.CreateLocalUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/veho.v1.CreateLocalUserRequest'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.LocalUser'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/localusers/{username}:
+    delete:
+      tags:
+        - veho.v1.LocalUserService
+      summary: DeleteLocalUser
+      operationId: veho.v1.LocalUserService.DeleteLocalUser
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+            title: username
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.DeleteLocalUserResponse'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/localusers/{username}:disable:
+    post:
+      tags:
+        - veho.v1.LocalUserService
+      summary: DisableLocalUser
+      operationId: veho.v1.LocalUserService.DisableLocalUser
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+            title: username
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.LocalUser'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/localusers/{username}:enable:
+    post:
+      tags:
+        - veho.v1.LocalUserService
+      summary: EnableLocalUser
+      operationId: veho.v1.LocalUserService.EnableLocalUser
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+            title: username
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.LocalUser'
+        "4XX":
+          $ref: '#/components/responses/Problem'
+        "5XX":
+          $ref: '#/components/responses/Problem'
+  /v1/localusers/{username}:setPassword:
+    post:
+      tags:
+        - veho.v1.LocalUserService
+      summary: SetLocalUserPassword
+      description: |-
+        SetLocalUserPassword resets a password: the user must change it at the
+         next sign-in, and its sessions end.
+      operationId: veho.v1.LocalUserService.SetLocalUserPassword
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+            title: username
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  title: password
+              title: SetLocalUserPasswordRequest
+              additionalProperties: false
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/veho.v1.LocalUser'
         "4XX":
           $ref: '#/components/responses/Problem'
         "5XX":
@@ -3348,11 +3688,16 @@ tags:
        administrator calling for the platform manages the platform's service
        accounts and keys.
   - name: veho.v1.AuthService
-    description: AuthService tells a client how to sign in; it needs no credential.
+    description: |-
+      AuthService tells a client how to sign in, and signs in by password
+       (.specs/veho-deployment-modes.md §5); GetConfig and PasswordLogin need no
+       credential.
   - name: veho.v1.IdentityService
     description: IdentityService tells a caller who it is.
   - name: veho.v1.JobService
     description: JobService accepts, shows, cancels and retries replication jobs.
+  - name: veho.v1.LocalUserService
+    description: LocalUserService is the platform administrator's.
   - name: veho.v1.ManagedAccessService
     description: |-
       ManagedAccessService manages the accesses that an integrator owns; a tenant

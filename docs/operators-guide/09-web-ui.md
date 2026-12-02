@@ -29,6 +29,16 @@ A session ends after `ui.session.idle` without a request, after `ui.session.abso
 
 When the API asks for a stronger login (`step_up` on the issuer, for the methods that change a tenant's configuration or access), the UI sends the person through the identity provider again and back to the page they were on, in the same tenant.
 
+### Local users (development mode)
+
+A node in `mode: development` signs people in with local users, by username and password, and has no identity provider (`veho-deployment-modes.md`); every page shows a banner saying so. The first platform administrator comes from the database, and prints its password once:
+
+```bash
+veho bootstrap localuser admin --platform-admin
+```
+
+A platform administrator manages the others on the **Local users** page, or with `veho localuser create|list|disable|enable|delete|set-password` (the password from `--password-file` or `--stdin`, never an argument). A new user, and one whose password was reset, must change it at the next sign-in; a reset, a disable and a delete end the user's sessions. Entitle a local user as any identity, with kind `local`, issuer `local` and the username as subject. `veho auth login` asks a local user for the username and the password on the terminal, without echo; the token lasts 8 hours. Sign-ins are limited per address, and slowed per username after failures, never locked.
+
 ## The pages
 
 | Who | Pages |

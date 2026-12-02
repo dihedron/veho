@@ -73,13 +73,21 @@ migrator="$(pw)" dbos="$(pw)" api="$(pw)" worker="$(pw)"
 "$container" exec -i "$name" psql -X -q -U postgres -h localhost -d postgres -v ON_ERROR_STOP=1 \
 	-v migrator_password="$migrator" -v dbos_password="$dbos" -v api_password="$api" -v worker_password="$worker" \
 	-f - <"$repo/packaging/postgres/roles.sql" >&2
+# a second database, for the development mode's tests, which mark it
+"$container" exec -i "$name" psql -X -q -U postgres -h localhost -d postgres -v ON_ERROR_STOP=1 \
+	-v dbname=veho_dev -v database_only=1 -f - <"$repo/packaging/postgres/roles.sql" >&2
 
-dsn() { printf 'postgres://veho_%s:%s@localhost:%s/veho?sslmode=verify-full&sslrootcert=%s' "$1" "$2" "$port" "$dir/ca.crt"; }
+dsn() { printf 'postgres://veho_%s:%s@localhost:%s/%s?sslmode=verify-full&sslrootcert=%s' "$1" "$2" "$port" "${3:-veho}" "$dir/ca.crt"; }
 {
 	printf 'export VEHO_TEST_DATABASE_URL=%q\n' "$(dsn migrator "$migrator")"
 	printf 'export VEHO_TEST_DBOS_DATABASE_URL=%q\n' "$(dsn dbos "$dbos")"
 	printf 'export VEHO_TEST_API_DATABASE_URL=%q\n' "$(dsn api "$api")"
 	printf 'export VEHO_TEST_WORKER_DATABASE_URL=%q\n' "$(dsn worker "$worker")"
+	# the development database (veho-deployment-modes.md §3)
+	printf 'export VEHO_TEST_DEV_DATABASE_URL=%q\n' "$(dsn migrator "$migrator" veho_dev)"
+	printf 'export VEHO_TEST_DEV_DBOS_DATABASE_URL=%q\n' "$(dsn dbos "$dbos" veho_dev)"
+	printf 'export VEHO_TEST_DEV_API_DATABASE_URL=%q\n' "$(dsn api "$api" veho_dev)"
+	printf 'export VEHO_TEST_DEV_WORKER_DATABASE_URL=%q\n' "$(dsn worker "$worker" veho_dev)"
 	# one PostgreSQL, no synchronous standby: the tests relax STO-C3 (quorum)
 	echo 'export VEHO_TEST_STANDALONE=1'
 } >"$dir/env.sh"

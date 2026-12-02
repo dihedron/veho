@@ -528,7 +528,7 @@ func (c *Config) validateUI(apiIssuers map[string]bool) []error {
 	o, err := url.Parse(u.ExternalOrigin)
 	check(err == nil && o.Scheme == "https" && o.Hostname() != "" && o.Path == "" && o.RawQuery == "" && o.User == nil && o.Fragment == "",
 		"ui.external_origin %q: want https://host[:port]", u.ExternalOrigin)
-	check(len(u.Issuers) > 0, "ui.issuers: at least one is required")
+	check(len(u.Issuers) > 0 || c.Mode == ModeDevelopment, "ui.issuers: at least one is required")
 	seen := map[string]bool{}
 	for i := range u.Issuers {
 		is := &c.UI.Issuers[i]

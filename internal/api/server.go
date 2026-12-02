@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/dihedron/veho/internal/passauth"
 	"log/slog"
 	"net"
 	"net/http"
@@ -78,6 +79,8 @@ type Options struct {
 	Forward *Forward
 	// Mode is the deployment mode, which GetConfig gives.
 	Mode string
+	// PasswordGate bounds the password checks; nil is passauth.NewGate(4).
+	PasswordGate *passauth.Gate
 }
 
 // Server is the API of a node.
@@ -96,6 +99,7 @@ type Server struct {
 	reauth  time.Duration
 	ids     *Identities
 	mode    string
+	gate    *passauth.Gate
 	secrets *secrets.Store
 	audit   audit.Auditor
 	refused refusals
@@ -119,7 +123,10 @@ func (s *Server) MountUI(h http.Handler) { s.ui = h }
 // an in-process connection, so that REST goes through the same
 // interceptors (API-8, SEC-23).
 func New(o Options) (*Server, error) {
-	s := &Server{engine: o.Engine, api: o.API, ready: o.Ready, max: int64(o.MaxWatches), health: health.NewServer(), reauth: o.Reauthorise, ids: o.Identities, mode: o.Mode}
+	s := &Server{engine: o.Engine, api: o.API, ready: o.Ready, max: int64(o.MaxWatches), health: health.NewServer(), reauth: o.Reauthorise, ids: o.Identities, mode: o.Mode, gate: o.PasswordGate}
+	if s.gate == nil {
+		s.gate = passauth.NewGate(4)
+	}
 	if s.reauth <= 0 {
 		s.reauth = time.Minute
 	}
@@ -172,6 +179,7 @@ func New(o Options) (*Server, error) {
 	vehov1.RegisterTenantServiceServer(s.grpc, tenants{s: s})
 	vehov1.RegisterAdminServiceServer(s.grpc, admin{s: s})
 	vehov1.RegisterAuthServiceServer(s.grpc, authService{s: s})
+	vehov1.RegisterLocalUserServiceServer(s.grpc, localUsers{s: s})
 	vehov1.RegisterIdentityServiceServer(s.grpc, identityService{s: s})
 	healthpb.RegisterHealthServer(s.grpc, s.health)
 
@@ -223,7 +231,7 @@ func New(o Options) (*Server, error) {
 	for _, register := range []func(context.Context, *runtime.ServeMux, *grpc.ClientConn) error{
 		vehov1.RegisterPolicyServiceHandler, vehov1.RegisterEndpointServiceHandler, vehov1.RegisterSecretServiceHandler,
 		vehov1.RegisterTenantServiceHandler, vehov1.RegisterAdminServiceHandler, vehov1.RegisterWebhookServiceHandler, vehov1.RegisterRoleServiceHandler, vehov1.RegisterManagedAccessServiceHandler,
-		vehov1.RegisterAuthServiceHandler, vehov1.RegisterIdentityServiceHandler,
+		vehov1.RegisterAuthServiceHandler, vehov1.RegisterIdentityServiceHandler, vehov1.RegisterLocalUserServiceHandler,
 	} {
 		if err := register(context.Background(), mux, conn); err != nil {
 			return nil, fmt.Errorf("api: gateway: %w", err)

@@ -74,6 +74,8 @@ var catalogue = func() []Entry {
 	add("tenant", platformOnly, "list", "read", "create", "update", "delete")
 	add("location", platformOnly, "list", "read", "create", "delete")
 	add("session", platformOnly, "list", "delete")
+	// a development deployment's local users (veho-deployment-modes.md §4)
+	add("localuser", platformOnly, "list", "create", "update", "delete")
 	return out
 }()
 
@@ -191,7 +193,7 @@ var builtins = func() map[string]Role {
 			"policy.list:granted", "policy.read:granted"},
 		Integrator: {"managedaccess.list:own", "managedaccess.read:own", "managedaccess.put:own", "managedaccess.delete:own",
 			"policy.list:tenant", "policy.read:tenant"},
-		PlatformAdmin: all(Platform, "tenant", "location", "serviceaccount", "session"),
+		PlatformAdmin: all(Platform, "tenant", "location", "serviceaccount", "session", "localuser"),
 	}
 	out := map[string]Role{}
 	for n, ps := range defs {

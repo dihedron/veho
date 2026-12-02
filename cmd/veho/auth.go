@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -22,6 +23,7 @@ import (
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
 	"github.com/dihedron/veho/internal/client"
 	"golang.org/x/oauth2"
+	"golang.org/x/term"
 )
 
 // AuthCommand is "veho auth" (veho-authentication.md §7).
@@ -61,6 +63,12 @@ func (cmd *AuthLoginCommand) Execute([]string) error {
 	if err := c.Call(ctx, m, &vehov1.GetConfigRequest{}, conf); err != nil {
 		return err
 	}
+	// a password sign-in: named, or the only sign-in offered
+	for _, name := range conf.GetPasswordIssuers() {
+		if cmd.Issuer == name || (cmd.Issuer == "" && len(conf.GetIssuers()) == 0 && len(conf.GetPasswordIssuers()) == 1) {
+			return cmd.passwordLogin(ctx, c, name)
+		}
+	}
 	var iss *vehov1.AuthIssuer
 	for _, i := range conf.GetIssuers() {
 		if cmd.Issuer == "" || i.GetName() == cmd.Issuer {
@@ -81,6 +89,69 @@ func (cmd *AuthLoginCommand) Execute([]string) error {
 		return err
 	}
 	return storeLogin(cmd.URL, l)
+}
+
+// passwordLogin signs in by password: the username and the password from
+// the terminal, without echo, or from standard input when it is no terminal
+// (DM-6); a reset password is changed first.
+func (cmd *AuthLoginCommand) passwordLogin(ctx context.Context, c *client.Client, issuer string) error {
+	in := bufio.NewReader(os.Stdin)
+	w := cmd.stderr()
+	_, _ = fmt.Fprint(w, "Username: ")
+	username, err := in.ReadString('\n')
+	if err != nil && username == "" {
+		return fmt.Errorf("auth login: the username: %w", err)
+	}
+	password, err := readPassword(in, w, "Password: ")
+	if err != nil {
+		return err
+	}
+	m, _ := client.Method("veho.v1.AuthService.PasswordLogin")
+	resp := &vehov1.PasswordLoginResponse{}
+	if err := c.Call(ctx, m, &vehov1.PasswordLoginRequest{Issuer: issuer, Username: strings.TrimSpace(username), Password: password}, resp); err != nil {
+		return err
+	}
+	if resp.GetMustChange() {
+		_, _ = fmt.Fprintln(w, "The password was reset: choose a new one (12 to 128 characters).")
+		next, err := readPassword(in, w, "New password: ")
+		if err != nil {
+			return err
+		}
+		again, err := readPassword(in, w, "New password, again: ")
+		if err != nil {
+			return err
+		}
+		if next != again {
+			return errors.New("auth login: the new passwords differ")
+		}
+		tc, err := client.New(client.Options{URL: cmd.URL, CAFile: cmd.CAFile, REST: cmd.API == "rest", Token: resp.GetAccessToken()})
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tc.Close() }()
+		m, _ := client.Method("veho.v1.AuthService.ChangePassword")
+		if err := tc.Call(ctx, m, &vehov1.ChangePasswordRequest{CurrentPassword: password, NewPassword: next}, &vehov1.ChangePasswordResponse{}); err != nil {
+			return err
+		}
+	}
+	return storeLogin(cmd.URL, &login{IssuerName: issuer, Access: resp.GetAccessToken(), Password: true,
+		Expiry: time.Now().Add(time.Duration(resp.GetExpiresInSeconds()) * time.Second), Tenant: cmd.Tenant, Role: cmd.As})
+}
+
+// readPassword reads a password from the terminal without echo, or a line
+// of in when standard input is no terminal.
+func readPassword(in *bufio.Reader, w io.Writer, prompt string) (string, error) {
+	_, _ = fmt.Fprint(w, prompt)
+	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) { //nolint:gosec // a file descriptor fits an int
+		b, err := term.ReadPassword(fd)
+		_, _ = fmt.Fprintln(w)
+		return string(b), err
+	}
+	line, err := in.ReadString('\n')
+	if err != nil && line == "" {
+		return "", errors.New("auth login: no password")
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"), nil
 }
 
 func (o *apiOptions) stderr() io.Writer {
@@ -314,6 +385,11 @@ func (cmd *AuthLogoutCommand) Execute([]string) error {
 	if l == nil {
 		return fmt.Errorf("auth logout: no login for %s", cmd.URL)
 	}
+	if l.Password {
+		if err := cmd.logoutPassword(l); err != nil {
+			_, _ = fmt.Fprintf(cmd.stderr(), "warning: the token was not revoked: %v\n", err)
+		}
+	}
 	if l.Refresh != "" {
 		if err := revoke(l); err != nil {
 			_, _ = fmt.Fprintf(cmd.stderr(), "warning: the refresh token was not revoked: %v\n", err)
@@ -321,6 +397,19 @@ func (cmd *AuthLogoutCommand) Execute([]string) error {
 	}
 	delete(creds.Logins, cmd.URL)
 	return creds.save()
+}
+
+// logoutPassword revokes a password sign-in's token at the API.
+func (cmd *AuthLogoutCommand) logoutPassword(l *login) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	c, err := client.New(client.Options{URL: cmd.URL, CAFile: cmd.CAFile, REST: cmd.API == "rest", Token: l.Access})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close() }()
+	m, _ := client.Method("veho.v1.AuthService.Logout")
+	return c.Call(ctx, m, &vehov1.LogoutRequest{}, &vehov1.LogoutResponse{})
 }
 
 // revoke revokes l's refresh token (RFC 7009).

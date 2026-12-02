@@ -10,12 +10,53 @@ option go_package = "github.com/dihedron/veho/api/veho/v1;vehov1";
 
 import "google/api/annotations.proto";
 
-// AuthService tells a client how to sign in; it needs no credential.
+// AuthService tells a client how to sign in, and signs in by password
+// (.specs/veho-deployment-modes.md §5); GetConfig and PasswordLogin need no
+// credential.
 service AuthService {
   rpc GetConfig(GetConfigRequest) returns (AuthConfig) {
     option (google.api.http) = {get: "/v1/auth/config"};
   }
+  // PasswordLogin signs a local user (development) in, and gives an access
+  // token of 8 hours; Unimplemented where the mode has no password sign-in.
+  rpc PasswordLogin(PasswordLoginRequest) returns (PasswordLoginResponse) {
+    option (google.api.http) = {post: "/v1/auth/password:login" body: "*"};
+  }
+  // ChangePassword changes the caller's own password (a local user's): it
+  // needs the current one, and ends the caller's other sessions.
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
+    option (google.api.http) = {post: "/v1/auth/password:change" body: "*"};
+  }
+  // Logout revokes the caller's access token of a password sign-in.
+  rpc Logout(LogoutRequest) returns (LogoutResponse) {
+    option (google.api.http) = {post: "/v1/auth:logout" body: "*"};
+  }
 }
+
+message PasswordLoginRequest {
+  // The password sign-in: "local", or a directory's name.
+  string issuer = 1;
+  string username = 2;
+  string password = 3;
+}
+
+message PasswordLoginResponse {
+  string access_token = 1;
+  int64 expires_in_seconds = 2;
+  // The password must be changed before anything else (a reset).
+  bool must_change = 3;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1;
+  string new_password = 2;
+}
+
+message ChangePasswordResponse {}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
 
 message GetConfigRequest {}
 
@@ -24,6 +65,8 @@ message AuthConfig {
   repeated AuthIssuer issuers = 1;
   // The deployment mode: full, single or development (veho-deployment-modes.md §3).
   string mode = 2;
+  // The password sign-ins: "local" in development, the directories' names.
+  repeated string password_issuers = 3;
 }
 
 message AuthIssuer {
