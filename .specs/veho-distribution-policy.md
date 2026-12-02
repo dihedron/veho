@@ -120,7 +120,7 @@ A job fails as soon as the policy cannot be met (fail fast), not at the deadline
 
 The evaluation runs in the same transaction that moves a transfer to a terminal state (the guarded update of `veho-job-lifecycle.md` §2):
 
-1. `SELECT … FROM jobs WHERE id = $1 FOR UPDATE`: serializes transfers that finish at the same time, so two of them cannot both miss the milestone;
+1. `SELECT … FROM jobs WHERE id = $1 FOR UPDATE`, before the transfer's row (the lock order of `veho-engine.md` §4.3): serializes transfers that finish at the same time, so two of them cannot both miss the milestone;
 2. read the transfers of the job, call `Evaluate`;
 3. set the job state and the milestones that changed.
 

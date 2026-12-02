@@ -459,6 +459,9 @@ func (e *Engine) openTransfers(ctx context.Context, in JobInput) idsResult {
 func (e *Engine) failJob(ctx context.Context, in JobInput, r result) result {
 	errJSON, _ := json.Marshal(map[string]string{"class": r.Class.String(), "message": r.Err})
 	err := store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
+		if err := lockJob(ctx, tx, in.Job, lockUpdate); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `update veho.jobs set state = 'FAILED', last_error = $2, updated_at = now(), finished_at = now(), settled_at = now()
 			where id = $1 and state in ('ACCEPTED', 'RUNNING')`, in.Job, errJSON); err != nil {
 			return err

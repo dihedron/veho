@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -148,6 +149,10 @@ func (e *Engine) failAdopted(ctx context.Context, tenant, transfer uuid.UUID, wo
 	msg, _ := json.Marshal(map[string]string{"class": classInternal, "message": fmt.Sprintf("adopted more than %d times", maxAdoptions)})
 	if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
 		var job uuid.UUID
+		// the job locked first (lockJob)
+		if err := tx.QueryRow(ctx, "select j.id from veho.jobs j join veho.transfers t on t.job_id = j.id where t.id = $1 for update of j", transfer).Scan(&job); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(ctx, `update veho.transfers set state = 'FAILED', last_error = $2, finished_at = now(), fence = fence + 1,
 			lease_owner = null, lease_expires_at = null where id = $1 and state <> all($3) returning job_id`, transfer, msg, terminal).Scan(&job); err != nil {
 			return err
@@ -224,6 +229,9 @@ func (e *Engine) repairEnded(ctx context.Context, tenant, job uuid.UUID) error {
 	}
 	msg, _ := json.Marshal(map[string]string{"class": classInternal, "message": "the workflow ended without marking the transfer"})
 	if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
+		if err := lockJob(ctx, tx, job, lockUpdate); err != nil {
+			return err
+		}
 		// a job that ended before resolving has no transfer to mark: it fails
 		// as a job whose source cannot be read
 		tag, err := tx.Exec(ctx, `update veho.jobs set state = 'FAILED', last_error = $2, updated_at = now(), finished_at = now(), settled_at = now()
@@ -257,15 +265,11 @@ func (e *Engine) rewind(ctx context.Context, tenant, job uuid.UUID) (busy bool, 
 		id      uuid.UUID
 		rewinds int
 	}
-	var (
-		ts     []open
-		cancel bool
-	)
+	var ts []open
+	// a job being cancelled has nothing to rewind
 	if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "select cancel_requested from veho.jobs where id = $1", job).Scan(&cancel); err != nil {
-			return err
-		}
-		rows, err := tx.Query(ctx, "select id, rewinds from veho.transfers where job_id = $1 and state <> all($2)", job, terminal)
+		rows, err := tx.Query(ctx, `select t.id, t.rewinds from veho.transfers t join veho.jobs j on j.id = t.job_id
+			where t.job_id = $1 and t.state <> all($2) and not j.cancel_requested`, job, terminal)
 		if err != nil {
 			return err
 		}
@@ -274,32 +278,23 @@ func (e *Engine) rewind(ctx context.Context, tenant, job uuid.UUID) (busy bool, 
 			return o, r.Scan(&o.id, &o.rewinds)
 		})
 		return err
-	}); err != nil || cancel {
+	}); err != nil {
 		return false, err
 	}
 	for _, t := range ts {
 		ws, err := dbos.ListWorkflows(e.dbos, dbos.WithFilterWorkflowIDPrefix(TransferWorkflowID(t.id)),
-			dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+			dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false), dbos.WithFilterSortDesc())
 		if err != nil {
 			return busy, err
 		}
 		if len(ws) == 0 || t.rewinds >= maxRewinds {
 			continue // never started, or rewound enough: it fails
 		}
-		last := ws[0] // a retried job runs again under new IDs: the last run
-		for _, w := range ws {
-			if !ended(w.Status) {
-				last = w
-				break
-			}
-			if w.CreatedAt.After(last.CreatedAt) {
-				last = w
-			}
-		}
-		if !ended(last.Status) {
+		if slices.ContainsFunc(ws, func(w dbos.WorkflowStatus) bool { return !ended(w.Status) }) {
 			busy = true
 			continue
 		}
+		last := ws[0] // the newest: a retried job runs again under new IDs
 		// counted first: a rewind lost to a crash is not retried forever
 		var n int64
 		if err := store.InTenant(ctx, e.worker, tenant, func(tx pgx.Tx) error {
