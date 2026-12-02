@@ -23,20 +23,23 @@
 13. **Sane Commits:** before every commit, run `go test ./...` (and `make lint`), unless the commit changes no code and no test input (documentation only). Check that everything is still sane.
 14. **Overnight Runs:** Any run that takes hours (soak and chaos runs, full lab rebuilds, release-run campaigns) is written up as a plan and run in an overnight, unattended session, never started in the middle of a working day: propose it, say how long it takes, and report the outcome in the morning.
 15. **Hourly Checks:** Any soak, campaign or other lengthy test (more than about an hour) is checked every hour while it runs (a scheduled check, not an occasional glance): is it still running, are failures or errors growing, is the lab healthy (nodes, database quorum, disk). On a real product failure, evaluate whether to stop, fix and restart on the fixed code; failures of the lab or tooling are fixed in the lab. Report each check in a line.
-16. **Commit and PR names:** New commits and PR/MR titles use Conventional Commits. 
+16. **Commit and PR names:** New commits and PR/MR titles use Conventional Commits.
+17. **README on release:** Before tagging a release (`make release-*`), update README.md's Status section in the tagged tree: the version, a "New in X.Y.Z" list (with "Before upgrading" when the schema or configuration changed) and the known limits, with their backlog numbers.
+18. **Up-to-date dependencies:** Keep dependencies at their newest versions, and `main` at or ahead of Dependabot's PRs (merge or close them). A two-week cooldown after an upstream release is fine, but a release that fixes a security issue goes in at once. Update with `go get -u ./...` and `go mod tidy`, run govulncheck, read the release notes for security fixes, and regenerate the protobuf code with generators matching the runtime versions.
 
 ## Coding Style & Architecture Standards
 * **Language/Framework:** Go (Golang), standard library routers; propose additional libraries where applicable.
 * **Error Handling:** Never swallow errors. Wrap errors using `fmt.Errorf("context: %w", err)` and return appropriate HTTP status codes mapped cleanly at the transport layer. Log errors where they occur using `log/slog`.
 * **Concurrency:** Use explicit context propagation (`context.Context`) across all database calls, network requests, and background worker threads.
 * **Logging:** Use structured logging (with `log/slog`) with contextual keys (`tenant_id`, `request_id`, `job_id`, `transfer_id`). Never log raw secrets, tokens, or PII.
+* **Static text:** Static text (JSON Schemas such as a driver's `schema.json`, shell completion scripts, templates, shared schema fragments) lives in its own human-readable file next to its package (JSON indented by 2) and is loaded with `//go:embed`; inline SQL queries are code and stay inline.
 
 ## Project Structure Overview
 * `cmd/` - Application entrypoints and main binaries; for details on how the application command lines are structured, see the paragraph on command line arguments
 * `internal/` - Private application and library code.
 * `pkg/` - Public library code (e.g. the build metadata injected at link time, `pkg/metadata`, the storage plugin API, and `pkg/semver`, the version ranges of the plugin manifests).
 * `.specs/` - Feature design documents and architectural specifications; start from `veho_specification.md`, and see `veho-backlog.md` for the work agreed for later.
-* `test/` - Test tooling: the lab (`test/lab`), its Go helpers (`test/labtest`), the development mode on one host (`test/dev/dev.sh`, checked by `test/dev/check.sh`), the PostgreSQL container it shares with CI (`test/lib/postgres.sh`), the DevStack lab of the OpenStack drivers (`test/devstack`), CI's database and directory for the integration tests (`test/ci/postgres.sh`, `test/ci/ldap.sh`) and the DBOS regression suite (`test/dbos`, AC-21).
+* `test/` - Test tooling: the lab (`test/lab`), its Go helpers (`test/labtest`), the development mode on one host (`test/dev/dev.sh`, checked by `test/dev/check.sh`), the single mode's end-to-end check (`test/single/check.sh`), the PostgreSQL container it shares with CI (`test/lib/postgres.sh`), the DevStack lab of the OpenStack drivers (`test/devstack`), CI's database and directory for the integration tests (`test/ci/postgres.sh`, `test/ci/ldap.sh`) and the DBOS regression suite (`test/dbos`, AC-21).
 * `docs/` - The Setup, Operator's and Architecture and Design guides, in Markdown (rule 12).
 * `packaging/` - Post-install script, service unit and the public packaging key.
 * `*.mk` - The build: `go.mk`, `help.mk` and `release.mk` are identical in ligo and netcheck (keep them in sync with those copies); `Makefile` and `custom.mk` hold this project's settings and targets. Run `make help`.
@@ -44,6 +47,7 @@
 ## Project Notes
 * **Durable engine:** DBOS Transact for Go, pinned at v1.10.0, open-source features only (no Conductor, `AutoUpgrade`, `Sharding` or `SuspendMode`: they need a key). Every behaviour the design relies on is an `EXT-nn` assumption in `.specs/veho-dbos-spike.md`; recheck them with the regression suite on every DBOS version bump (`test/lab/lab.sh test ./test/dbos`).
 * **State store:** one PostgreSQL cluster across three regions with a synchronous quorum standby; application tables live in the DBOS system database so that a job and its workflow commit in one transaction (INV-1). Connect to PostgreSQL directly, not through a transaction-mode pooler.
+* **Schema before deployment:** No numbered migrations (`002_…`) until a release is actually deployed: edit `migrations/001_core.sql` in place (`.specs/veho-store.md` §5), then recreate the lab's schema with `test/lab/lab.sh schema-reset` (otherwise migrate refuses the changed file) and start from an empty database elsewhere.
 * **Idempotency:** every step that touches a storage system must be idempotent per `(transfer, part)`, because a paused executor can still finish its in-flight step after another one has taken over (INV-3).
 
 ## Command line

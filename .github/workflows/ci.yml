@@ -104,6 +104,11 @@ jobs:
       - name: Development mode end to end
         run: test/dev/check.sh "$RUNNER_TEMP/devcheck"
 
+      # one node in mode single with PostgreSQL and OpenLDAP, a second one
+      # refused, then grown into full with a second node (SM-T1, SM-T2, SM-T6)
+      - name: Single mode end to end
+        run: test/single/check.sh "$RUNNER_TEMP/single"
+
       # skipped where the secret is not available (Dependabot, forks)
       - name: Check for the SonarQube token
         id: sonar

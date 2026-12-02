@@ -95,6 +95,21 @@ func (l *Lab) Nodes() []string {
 	return names
 }
 
+// Conn is a gRPC connection to node with no credential of its own: the
+// caller adds one per call; closed at the test's end.
+func (l *Lab) Conn(node string) *grpc.ClientConn {
+	l.t.Helper()
+	conn, err := grpc.NewClient(l.nodes[node], grpc.WithTransportCredentials(grpccreds.NewTLS(&tls.Config{RootCAs: l.ca, MinVersion: tls.VersionTLS13})))
+	if err != nil {
+		l.t.Fatalf("connect %s: %v", node, err)
+	}
+	l.t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+// CA is the lab CA, as a pool.
+func (l *Lab) CA() *x509.CertPool { return l.ca }
+
 // URL is a node's API (and Web UI) URL on the lab VM's address.
 func (l *Lab) URL(node string) string { return "https://" + l.nodes[node] }
 

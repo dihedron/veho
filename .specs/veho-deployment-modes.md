@@ -155,7 +155,7 @@ Local users (development) and LDAP (`full`, `single`) sign in the same way. Only
 
 Its other commands: `down` stops it and keeps the data; `reset` removes everything after a confirmation; `status` shows it. A later `up` rebuilds veho, applies the migrations and restarts the node on the same data.
 
-`test/dev/check.sh` runs DM-T7 and DM-T8 on an instance of its own, which it removes; CI runs it on every push.
+`test/dev/check.sh` runs DM-T7 and DM-T8 on an instance of its own, which it removes; `test/single/check.sh` runs SM-T1, SM-T2 and SM-T6 on real processes (one node in mode single with PostgreSQL and OpenLDAP containers, a second one refused, then both in mode full on the same database); CI runs both on every push.
 
 It shares its PostgreSQL part with `test/ci/postgres.sh`. Its container name, port and directory are its own, so it does not touch the lab or CI's database.
 
@@ -200,7 +200,7 @@ The Setup Guide gets two chapters:
 | SM-T5 | A directory that cannot be reached: sign-in fails cleanly, existing tokens keep working until expiry, the log says so |
 | SM-T6 | A `single` deployment switched to `full` on the same database, then a second node joins, and the jobs and tokens carry over |
 
-LDAP tests run against an OpenLDAP container, in CI and in the lab (one directory, which the six nodes use). Fuzz tests cover the username and token parsers, and the LDAP escaping.
+LDAP tests run against an OpenLDAP container in CI (`test/ci/ldap.sh`) and against the lab's directory (`lab.sh ldap up`), which the six nodes use (`TestLDAPLab`: the CLI on each node, a token of one region on another, the re-check, the Web UI). Fuzz tests cover the username and token parsers, and the LDAP escaping.
 
 ## 10. Open
 

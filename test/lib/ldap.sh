@@ -20,7 +20,7 @@ ldap_image="${VEHO_LDAP_IMAGE:-osixia/openldap:1.5.0}"
 # parameters stay (made at start, they would take minutes). It writes
 # DIR/ldap-admin.password and DIR/ldap-readonly.password (mode 0600).
 ldap_run() {
-	local name="$1" ldaps="$2" plain="$3" dir="$4" admin readonly
+	local name="$1" ldaps="$2" plain="$3" dir="$4" admin ro
 	(
 		umask 077
 		openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=localhost" \
@@ -31,12 +31,12 @@ ldap_run() {
 		openssl rand -hex 16 | tr -d '\n' >"$dir/ldap-admin.password"
 		openssl rand -hex 16 | tr -d '\n' >"$dir/ldap-readonly.password"
 	)
-	admin="$(cat "$dir/ldap-admin.password")" readonly="$(cat "$dir/ldap-readonly.password")"
+	admin="$(cat "$dir/ldap-admin.password")" ro="$(cat "$dir/ldap-readonly.password")"
 	"$container" rm -f "$name" >/dev/null 2>&1 || true
 	# copied in, not mounted: the image takes the ownership of its certificates
 	"$container" create --name "$name" -p "127.0.0.1:$ldaps:636" -p "127.0.0.1:$plain:389" \
 		-e LDAP_ORGANISATION=example -e LDAP_DOMAIN=example.org -e LDAP_ADMIN_PASSWORD="$admin" \
-		-e LDAP_READONLY_USER=true -e LDAP_READONLY_USER_PASSWORD="$readonly" \
+		-e LDAP_READONLY_USER=true -e LDAP_READONLY_USER_PASSWORD="$ro" \
 		-e LDAP_TLS=true -e LDAP_TLS_CRT_FILENAME=ldap.crt -e LDAP_TLS_KEY_FILENAME=ldap.key \
 		-e LDAP_TLS_CA_CRT_FILENAME=ca.crt -e LDAP_TLS_VERIFY_CLIENT=never -e LDAP_TLS_ENFORCE=false \
 		"$ldap_image" >/dev/null

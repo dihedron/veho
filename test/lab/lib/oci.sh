@@ -87,8 +87,7 @@ UNIT
 	inner_exec "$1" systemctl daemon-reload
 	inner_exec "$1" systemctl enable --now registry >/dev/null 2>&1
 	inner_exec "$1" systemctl restart registry
-	local i
-	for i in $(seq 1 30); do
+	for _ in $(seq 1 30); do
 		inner_exec "$1" sh -c 'curl -sk -o /dev/null https://127.0.0.1/v2/' 2>/dev/null && return
 		sleep 2
 	done

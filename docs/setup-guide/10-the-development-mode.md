@@ -48,7 +48,7 @@ and so on as in chapter *A first replication*. The Web UI is at `https://localho
 
 `VEHO_DEV_PORT` (9443) and `VEHO_DEV_PG_PORT` (55433) change the ports, `VEHO_DEV_NAME` (`veho-dev`) the names of the container and the volume. Until version 1.0.0 the schema changes in place: when `up` says that the schema is not its own, run `reset`, then `up`.
 
-`test/dev/check.sh` runs `dev.sh` from nothing to a job, kills the node and then PostgreSQL in the middle of a copy, and checks that the job still succeeds with an intact copy; CI runs it on every push.
+`test/dev/check.sh` runs `dev.sh` from nothing to a job, kills the node and then PostgreSQL in the middle of a copy, and checks that the job still succeeds with an intact copy; CI runs it on every push, with `test/single/check.sh`, the same for a single node with a directory that grows into a full deployment.
 
 ## With a PostgreSQL that exists
 
