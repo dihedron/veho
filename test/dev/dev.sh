@@ -140,13 +140,26 @@ up() {
 	else
 		first
 	fi
+	local pid=""
 	if pid="$(node_pid)"; then
 		echo "The node runs (pid $pid): restarting it on the new build" >&2
 		stop_node
 	fi
 	# shellcheck source=/dev/null
 	(source "$dir/veho.env" && exec setsid "$dir/bin/veho" serve --config "$dir/veho.yaml" >>"$dir/veho.log" 2>&1 </dev/null) &
-	echo $! >"$dir/veho.pid"
+	# setsid forks when it leads its process group: the node's own pid
+	local _
+	pid=""
+	for _ in $(seq 50); do
+		pid="$(pgrep -n -f -x -- "$dir/bin/veho serve --config $dir/veho.yaml")" && break
+		sleep 0.1
+	done
+	[[ -n "$pid" ]] || {
+		echo "dev.sh: the node did not start; the end of $dir/veho.log:" >&2
+		tail -20 "$dir/veho.log" >&2
+		exit 1
+	}
+	echo "$pid" >"$dir/veho.pid"
 	for _ in $(seq 60); do
 		if curl -sf --cacert "$dir/ca.crt" "$url/readyz" >/dev/null; then
 			cat <<EOF
