@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	configurationReference = "setup-guide/09-configuration-reference.md"
+	configurationReference = "setup-guide/11-configuration-reference.md"
 	errorReference         = "operators-guide/05-error-reference.md"
 	monitoring             = "operators-guide/02-monitoring.md"
 )

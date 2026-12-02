@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,10 +159,21 @@ func TestLocalUsers(t *testing.T) {
 
 	// DM-T5: the same answer for a wrong password and an unknown user, in
 	// a comparable time
+	// the median of three, after a first unknown user, which also makes the
+	// lazy dummy hash once per process
+	_, _ = auth.PasswordLogin(ctx, &vehov1.PasswordLoginRequest{Issuer: "local", Username: "warm-" + user, Password: "not the password at all"})
 	timed := func(name, pw string) (time.Duration, error) {
-		start := time.Now()
-		_, err := auth.PasswordLogin(ctx, &vehov1.PasswordLoginRequest{Issuer: "local", Username: name, Password: pw})
-		return time.Since(start), err
+		var (
+			ds  []time.Duration
+			err error
+		)
+		for range 3 {
+			start := time.Now()
+			_, err = auth.PasswordLogin(ctx, &vehov1.PasswordLoginRequest{Issuer: "local", Username: name, Password: pw})
+			ds = append(ds, time.Since(start))
+		}
+		slices.Sort(ds)
+		return ds[1], err
 	}
 	known, errKnown := timed(user, "not the password at all")
 	unknown, errUnknown := timed("nobody-"+user, "not the password at all")
