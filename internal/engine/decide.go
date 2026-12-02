@@ -78,6 +78,24 @@ func (e *Engine) decide(ctx context.Context, tx pgx.Tx, job uuid.UUID) error {
 	return nil
 }
 
+// The lock modes of lockJob.
+const (
+	lockShare  = "share"
+	lockUpdate = "update"
+)
+
+// lockJob locks the job's row in mode. Every transaction that changes a
+// transfer's state, and so its destination's counters (transfers_count),
+// locks the job first, as a cancel does; in the other order the two deadlock
+// (backlog 57). A transaction that decides the job takes lockUpdate from the
+// start: upgrading a shared lock deadlocks with another sharer.
+func lockJob(ctx context.Context, tx pgx.Tx, job uuid.UUID, mode string) error {
+	if _, err := tx.Exec(ctx, "select 1 from veho.jobs where id = $1 for "+mode, job); err != nil {
+		return fmt.Errorf("engine: lock the job: %w", err)
+	}
+	return nil
+}
+
 // stopJob cancels the job's transfers that are not terminal and stops its
 // destinations, so that a destination with nothing left settles even before
 // it has objects. The fence moves too, so that in-flight steps write nothing.

@@ -92,6 +92,7 @@ and every write of the step is guarded by `fence = $mine` (INV-3). The adopter's
 - **Unsatisfiable** sets the job `FAILED` and marks its non-terminal transfers `CANCELLED` (they would produce copies nobody waits for); `Retry` restarts both the `FAILED` and those `CANCELLED` transfers.
 - **Satisfied** with `on_satisfied: stop` marks the others `CANCELLED`; with `complete` they keep running and only set `completed_at` and `settled_at`.
 - A workflow learns of a `CANCELLED` row at its next claim (the claim's `WHERE` finds a terminal state: `done`).
+- **Lock order: the job, then its transfers.** A transfer's state change also updates its destination's counters (the trigger `transfers_count`), so every transaction that changes a transfer's state locks the job's row **first**, before the transfer's: `FOR UPDATE` where it decides the job (an end, `failAdopted`, housekeeping's repairs, `failJob`, a cancel), `FOR SHARE` for a step that only moves the transfer (`COPYING`, `VERIFYING`, `PENDING`, `RETRY_WAIT`). A decider never upgrades a shared lock, since two sharers upgrading deadlock. In the other order, a transfer ending while its job is cancelled deadlocked (`40P01`, backlog 57). Transactions that hold a single transfer's row and nothing else (the claim, progress, a resume token, the rewind count) need no job lock. `TestLockOrder` checks that a transaction waiting for the job holds no transfer row.
 
 ### 4.4 Part size and digest
 

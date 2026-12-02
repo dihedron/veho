@@ -238,7 +238,19 @@ func (e *Engine) claim(ctx context.Context, in TransferInput) (fence int64, live
 // guarded runs fn in a transaction that first checks the fence and that the
 // transfer is not terminal, holding its row; errLost otherwise (INV-3).
 func (e *Engine) guarded(ctx context.Context, in TransferInput, fence int64, fn func(pgx.Tx) error) error {
+	return e.guardedJob(ctx, in, fence, "", fn)
+}
+
+// guardedJob is guarded for a step that changes the transfer's state: it
+// locks the job first, in mode (lockShare, or lockUpdate to decide the job),
+// so that it and a cancel lock in the same order (lockJob).
+func (e *Engine) guardedJob(ctx context.Context, in TransferInput, fence int64, mode string, fn func(pgx.Tx) error) error {
 	return store.InTenant(ctx, e.worker, in.Tenant, func(tx pgx.Tx) error {
+		if mode != "" {
+			if err := lockJob(ctx, tx, in.Job, mode); err != nil {
+				return err
+			}
+		}
 		tag, err := tx.Exec(ctx, "select 1 from veho.transfers where id = $1 and fence = $2 and state <> all($3) for update", in.Transfer, fence, terminal)
 		if err != nil {
 			return err
@@ -294,7 +306,7 @@ func (e *Engine) plan(ctx context.Context, in TransferInput) planResult {
 			spec       []byte
 			destDriver string
 		)
-		err := e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
+		err := e.guardedJob(ctx, in, fence, lockShare, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, `select j.policy, j.source_endpoint_id, coalesce(j.source_pinned, j.source_path),
 					t.destination_endpoint_id, t.dest_path, d.driver, t.object_no, o.key, o.size, o.version, o.part_size, o.content_type, o.sha256, o.data is not null
 				from veho.transfers t join veho.jobs j on j.id = t.job_id join veho.endpoints d on d.id = t.destination_endpoint_id
@@ -782,7 +794,7 @@ func (e *Engine) commit(ctx context.Context, in TransferInput, a attempt, up *op
 		if _, err := up.Commit(ctx, results); err != nil {
 			return fail(drv(fmt.Errorf("commit: %w", err)))
 		}
-		return check(e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
+		return check(e.guardedJob(ctx, in, fence, lockShare, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, "update veho.transfers set state = 'VERIFYING' where id = $1", in.Transfer)
 			return err
 		}))
@@ -899,7 +911,7 @@ func (e *Engine) end(ctx context.Context, in TransferInput, fence int64, state p
 	if lastErr != nil {
 		errJSON, _ = json.Marshal(map[string]string{"class": lastErr.Class.String(), "message": lastErr.Err})
 	}
-	err := e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
+	err := e.guardedJob(ctx, in, fence, lockUpdate, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `update veho.transfers set state = $2, finished_at = now(), lease_owner = null, lease_expires_at = null,
 			last_error = coalesce($3::jsonb, last_error), resume_token = case when $2 = 'SUCCEEDED' then null else resume_token end
 			where id = $1`, in.Transfer, string(state), errJSON); err != nil {
@@ -1026,7 +1038,7 @@ func (e *Engine) reset(ctx context.Context, in TransferInput) result {
 		if err := e.unpublish(ctx, in); err != nil {
 			return fail(err)
 		}
-		return check(e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
+		return check(e.guardedJob(ctx, in, fence, lockShare, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(ctx, "delete from veho.parts where transfer_id = $1", in.Transfer); err != nil {
 				return err
 			}
@@ -1047,7 +1059,7 @@ func (e *Engine) note(ctx context.Context, in TransferInput, r result) noteResul
 			late bool
 			spec []byte
 		)
-		err := e.guarded(ctx, in, fence, func(tx pgx.Tx) error {
+		err := e.guardedJob(ctx, in, fence, lockShare, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, "select now() > deadline_at, policy from veho.jobs where id = $1", in.Job).Scan(&late, &spec); err != nil {
 				return err
 			}
