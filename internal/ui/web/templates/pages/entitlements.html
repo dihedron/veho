@@ -12,10 +12,10 @@
 </div>
 <h2>New entitlement</h2>
 <form class="card" method="post" action="/ui/entitlements" hx-post="/ui/entitlements" hx-status:422="target:#form-errors swap:innerHTML" hx-status:409="target:#form-errors swap:innerHTML" {{hxnonce}}>
-  <label>Kind <select name="kind"><option>oidc</option><option>spiffe</option></select></label>
+  <label>Kind <select name="kind"><option>oidc</option><option>spiffe</option><option>ldap</option></select></label>
   <label>Issuer <input name="issuer" required class="mono" list="issuers" aria-describedby="issuer-hint"></label>
   <datalist id="issuers">{{range .Issuers}}<option value="{{.}}">{{end}}</datalist>
-  <p id="issuer-hint" class="hint">The OIDC issuer's URL, or the SPIFFE trust domain.</p>
+  <p id="issuer-hint" class="hint">The OIDC issuer's URL, the SPIFFE trust domain, or the LDAP directory's name. An LDAP subject is the entry's identifier (its <span class="mono">entryUUID</span>, by default); a group, its name (<span class="mono">cn</span>).</p>
   <label>Subject <input name="subject" class="mono"></label>
   <label>Group <input name="group" class="mono"></label>
   <label>Subject pattern <input name="subject_pattern" class="mono" maxlength="512" aria-describedby="pattern-hint"></label>

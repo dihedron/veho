@@ -32,10 +32,11 @@ import (
 	"github.com/spiffe/go-spiffe/v2/svid/x509svid"
 )
 
-// identity is a verified OIDC or SPIFFE identity, before its entitlements.
+// identity is a verified OIDC, SPIFFE, local or LDAP identity, before its
+// entitlements.
 type identity struct {
-	kind    string // oidc, spiffe; api_key in a Principal
-	issuer  string // the OIDC issuer, or the SPIFFE trust domain
+	kind    string // oidc, spiffe, local, ldap; api_key in a Principal
+	issuer  string // the OIDC issuer, the SPIFFE trust domain, local or the directory's name
 	subject string
 	groups  []string
 	// an OIDC token's acr and auth_time, and its issuer's step-up
@@ -276,7 +277,7 @@ func entitle(ctx context.Context, pool *pgxpool.Pool, id identity, tenant, role 
 	for _, g := range id.groups {
 		p.Groups = append(p.Groups, id.issuer+"#"+g)
 	}
-	if tenant == "" && (id.kind == "oidc" || id.kind == "local") && ctx.Value(noTenantKey{}) != nil {
+	if tenant == "" && (id.kind == "oidc" || id.kind == "local" || id.kind == "ldap") && ctx.Value(noTenantKey{}) != nil {
 		// WhoAmI: who it is, everywhere; a SPIFFE identity's patterns would
 		// have to be matched in every tenant, so it names one
 		return p, nil

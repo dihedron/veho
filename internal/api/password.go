@@ -5,18 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	vehov1 "github.com/dihedron/veho/api/veho/v1"
 	"github.com/dihedron/veho/internal/audit"
+	"github.com/dihedron/veho/internal/ldapauth"
 	"github.com/dihedron/veho/internal/passauth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Sign-in by password (.specs/veho-deployment-modes.md §4, §5): local users
-// in a development deployment.
+// Sign-in by password (.specs/veho-deployment-modes.md §4, §5, §6): local
+// users in a development deployment, LDAP directories in full and single.
 
 // localIssuer is the issuer of the local users' identities.
 const localIssuer = "local"
@@ -24,7 +26,13 @@ const localIssuer = "local"
 // tokenTTL is how long an access token of a password sign-in lasts.
 const tokenTTL = 8 * time.Hour
 
+// recheckInterval is how long a directory's answer on a token holds (DM-11).
+const recheckInterval = 5 * time.Minute
+
 func (s *Server) development() bool { return s.mode == "development" }
+
+// passwords is whether this node offers a sign-in by password.
+func (s *Server) passwords() bool { return s.development() || len(s.dirs) > 0 }
 
 var errNoPasswords = fail(pUnimplemented, "this deployment has no password sign-in")
 
@@ -52,6 +60,11 @@ func (s *Server) passwordPrincipal(ctx context.Context, token, tenant, role stri
 	if id.kind == "local" && !s.development() { // the database refuses too (DM-7)
 		return Principal{}, errBadKey
 	}
+	if id.kind == "ldap" {
+		if id.groups, err = s.recheckLDAP(ctx, sum, id, username, checked); err != nil {
+			return Principal{}, err
+		}
+	}
 	if mustChange || (tenant == "" && ctx.Value(noTenantKey{}) != nil) {
 		// a reset password, or a call of no tenant: who it is
 		ctx = context.WithValue(ctx, noTenantKey{}, true)
@@ -60,6 +73,45 @@ func (s *Server) passwordPrincipal(ctx context.Context, token, tenant, role stri
 	p, err := entitle(ctx, s.api, id, tenant, role)
 	p.mustChange, p.token = mustChange, sum
 	return p, err
+}
+
+// recheckLDAP asks the directory again about a token's person once the
+// last answer is recheckInterval old (§6, DM-11): an entry gone, or another
+// person's now, ends the token; the groups are the directory's now. A
+// directory that cannot answer keeps the token, until its expiry at most.
+func (s *Server) recheckLDAP(ctx context.Context, sum []byte, id identity, username string, checked time.Time) ([]string, error) {
+	d := s.dirs[id.issuer]
+	if d == nil { // the directory is no longer configured
+		return nil, errBadKey
+	}
+	if time.Since(checked) < recheckInterval {
+		return id.groups, nil
+	}
+	v, err, _ := s.recheck.Do(string(sum), func() (any, error) {
+		e, err := d.Lookup(username)
+		switch {
+		case errors.Is(err, ldapauth.ErrGone) || (err == nil && e.ID != id.subject):
+			if _, rerr := s.api.Exec(ctx, "select veho.password_token_revoke($1)", sum); rerr != nil {
+				return nil, fmt.Errorf("api: revoke a token: %w", rerr)
+			}
+			s.audit.Emit(ctx, audit.Event{Action: "LDAP_TOKEN_REVOKE", Outcome: audit.Success, Principal: id.name(), ResourceType: "session",
+				Details: map[string]string{"issuer": id.issuer, "reason": "the directory no longer has the person"}})
+			return nil, errBadKey
+		case err != nil:
+			// the next attempt in recheckInterval, not on every call
+			slog.WarnContext(ctx, "api: the directory cannot re-check a token, kept until its expiry", "issuer", id.issuer, "error", err)
+			e.Groups = id.groups
+		}
+		e.Groups = append([]string{}, e.Groups...) // none is '{}', not null
+		if _, err := s.api.Exec(ctx, "select veho.password_token_checked($1, $2)", sum, e.Groups); err != nil {
+			return nil, fmt.Errorf("api: a token's re-check: %w", err)
+		}
+		return e.Groups, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.([]string), nil
 }
 
 // passwordLogin checks a local user's password within the gate; ok is false
@@ -83,51 +135,93 @@ func (s *Server) checkLocal(ctx context.Context, addr, username, password string
 	return ok, mustChange, err
 }
 
-// PasswordLogin implements AuthService.
+// PasswordLogin implements AuthService: a local user's sign-in, or a
+// directory's person's.
 func (a authService) PasswordLogin(ctx context.Context, r *vehov1.PasswordLoginRequest) (*vehov1.PasswordLoginResponse, error) {
 	s := a.s
-	if !s.development() {
+	if !s.passwords() {
 		return nil, errNoPasswords
 	}
-	if r.GetIssuer() != localIssuer && r.GetIssuer() != "" {
-		return nil, fail(pInvalid, "no such password sign-in: "+r.GetIssuer())
+	issuer := r.GetIssuer()
+	if issuer == "" {
+		switch {
+		case s.development():
+			issuer = localIssuer
+		case len(s.dirs) == 1:
+			for name := range s.dirs {
+				issuer = name
+			}
+		default:
+			return nil, fail(pInvalid, "name the password sign-in: there are several")
+		}
 	}
 	addr, username := s.clientAddr(ctx), r.GetUsername()
-	ok, mustChange, err := s.checkLocal(ctx, addr, username, r.GetPassword())
+	var (
+		ok, mustChange bool
+		err            error
+		entry          = ldapauth.Entry{ID: username}
+		kind           = "local"
+		lerr           error
+	)
+	switch d := s.dirs[issuer]; {
+	case issuer == localIssuer && s.development():
+		ok, mustChange, err = s.checkLocal(ctx, addr, username, r.GetPassword())
+	case d != nil:
+		kind = "ldap"
+		ok, err = s.gate.Check(ctx, addr, issuer+":"+username, func() bool {
+			entry, lerr = d.Authenticate(username, r.GetPassword())
+			return lerr == nil
+		})
+		if lerr != nil && !errors.Is(lerr, ldapauth.ErrRefused) && err == nil {
+			err = lerr
+		}
+	default:
+		return nil, fail(pInvalid, "no such password sign-in: "+issuer)
+	}
 	switch {
 	case errors.Is(err, passauth.ErrLimited):
-		s.emitLogin(ctx, username, audit.Denied, "rate limited")
+		s.emitLogin(ctx, kind, issuer, username, audit.Denied, "rate limited")
 		return nil, fail(pRateLimited, err.Error())
 	case err != nil:
-		slog.ErrorContext(ctx, "api: password sign-in", "error", err)
+		slog.ErrorContext(ctx, "api: password sign-in", "issuer", issuer, "error", err)
+		s.emitLogin(ctx, kind, issuer, username, audit.Failed, "the check failed")
 		return nil, fail(pUnavailable, "the sign-in is unavailable")
 	case !ok:
-		s.emitLogin(ctx, username, audit.Denied, "wrong username or password")
+		reason := "wrong username or password"
+		if lerr != nil { // the directory's reason, for the log and the audit only
+			reason = strings.TrimPrefix(lerr.Error(), ldapauth.ErrRefused.Error()+": ")
+			slog.InfoContext(ctx, "api: a directory refused a sign-in", "issuer", issuer, "reason", reason)
+		}
+		s.emitLogin(ctx, kind, issuer, username, audit.Denied, reason)
 		return nil, fail(pUnauthenticated, "wrong username or password")
 	}
 	token, sum, err := passauth.NewToken()
 	if err != nil {
 		return nil, fail(pInternal, "the sign-in failed")
 	}
-	if _, err := s.api.Exec(ctx, "select veho.password_token_create($1, 'local', $2, $3, $3, '{}', make_interval(secs => $4))",
-		sum, localIssuer, username, tokenTTL.Seconds()); err != nil {
+	if _, err := s.api.Exec(ctx, "select veho.password_token_create($1, $2, $3, $4, $5, $6, make_interval(secs => $7))",
+		sum, kind, issuer, entry.ID, username, append([]string{}, entry.Groups...), tokenTTL.Seconds()); err != nil {
 		slog.ErrorContext(ctx, "api: password sign-in: the token", "error", err)
 		return nil, fail(pUnavailable, "the sign-in is unavailable")
 	}
-	s.emitLogin(ctx, username, audit.Success, "")
+	s.emitLogin(ctx, kind, issuer, username, audit.Success, "")
 	return &vehov1.PasswordLoginResponse{AccessToken: token, ExpiresInSeconds: int64(tokenTTL.Seconds()), MustChange: mustChange}, nil
 }
 
-func (s *Server) emitLogin(ctx context.Context, username, outcome, reason string) {
-	details := map[string]string{"issuer": localIssuer, "remote": s.clientAddr(ctx)}
+// emitLogin audits a password sign-in: LOCAL_LOGIN or LDAP_LOGIN.
+func (s *Server) emitLogin(ctx context.Context, kind, issuer, username, outcome, reason string) {
+	details := map[string]string{"issuer": issuer, "remote": s.clientAddr(ctx)}
 	if reason != "" {
 		details["reason"] = reason
 	}
-	name := "local:" + username
 	if passauth.CheckUsername(username) != nil {
-		name = "local:(invalid)" // never echo what may be a password typed in the wrong field
+		username = "(invalid)" // never echo what may be a password typed in the wrong field
 	}
-	s.audit.Emit(ctx, audit.Event{Action: "LOCAL_LOGIN", Outcome: outcome, Principal: name, ResourceType: "session", Details: details})
+	name, action := "local:"+username, "LOCAL_LOGIN"
+	if kind == "ldap" {
+		name, action = "ldap:"+issuer+"/"+username, "LDAP_LOGIN"
+	}
+	s.audit.Emit(ctx, audit.Event{Action: action, Outcome: outcome, Principal: name, ResourceType: "session", Details: details})
 }
 
 // ChangePassword implements AuthService: a local user's own password, with
@@ -135,6 +229,9 @@ func (s *Server) emitLogin(ctx context.Context, username, outcome, reason string
 func (a authService) ChangePassword(ctx context.Context, r *vehov1.ChangePasswordRequest) (*vehov1.ChangePasswordResponse, error) {
 	s := a.s
 	p := principal(ctx)
+	if p.id.kind == "ldap" {
+		return nil, fail(pInvalid, "the password is the directory's: change it there")
+	}
 	if !s.development() || p.id.kind != "local" {
 		return nil, errNoPasswords
 	}

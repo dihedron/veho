@@ -78,8 +78,7 @@ UNIT
 # kc_wait: the realm's discovery answers through the published port,
 # verifying the lab CA.
 kc_wait() {
-	local i
-	for i in $(seq 1 90); do
+	for _ in $(seq 1 90); do
 		curl -fsS --cacert "$LAB_STATE_DIR/pki/ca.crt" "$(kc_issuer)/.well-known/openid-configuration" >/dev/null 2>&1 && return
 		sleep 2
 	done
@@ -132,7 +131,11 @@ kc_node_oidc() {
 # scopes openid only: with offline_access, Keycloak moves the UI's session to
 # an offline one, which its logout neither ends nor tells veho about
 kc_node_ui() {
-	kc_on || return 0
+	if ! kc_on; then
+		# a directory alone: the UI offers its form, no OIDC client
+		ldap_on && printf 'ui: {enabled: true, external_origin: "https://%s:%s"}\n' "$(lxd_ip)" "$(node_port "$1")"
+		return 0
+	fi
 	printf 'ui: {enabled: true, external_origin: "https://%s:%s", issuers: [{name: lab, client_id: veho-web, client_secret_file: /etc/veho/ui-lab.secret, scopes: [openid]}]}\n' \
 		"$(lxd_ip)" "$(node_port "$1")"
 }

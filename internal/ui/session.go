@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -291,7 +292,7 @@ var navPerm = map[string]string{"/ui/secrets": "secret.list", "/ui/webhooks": "w
 // the session's tenant as the API says, the navigation.
 func (s *Server) frame(r *http.Request, title, path string) Page {
 	sess := current(r)
-	p := Page{Title: title, CSRF: sess.csrf, User: displayName(sess.tokens.ID, sess.identity), Identity: sess.identity, Tenant: sess.tenant,
+	p := Page{Title: title, CSRF: sess.csrf, User: cmp.Or(sess.tokens.User, displayName(sess.tokens.ID, sess.identity)), Identity: sess.identity, Tenant: sess.tenant,
 		Local: sess.issuer == localIssuer}
 	p.Role, p.Perms, p.Choices = s.role(r)
 	var nav []NavItem
@@ -379,7 +380,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, sessionCookie, "", -1, http.SameSiteStrictMode)
-	if sess.issuer == localIssuer {
+	if s.password(sess.issuer) {
 		s.logoutLocal(r, sess)
 	}
 	s.o.Audit.Emit(ctx, audit.Event{Action: "UI_LOGOUT", Outcome: audit.Success, Principal: sess.identity, ResourceType: "session"})

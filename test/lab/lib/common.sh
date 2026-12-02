@@ -106,6 +106,7 @@ inner_ip() {
 	zot-?) region="${name#zot-}" host=60 ;;
 	dist-?) region="${name#dist-}" host=61 ;;
 	kc-?) region="${name#kc-}" host=70 ;;
+	ldap-?) region="${name#ldap-}" host=80 ;;
 	veho-??) region="${name:5:1}" host="3${name:6:1}" ;;
 	*) die "no address for $name" ;;
 	esac

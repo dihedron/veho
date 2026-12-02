@@ -92,6 +92,7 @@ Settings in `test/lab/lab.env`, overridden by `lab.local.env` (git-ignored) and 
 | `snapshot`, `reset`, `stop`, `start` | the baseline: disk only, taken with the inner instances stopped, and a reset back to it |
 | `acceptance [-run R] [--no-deploy]` | `nodes deploy`, then `go test -tags acceptance ./test/acceptance` with that environment and the WAN at `fiber1` (`veho-lab-l3.md` §4) |
 | `nodes up\|down\|deploy`, `node start\|stop\|restart\|kill\|pause\|resume NAME`, `db kill\|start X`, `fault X ...` | L3: the veho nodes, their control, and the fault proxies (`veho-lab-l3.md` §2) |
+| `keycloak up\|down`, `ldap up\|down` | the optional identity provider (`kc-a`) and directory (`ldap-b`, slapd over `ldaps://` with the lab CA, people alice, bob and carol, groups storage-admins and auditors): published on the lab VM's address, given to the nodes (`api.oidc`, `api.ldap` as `dir`, the Web UI) at their next deploy, their settings in `lab.sh env` |
 | `ssh NAME [cmd]`, `logs NAME [unit]` | a shell or a command in the lab VM or an instance; cloud-init log or a unit's journal |
 
 The tests take their environment only from `VEHO_TEST_*` variables and skip when they are unset, so the same integration tests run against the lab, a developer's own PostgreSQL or a CI service.

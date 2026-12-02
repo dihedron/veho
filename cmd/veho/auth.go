@@ -80,6 +80,8 @@ func (cmd *AuthLoginCommand) Execute([]string) error {
 	}
 	if iss == nil && cmd.Issuer != "" {
 		return fmt.Errorf("auth login: the API offers no CLI login by %s", cmd.Issuer)
+	} else if iss == nil && len(conf.GetPasswordIssuers()) > 0 {
+		return fmt.Errorf("auth login: the API offers several sign-ins: name one with --issuer (%s)", strings.Join(conf.GetPasswordIssuers(), ", "))
 	} else if iss == nil {
 		return errors.New("auth login: the API offers no CLI login")
 	}

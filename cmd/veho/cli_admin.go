@@ -554,10 +554,10 @@ type EntitlementCommand struct {
 // EntitlementCreateCommand is "veho entitlement create".
 type EntitlementCreateCommand struct {
 	apiOptions
-	Kind    string   `long:"kind" required:"true" choice:"oidc" choice:"spiffe" description:"The kind of identity"`
-	Issuer  string   `long:"issuer" required:"true" description:"The OIDC issuer URL, or the SPIFFE trust domain"`
-	Subject string   `long:"subject" description:"One identity: the OIDC sub, or the SPIFFE ID"`
-	Group   string   `long:"group" description:"The members of an OIDC group"`
+	Kind    string   `long:"kind" required:"true" choice:"oidc" choice:"spiffe" choice:"ldap" description:"The kind of identity"`
+	Issuer  string   `long:"issuer" required:"true" description:"The OIDC issuer URL, the SPIFFE trust domain, or the LDAP directory's name"`
+	Subject string   `long:"subject" description:"One identity: the OIDC sub, the SPIFFE ID, or the LDAP entry's identifier (id_attribute)"`
+	Group   string   `long:"group" description:"The members of an OIDC or LDAP group"`
 	Pattern string   `long:"subject-pattern" description:"The SPIFFE IDs that match an RE2 pattern, whole (workload-safe roles only)"`
 	Roles   []string `long:"role" required:"true" description:"A role it makes available, built in (tenant-admin, operator, reader, submitter, integrator) or the tenant's own; repeat for several"`
 }

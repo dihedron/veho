@@ -131,10 +131,10 @@ func (cmd *BootstrapAPIKeyCommand) Execute([]string) error {
 type BootstrapEntitlementCommand struct {
 	dbOptions
 	auditOptions
-	Kind          string   `long:"kind" required:"true" choice:"oidc" choice:"spiffe" description:"The kind of identity"`
-	Issuer        string   `long:"issuer" required:"true" description:"The OIDC issuer URL, or the SPIFFE trust domain"`
-	Subject       string   `long:"subject" description:"One identity: the OIDC sub, or the SPIFFE ID"`
-	Group         string   `long:"group" description:"The members of an OIDC group"`
+	Kind          string   `long:"kind" required:"true" choice:"oidc" choice:"spiffe" choice:"ldap" description:"The kind of identity"`
+	Issuer        string   `long:"issuer" required:"true" description:"The OIDC issuer URL, the SPIFFE trust domain, or the LDAP directory's name"`
+	Subject       string   `long:"subject" description:"One identity: the OIDC sub, the SPIFFE ID, or the LDAP entry's identifier (id_attribute)"`
+	Group         string   `long:"group" description:"The members of an OIDC or LDAP group"`
 	Tenant        string   `long:"tenant" description:"The tenant's name (not with --platform-admin)"`
 	Roles         []string `long:"role" description:"A role it makes available in the tenant, built in or the tenant's own; repeat for several"`
 	PlatformAdmin bool     `long:"platform-admin" description:"A platform administrator, of no tenant"`

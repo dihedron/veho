@@ -246,7 +246,7 @@ func (s *Server) keyRevoke(w http.ResponseWriter, r *http.Request) {
 
 type entitlementsPage struct {
 	Entitlements []*vehov1.Entitlement
-	Issuers      []string // the API's OIDC issuers
+	Issuers      []string // the API's OIDC issuers and LDAP directories
 	Roles        []string // the tenant's roles an entitlement may make available
 }
 
@@ -262,6 +262,7 @@ func (s *Server) entitlements(w http.ResponseWriter, r *http.Request) {
 	for _, o := range s.o.OIDC {
 		ep.Issuers = append(ep.Issuers, o.Issuer)
 	}
+	ep.Issuers = append(ep.Issuers, s.o.Directories...)
 	p := s.frame(r, "Entitlements", "/ui/entitlements")
 	p.Content = ep
 	s.page(w, r, http.StatusOK, "entitlements", p)

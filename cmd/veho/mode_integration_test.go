@@ -12,9 +12,9 @@ import (
 	"github.com/dihedron/veho/internal/store"
 )
 
-// DM-T1, SM-T1: migrate --development refuses a database that has a
+// DM-T1, SM-T1, SM-T6: migrate --development refuses a database that has a
 // schema; serve refuses development on an unmarked database, and a second
-// live executor in a mode of one node.
+// live executor in a mode of one node, but not in full.
 func TestModeGuards(t *testing.T) {
 	if os.Getenv("VEHO_TEST_DATABASE_URL") == "" {
 		t.Skip("VEHO_TEST_DATABASE_URL is not set: run with test/lab/lab.sh test")
@@ -62,5 +62,12 @@ api: {listen: "127.0.0.1:18447", tls: {cert_file: "`+crt+`", key_file: "`+key+`"
 	})
 	if err := serve("single"); err == nil || !strings.Contains(err.Error(), "runs one node") {
 		t.Errorf("single with another live executor: %v", err)
+	}
+	// SM-T6: single grows into full on the same database, by configuration
+	// alone: the second node is no longer refused (this one then stops at
+	// its unwrap key, which the test does not give)
+	if err := serve("full"); err == nil || strings.Contains(err.Error(), "runs one node") || strings.Contains(err.Error(), "development") ||
+		!strings.Contains(err.Error(), "nonexistent") {
+		t.Errorf("full with another live executor: %v", err)
 	}
 }
