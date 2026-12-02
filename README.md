@@ -8,7 +8,14 @@ A client submits the URL of an object that is already available to the service (
 
 ## Status
 
-**0.6.0, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+**0.6.1, a preview.** veho works end to end: six nodes in three regions accept, copy, resume and verify jobs, and the acceptance scenarios of the lab pass (node and region failures, a database failover, partitions, destination outages and refusals, corrupted parts, a changed source, cancels, quotas, the distribution policy, the audit, the secrets, and a prefix of 200 objects across regions with a node killed; `test/acceptance`, run by `test/lab/lab.sh acceptance`). The Setup Guide, the Operator's Guide and Architecture and Design are attached to each release.
+
+New in 0.6.1:
+
+- **A fix found by the soak of 0.6.0:** a copy, verified, was counted `FAILED` ("the workflow ended without marking the transfer") when the PostgreSQL leader died in the middle of a reply. DBOS goes to v1.10.0, which retries that error (`unexpected EOF`); housekeeping now rewinds a transfer's workflow that ends without marking it, up to 3 times, before it fails the transfer (`SYSTEM_TRANSFER_REWOUND`). A new lab campaign, `failover`, kills the leader and then the new leader while jobs copy: 20 rounds of 12 jobs passed, against a failure in round 2 before the fix.
+- **0.6.0 on the lab:** the acceptance scenarios pass, and the soak (8 hours, 4,090 jobs, 63 faults) found only the failure above.
+
+**Before upgrading from 0.6.0:** the schema changed in place (`transfers.rewinds`): start from an empty database.
 
 New in 0.6.0:
 
@@ -40,8 +47,9 @@ New in 0.4.0:
 
 Known limits of this version (numbers of `.specs/veho-backlog.md`):
 
-- The authorisation of 0.6.0 is tested by the unit and integration suites; its run on the lab (acceptance and soak) follows the release. Administration by automation (`initial_admins`, `DeleteTenant`, locations over the API: A3b) is not implemented, managed access has no page in the Web UI, and a ligo binding end to end (AU-T18) is not tested (37).
+- Administration by automation (`initial_admins`, `DeleteTenant`, locations over the API: A3b) is not implemented, managed access has no page in the Web UI, and a ligo binding end to end (AU-T18) is not tested (37).
 
+- A job's cancel can fail with `503` (a database deadlock) while its transfers settle; retrying it works (57).
 - No upgrade path for the schema: until a first deployment it is changed in place, and a new version may need an empty database.
 - The regions and zones of the topology are created with SQL (`veho.put_location`); no command manages them yet (17).
 - The audit is lightweight: events go to the system log, are not tamper-evident and can be lost on a crash (32).
