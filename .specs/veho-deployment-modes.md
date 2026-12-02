@@ -11,7 +11,7 @@ It also specifies sign-in by password, against local users or an LDAP directory.
 Status:
 - The development mode was approved on 2026-11-25 (this file was then `veho-development-mode.md`).
 - The three modes and LDAP were amended and approved on 2026-12-02.
-- Implementation, in four steps: (1) the modes and their guards (§3, but the UI banner); (2) password sign-in and local users; (3) `dev.sh`, DM-T7, DM-T8; (4) LDAP. Steps 1 and 2 are done. The decisions of §2 were taken with the maintainer on those days.
+- Implementation, in four steps: (1) the modes and their guards (§3, but the UI banner); (2) password sign-in and local users; (3) `dev.sh`, DM-T7, DM-T8; (4) LDAP. Steps 1 to 3 are done. The decisions of §2 were taken with the maintainer on those days.
 
 **The development mode is not secure or reliable enough for real data.** One database is one point of failure, and a password is the only factor. The `single` mode is productive by design: it has one point of failure, the database, which the operator backs up.
 
@@ -150,10 +150,12 @@ Local users (development) and LDAP (`full`, `single`) sign in the same way. Only
 `test/dev/dev.sh up [DIR]`:
 1. builds veho;
 2. starts PostgreSQL in a container with a persistent volume;
-3. prepares TLS, roles, the marked schema, the KEK, one location, a tenant and a first user;
-4. writes `veho.yaml`, starts the node, and prints the URL and the first password.
+3. prepares TLS, roles, the marked schema, the KEK, one location (`local`), a tenant (`dev`) and two local users: `admin`, a platform administrator, and `dev`, the tenant's administrator;
+4. writes `veho.yaml`, starts the node, and prints the URL and the two passwords, once.
 
-Its other commands: `down` stops it and keeps the data; `reset` removes everything after a confirmation; `status` shows it.
+Its other commands: `down` stops it and keeps the data; `reset` removes everything after a confirmation; `status` shows it. A later `up` rebuilds veho, applies the migrations and restarts the node on the same data.
+
+`test/dev/check.sh` runs DM-T7 and DM-T8 on an instance of its own, which it removes; CI runs it on every push.
 
 It shares its PostgreSQL part with `test/ci/postgres.sh`. Its container name, port and directory are its own, so it does not touch the lab or CI's database.
 

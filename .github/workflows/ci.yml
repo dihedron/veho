@@ -92,6 +92,11 @@ jobs:
         with:
           use_oidc: true
 
+      # test/dev/dev.sh from nothing, a job, the node then PostgreSQL killed
+      # mid-transfer, down, up and reset (veho-deployment-modes.md DM-T7, DM-T8)
+      - name: Development mode end to end
+        run: test/dev/check.sh "$RUNNER_TEMP/devcheck"
+
       # skipped where the secret is not available (Dependabot, forks)
       - name: Check for the SonarQube token
         id: sonar
