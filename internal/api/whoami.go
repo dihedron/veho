@@ -20,7 +20,7 @@ type authService struct {
 // by name. Public, so it says nothing that is not in the issuers' own
 // discovery documents.
 func (a authService) GetConfig(context.Context, *vehov1.GetConfigRequest) (*vehov1.AuthConfig, error) {
-	out := &vehov1.AuthConfig{}
+	out := &vehov1.AuthConfig{Mode: a.s.mode}
 	if a.s.ids == nil {
 		return out, nil
 	}

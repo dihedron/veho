@@ -30,6 +30,7 @@ Each node serves Prometheus metrics on `metrics.listen` (default `127.0.0.1:9464
 | `veho_webhook_deliveries_total` | `result` | Webhook deliveries by result: `success`, `failure` (retried later) or `abandoned` (after 12 attempts, or past the pending cap) |
 | `veho_webhook_outbox_pending` | none | Webhook events waiting for delivery, across tenants (the same on every node) |
 | `veho_objects` | `kind`, `state` | Jobs and transfers in the state store, by state, counted at each scrape (the same on every node) |
+| `veho_mode` | `mode` | The deployment mode: 1 for the active one (`full`, `single`, `development`), 0 for the others |
 | `veho_audit_dropped_total` | none | Audit events this node could not write to the system log |
 
 :::

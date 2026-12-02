@@ -194,3 +194,43 @@ api:
 		}
 	}
 }
+
+// The deployment modes (veho-deployment-modes.md §3, DM-T1, SM-T1): full by
+// default; single and development warn on the quorum whatever is
+// configured; development listens on loopback unless allow_remote, and
+// signs people in with local users only.
+func TestModes(t *testing.T) {
+	c, err := Parse([]byte(minimal))
+	if err != nil || c.Mode != ModeFull || !c.Mode.Many() {
+		t.Fatalf("default: %v %q", err, c.Mode)
+	}
+	single, err := Parse([]byte(minimal + "mode: single\nchecks: {quorum: refuse}\n"))
+	if err != nil || single.Checks.Quorum != "warn" || single.Checks.Primary != "refuse" || single.Mode.Many() {
+		t.Fatalf("single: %v %+v", err, single.Checks)
+	}
+	const dev = "node: {id: a, region: b}\nsecrets: {unwrap_key: \"file:/k\"}\nmode: development\n"
+	const tls = "tls: {cert_file: /c, key_file: /k}"
+	d, err := Parse([]byte(dev + "api: {listen: \"127.0.0.1:8443\", " + tls + "}\n"))
+	if err != nil || d.Checks.Quorum != "warn" || d.Mode.Many() {
+		t.Fatalf("development: %v", err)
+	}
+	for _, listen := range []string{"\"[::1]:8443\"", "\"localhost:8443\""} {
+		if _, err := Parse([]byte(dev + "api: {listen: " + listen + ", " + tls + "}\n")); err != nil {
+			t.Errorf("development on %s: %v", listen, err)
+		}
+	}
+	if _, err := Parse([]byte(dev + "development: {allow_remote: true}\napi: {listen: \":8443\", " + tls + "}\n")); err != nil {
+		t.Errorf("development, allow_remote: %v", err)
+	}
+	for want, doc := range map[string]string{
+		"mode \"tiny\"":     minimal + "mode: tiny\n",
+		"loopback":          dev + "api: {listen: \":8443\", " + tls + "}\n",
+		"loopback address":  dev + "api: {listen: \"10.0.0.1:8443\", " + tls + "}\n",
+		"api.oidc":          dev + "api: {listen: \"127.0.0.1:8443\", " + tls + ", oidc: [{name: i, issuer: \"https://i.example\", audience: a}]}\n",
+		"allow_remote only": minimal + "development: {allow_remote: true}\n",
+	} {
+		if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}

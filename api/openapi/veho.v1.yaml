@@ -176,6 +176,10 @@ components:
             $ref: '#/components/schemas/veho.v1.AuthIssuer'
           title: issuers
           description: The OIDC issuers that offer the CLI's login.
+        mode:
+          type: string
+          title: mode
+          description: 'The deployment mode: full, single or development (veho-deployment-modes.md §3).'
       title: AuthConfig
       additionalProperties: false
     veho.v1.AuthIssuer:

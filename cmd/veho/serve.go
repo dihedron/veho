@@ -56,7 +56,7 @@ func (cmd *ServeCommand) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "starting", "executor", cfg.Node.ID, "region", cfg.Node.Region, "config_sha256", hash, "version", metadata.Version, "workflow_version", engine.WorkflowVersion)
+	slog.InfoContext(ctx, "starting", "mode", cfg.Mode, "executor", cfg.Node.ID, "region", cfg.Node.Region, "config_sha256", hash, "version", metadata.Version, "workflow_version", engine.WorkflowVersion)
 	aud, err := audit.Open(cfg.Audit.Sink, cfg.Node.ID)
 	if err != nil {
 		return err
@@ -97,6 +97,9 @@ func (cmd *ServeCommand) run(ctx context.Context) error {
 	go e.RunHousekeeping(hctx)
 	go e.RunWebhooks(hctx)
 	go e.RunEndpointChecks(hctx)
+	if cfg.Mode == config.ModeDevelopment {
+		go warnDevelopment(hctx)
+	}
 	stopMetrics, err := serveMetrics(cfg, e, aud)
 	if err != nil {
 		stopBeat()
@@ -135,6 +138,9 @@ func connect(ctx context.Context, cfg *config.Config) (map[string]*pgxpool.Pool,
 		pools[name] = p
 	}
 	if err := applyChecks(store.Checks(ctx, pools["worker"], migrations.FS, cfg.Checks.MaxClockOffset), cfg.Checks); err != nil {
+		return pools, nil, err
+	}
+	if err := checkMode(ctx, pools["worker"], cfg); err != nil {
 		return pools, nil, err
 	}
 	src, err := secrets.ParseSource(cfg.Secrets.UnwrapKey)
@@ -236,6 +242,15 @@ func serveMetrics(cfg *config.Config, e *engine.Engine, aud *audit.Logger) (func
 	if err := api.Register(reg); err != nil {
 		return nil, fmt.Errorf("serve: metrics: %w", err)
 	}
+	mode := prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "veho_mode", Help: "The deployment mode: 1 for the active one (veho-deployment-modes.md §3)."}, []string{"mode"})
+	for _, m := range []config.Mode{config.ModeFull, config.ModeSingle, config.ModeDevelopment} {
+		v := 0.0
+		if m == cfg.Mode {
+			v = 1
+		}
+		mode.WithLabelValues(string(m)).Set(v)
+	}
+	reg.MustRegister(mode)
 	reg.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: "veho_audit_dropped_total", Help: "Audit events that could not be written."},
 		func() float64 { return float64(aud.Dropped()) }))
 	mux := http.NewServeMux()
@@ -276,7 +291,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, e *engine.Engine, pool *p
 		}
 		fw = &api.Forward{Node: cfg.Node.ID, PeerCAs: peers, Certificate: cert, Every: cfg.Engine.Heartbeat}
 	}
-	srv, err := api.New(api.Options{Engine: e, API: pool, MaxWatches: cfg.API.MaxWatches, Identities: ids, Secrets: secretStore,
+	srv, err := api.New(api.Options{Engine: e, API: pool, Mode: string(cfg.Mode), MaxWatches: cfg.API.MaxWatches, Identities: ids, Secrets: secretStore,
 		RateLimit: cfg.API.RateLimit, Keys: cfg.API.Keys, Audit: aud, Forward: fw, Ready: func(ctx context.Context) error {
 			if e.Fenced() {
 				return engine.ErrFenced
@@ -338,4 +353,46 @@ func applyChecks(failures []error, sev config.Checks) error {
 		return nil
 	}
 	return fmt.Errorf("serve: start-up checks: %w", errors.Join(refused...))
+}
+
+// checkMode refuses a database marked for another mode, and in a mode of
+// one node a second live executor (veho-deployment-modes.md §3).
+func checkMode(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config) error {
+	var marked bool
+	var others int
+	if err := pool.QueryRow(ctx, `select veho.is_development(),
+			(select count(*) from veho.executors where id <> $1 and last_seen > now() - make_interval(secs => $2))`,
+		cfg.Node.ID, cfg.Engine.LeaseTTL.Seconds()).Scan(&marked, &others); err != nil {
+		return fmt.Errorf("serve: the deployment mode: %w", err)
+	}
+	return modeRefusal(cfg.Mode, marked, others)
+}
+
+// modeRefusal is why a node of mode may not serve a database marked (or
+// not) for development, with others executors live besides itself.
+func modeRefusal(mode config.Mode, marked bool, others int) error {
+	switch {
+	case mode == config.ModeDevelopment && !marked:
+		return errors.New("serve: mode development needs a development database (veho migrate --development, on an empty one)")
+	case mode != config.ModeDevelopment && marked:
+		return fmt.Errorf("serve: the database is a development one: mode %s refuses it", mode)
+	case !mode.Many() && others > 0:
+		return fmt.Errorf("serve: mode %s runs one node, and %d other executor(s) are live", mode, others)
+	}
+	return nil
+}
+
+// warnDevelopment says at start and every hour that the node runs in the
+// development mode, which is not for real data (veho-deployment-modes.md §3).
+func warnDevelopment(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		slog.WarnContext(ctx, "development mode: one node, one database, local users; not secure or reliable enough for real data")
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

@@ -23,6 +23,10 @@ import (
 
 // Config is veho.yaml.
 type Config struct {
+	// Mode is the deployment mode (veho-deployment-modes.md §3): full
+	// (the default), single or development.
+	Mode          Mode          `yaml:"mode"`
+	Development   Development   `yaml:"development"`
 	Node          Node          `yaml:"node"`
 	Database      Database      `yaml:"database"`
 	Secrets       Secrets       `yaml:"secrets"`
@@ -36,6 +40,25 @@ type Config struct {
 	Notifications Notifications `yaml:"notifications"`
 	NetworkChecks NetworkChecks `yaml:"network_checks"`
 	UI            UI            `yaml:"ui"`
+}
+
+// Mode is a deployment mode (veho-deployment-modes.md §3).
+type Mode string
+
+// The deployment modes.
+const (
+	ModeFull        Mode = "full"
+	ModeSingle      Mode = "single"
+	ModeDevelopment Mode = "development"
+)
+
+// Many is true when the mode allows several nodes (full only).
+func (m Mode) Many() bool { return m == ModeFull }
+
+// Development is the development mode's own setting.
+type Development struct {
+	// AllowRemote lets api.listen be other than a loopback address.
+	AllowRemote bool `yaml:"allow_remote"`
 }
 
 // UI is the Web UI (veho-webui.md §6), served under /ui/ on api.listen.
@@ -321,8 +344,14 @@ func (c *Config) complete() error {
 	set(&c.Database.DBOS.Env, "VEHO_DBOS_DATABASE_URL")
 	set(&c.Audit.Sink, "syslog")
 	set(&c.Metrics.Listen, "127.0.0.1:9464")
+	if c.Mode == "" {
+		c.Mode = ModeFull
+	}
 	for _, s := range []*string{&c.Checks.Primary, &c.Checks.SynchronousCommit, &c.Checks.Quorum, &c.Checks.Clock} {
 		set(s, "refuse")
+	}
+	if !c.Mode.Many() {
+		c.Checks.Quorum = "warn" // one PostgreSQL has no standby (veho-deployment-modes.md §3)
 	}
 	set(&c.API.Listen, ":8443")
 	setI(&c.API.MaxWatches, 1000)
@@ -376,6 +405,7 @@ func (c *Config) validate() error {
 		}
 	}
 	check(c.Node.Region != "", "node.region is required")
+	errs = append(errs, c.validateMode()...)
 	if _, err := secrets.ParseSource(c.Secrets.UnwrapKey); err != nil {
 		errs = append(errs, fmt.Errorf("secrets.unwrap_key: %w", err))
 	}
@@ -512,4 +542,40 @@ func (c *Config) validateUI(apiIssuers map[string]bool) []error {
 	check(u.Session.Idle >= time.Minute && u.Session.Idle <= u.Session.Absolute && u.Session.Absolute <= 7*24*time.Hour,
 		"ui.session: want 1m <= idle <= absolute <= 168h")
 	return errs
+}
+
+// validateMode checks what the mode allows (veho-deployment-modes.md §3):
+// in development, a loopback listener unless allow_remote, and no OIDC.
+func (c *Config) validateMode() []error {
+	switch c.Mode {
+	case ModeFull, ModeSingle:
+		if c.Development.AllowRemote {
+			return []error{errors.New("development.allow_remote only applies to mode development")}
+		}
+		return nil
+	case ModeDevelopment:
+	default:
+		return []error{fmt.Errorf("mode %q: want full, single or development", c.Mode)}
+	}
+	var errs []error
+	if !c.Development.AllowRemote && !loopback(c.API.Listen) {
+		errs = append(errs, fmt.Errorf("api.listen %q: mode development listens on a loopback address, unless development.allow_remote", c.API.Listen))
+	}
+	if len(c.API.OIDC) > 0 {
+		errs = append(errs, errors.New("api.oidc: mode development signs people in with local users only"))
+	}
+	return errs
+}
+
+// loopback is true when addr's host is a loopback address or localhost.
+func loopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

@@ -22,6 +22,8 @@ message GetConfigRequest {}
 message AuthConfig {
   // The OIDC issuers that offer the CLI's login.
   repeated AuthIssuer issuers = 1;
+  // The deployment mode: full, single or development (veho-deployment-modes.md §3).
+  string mode = 2;
 }
 
 message AuthIssuer {
