@@ -1,0 +1,73 @@
+# Patroni of the veho lab (test/lab/courses/db.star, .specs/veho-lab.md §4)
+scope: veho
+name: {{.name}}
+restapi:
+  listen: 0.0.0.0:8008
+  connect_address: {{.ip}}:8008
+etcd3:
+  hosts: {{.etcd_hosts}}
+bootstrap:
+  dcs:
+    ttl: {{.ttl}}
+    loop_wait: {{.loop_wait}}
+    retry_timeout: {{.retry_timeout}}
+    synchronous_mode: quorum
+    synchronous_node_count: 1
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: "on"
+        wal_log_hints: "on"
+        max_connections: 200
+        max_wal_senders: 10
+        max_replication_slots: 10
+        wal_keep_size: 256MB
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+postgresql:
+  listen: 0.0.0.0:5432
+  connect_address: {{.ip}}:5432
+  use_unix_socket: true
+  data_dir: /var/lib/postgresql/{{.pg_major}}/veho
+  bin_dir: /usr/lib/postgresql/{{.pg_major}}/bin
+  authentication:
+    superuser:
+      username: postgres
+      password: {{.postgres}}
+      sslmode: verify-full
+      sslrootcert: /etc/veho-lab/ca.crt
+    replication:
+      username: replicator
+      password: {{.replicator}}
+      sslmode: verify-full
+      sslrootcert: /etc/veho-lab/ca.crt
+    rewind:
+      username: postgres
+      password: {{.postgres}}
+      sslmode: verify-full
+      sslrootcert: /etc/veho-lab/ca.crt
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+    ssl: "on"
+    ssl_cert_file: /etc/veho-lab/server.crt
+    ssl_key_file: /etc/veho-lab/server.key
+    ssl_ca_file: /etc/veho-lab/ca.crt
+    ssl_min_protocol_version: TLSv1.3
+    password_encryption: scram-sha-256
+    tcp_keepalives_idle: 60
+    tcp_keepalives_interval: 10
+    tcp_keepalives_count: 6
+  pg_hba:
+    - local all postgres peer
+    - hostssl replication replicator {{.regions}} scram-sha-256
+    # Patroni reads the member's own timeline over localhost (db_sans)
+    - hostssl replication replicator 127.0.0.1/32 scram-sha-256
+    - hostssl all postgres {{.regions}} scram-sha-256
+    - hostssl all postgres 0.0.0.0/0 reject
+    - hostssl all all {{.regions}} scram-sha-256
+    - hostssl all all {{.subnet}} scram-sha-256
+tags:
+  failover_priority: {{.priority}}

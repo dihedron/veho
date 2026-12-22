@@ -47,6 +47,8 @@ build/
 test/lab/.state/
 test/lab/.evidence/
 test/lab/lab.local.env
+# the logbook of the lab's courses (sidereal)
+test/lab/.sidereal/
 
 _test/.env
 

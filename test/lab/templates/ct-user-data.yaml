@@ -1,0 +1,14 @@
+#cloud-config
+# An inner container (.specs/veho-lab-courses.md): the user deploy, whom the
+# courses log in as.
+users:
+  - name: deploy
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys: ["{{.key}}"]
+{{- if .nocluster}}
+write_files:
+  # no default cluster when PostgreSQL is installed: Patroni makes its own
+  - path: /etc/postgresql-common/createcluster.d/veho-lab.conf
+    content: "create_main_cluster = false\n"
+{{- end}}

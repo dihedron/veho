@@ -1,0 +1,16 @@
+# Garage of the veho lab (test/lab/courses/s3.star, .specs/veho-lab.md §5)
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "lmdb"
+replication_factor = 1
+rpc_bind_addr = "0.0.0.0:3901"
+rpc_public_addr = "{{.address}}:3901"
+rpc_secret = "{{.rpc_secret}}"
+
+[s3_api]
+s3_region = "{{.region}}"
+api_bind_addr = "0.0.0.0:3900"
+
+[admin]
+api_bind_addr = "0.0.0.0:3903"
+admin_token = "{{.admin_token}}"

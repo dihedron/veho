@@ -35,6 +35,7 @@ The lab is also a test of sidereal. Where a step needs something sidereal or the
 | Garage keys | `lab.sh` generates the key id (`GK` and 24 hex digits) and its secret (64 hex digits); the course loads them with `garage key import` | A course cannot make random values, and `garage key create` prints the secret |
 | Order of the start | Patroni's bootstrap on db-b first, wait for its leader, then the others, wait for two streaming quorum standbys | As today (`veho-lab.md` §4) |
 | Waits | `wait_for` and `retry` with deadlines | In the open, with the same timeouts as `lab.sh` |
+| Baseline | A snapshot `baseline` of each inner container, taken stopped through the inner endpoint, instead of a snapshot of the lab VM. `reset` restores the containers that have one and removes the others (the veho nodes, the add-ons) and the networks the add-ons made; the VM keeps running | In a `dir` pool, LXD copies the VM's whole disk on a snapshot and again on a restore, not sparse: 80 GiB each, about 8 GiB a minute, which `/data` cannot hold twice. The containers' snapshots take a few GiB inside the VM, and a reset no longer reboots it |
 | Pool on the host | `LAB_STORAGE_SOURCE` (new, empty by default: LXD's own place) names the pool's directory | This host's root file system is nearly full; the labs move their pools to `/data` |
 
 ## 3. The courses
@@ -42,8 +43,8 @@ The lab is also a test of sidereal. Where a step needs something sidereal or the
 | Course | Does | Replaces |
 | --- | --- | --- |
 | `up.star` | Layer 1: pool, network, project, the VM with its cloud-init, running, cloud-init done. Layer 2: the inner LXD's bootstrap (preseed, trust), the regions' NAT (`table ip veho_nat`), the `db-X` and `s3-X` containers with their proxy devices. Layer 3: the state store and the S3 destinations | `lxd_up`, `lxd_vm_up`, `wan_nat`, `db_up`, `s3_up` |
-| `snapshot.star` | The inner containers and the VM stopped, the snapshot `baseline` replaced | The LXD part of `lab_snapshot` |
-| `reset.star` | The VM stopped (forced) and restored to `baseline` | The LXD part of `lab_reset` |
+| `snapshot.star` | Each inner container stopped and its snapshot `baseline` replaced; a baseline of the VM from before removed | The LXD part of `lab_snapshot` |
+| `reset.star` | Each inner container with a baseline stopped and restored to it; the others, and the add-ons' networks and firewall table, removed | The LXD part of `lab_reset` |
 | `start.star` | The VM with the settings' size, running; the inner containers running; the waits of `lab_start` (Patroni ready, Garage answering) | `lab_start` |
 | `stop.star` | The inner containers, then the VM, stopped cleanly | `lab_stop` |
 | `down.star` | The VM, the project with its profile devices, the network and the pool absent; only with `-p destroy=` the project's name | `cmd_down`, `lxd_down` |
@@ -63,7 +64,7 @@ The stages of the work (§6) follow the table: `up`, `snapshot`, `reset`, `start
 - **R5.** `lab.sh stop`, then `start` with new `LAB_LXD_*` sizes, applies them.
 - **R6.** The preflight fails with a clear message when `sidereal` is missing or older than 0.3.0, or when the plugin does not answer (`sidereal plugin list`).
 - **R7.** No password, key or token appears in a course's output, its events or the logbook: they are secrets from `.state`, and the files that hold them are written with `secret_data`.
-- **R8.** `snapshot`, `reset`, `start` and `stop` keep their behaviour: the same checks, the same waits, the same state in `env.json`.
+- **R8.** `snapshot`, `reset`, `start` and `stop` keep their behaviour: the same checks, the same waits, the same state in `env.json`. What changes is where the baseline lives (§2, Baseline): a reset returns the containers and the inner LXD's networks, not the lab VM's own disk.
 
 ## 5. Threat model
 

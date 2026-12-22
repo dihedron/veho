@@ -105,8 +105,12 @@ preflight_resources() {
 	else
 		fail "memory: ${need_mib} MiB needed, ${mem_avail_mib} MiB available"
 	fi
-	disk_mib=$(($(df -Pk /var/snap/lxd/common/lxd 2>/dev/null | awk 'NR==2 {print $4}') / 1024))
+	# where the pool goes: LAB_STORAGE_SOURCE's directory, or LXD's own
+	local where=/var/snap/lxd/common/lxd
+	[[ -z "$LAB_STORAGE_SOURCE" ]] || where="$(dirname "$LAB_STORAGE_SOURCE")"
+	disk_mib=$(($(df -Pk "$where" 2>/dev/null | awk 'NR==2 {print $4}') / 1024))
 	if [[ "$LAB_STORAGE_DRIVER" == dir ]]; then
+		# the disk and its snapshot: a restore writes the whole disk
 		need_disk_mib=$(($(size_mib "$LAB_LXD_DISK") * 2))
 	else
 		need_disk_mib=$(size_mib "$LAB_STORAGE_SIZE")
@@ -118,9 +122,9 @@ preflight_resources() {
 		need_disk_mib=2048
 	fi
 	if ((need_disk_mib <= disk_mib)); then
-		ok "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under /var/snap/lxd/common/lxd"
+		ok "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under $where"
 	else
-		fail "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under /var/snap/lxd/common/lxd"
+		fail "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under $where"
 	fi
 }
 
@@ -133,6 +137,7 @@ preflight_software() {
 			fail "$tool not found: install it"
 		fi
 	done
+	preflight_sidereal
 	command -v go >/dev/null || return
 	local want have
 	want="$(awk '/^go / {print $2}' "$REPO_DIR/go.mod")"
@@ -165,5 +170,29 @@ preflight_network() {
 		fail "$LAB_SUBNET is already routed on this host: set LAB_SUBNET"
 	else
 		ok "subnet $LAB_SUBNET is free"
+	fi
+}
+
+# preflight_sidereal: the courses need sidereal 0.3.0 or later and its LXD
+# plugin (.specs/veho-lab-courses.md R6); a development build (0.0.0) passes
+# with a warning.
+preflight_sidereal() {
+	local have
+	if ! have="$("$LAB_SIDEREAL" version 2>/dev/null | awk 'NF {print $2; exit}')"; then
+		fail "sidereal not found ($LAB_SIDEREAL): install it, https://github.com/dihedron/sidereal"
+		return
+	fi
+	have="${have#v}"
+	if [[ "$have" == 0.0.0 ]]; then
+		warn "sidereal: a development build"
+	elif [[ "$(printf '%s\n0.3.0\n' "$have" | sort -V | head -1)" == 0.3.0 ]]; then
+		ok "sidereal $have"
+	else
+		fail "sidereal $have: the lab needs 0.3.0 or later"
+	fi
+	if (cd "$LAB_DIR" && "$LAB_SIDEREAL" plugin list 2>/dev/null | grep -q '^lxd'); then
+		ok "sidereal's LXD plugin"
+	else
+		fail "sidereal's LXD plugin does not answer: (cd test/lab && sidereal plugin install)"
 	fi
 }
