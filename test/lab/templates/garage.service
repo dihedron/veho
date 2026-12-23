@@ -1,0 +1,13 @@
+[Unit]
+Description=Garage (veho lab)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=RUST_LOG=garage=info
+ExecStart=/usr/local/bin/garage -c /etc/garage.toml server
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

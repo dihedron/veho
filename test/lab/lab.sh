@@ -6,7 +6,7 @@ set -euo pipefail
 LAB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$LAB_DIR/../.." && pwd)"
 
-for lib in common preflight lxd inner pki fetch wan db s3 nexus oci keycloak ldap proxy nodes campaign envelope snapshot selftest; do
+for lib in common preflight courses lxd inner pki fetch wan db s3 nexus oci keycloak ldap proxy nodes campaign envelope snapshot selftest; do
 	# shellcheck source=/dev/null
 	source "$LAB_DIR/lib/$lib.sh"
 done
@@ -100,12 +100,11 @@ cmd_up() {
 	preflight
 	pki_up
 	[[ -f "$LAB_STATE_DIR/env.json" ]] || echo '{}' >"$LAB_STATE_DIR/env.json"
-	lxd_up
-	lxd_vm_up
+	courses_state
+	section "Lab (courses/up.star)"
+	lab_course up.star
 	section "WAN"
 	wan_restore
-	db_up
-	s3_up
 	record
 	if ! has_snapshot || [[ "$(env_get '.snapshot_instances // ""')" != "$(inner_names)" ]]; then
 		lab_snapshot
@@ -129,10 +128,7 @@ record() {
 
 cmd_down() {
 	confirm "Destroy the veho lab (VM, snapshots, network, project, pool, state)?" || die "cancelled"
-	if vm_exists lxd; then
-		lxd delete lxd --force && info "VM lxd deleted"
-	fi
-	lxd_down
+	lab_course down.star -p destroy="$LAB_PROJECT"
 	rm -rf "$LAB_STATE_DIR"
 	info "state directory removed"
 }

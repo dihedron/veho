@@ -1,0 +1,10 @@
+[Unit]
+Description=OCI registry (veho lab)
+After=network.target
+
+[Service]
+ExecStart={{.exec}}
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

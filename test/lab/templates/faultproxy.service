@@ -1,0 +1,12 @@
+[Unit]
+Description=Fault-injecting S3 proxy (veho lab, test/lab/faultproxy)
+After=garage.service
+
+[Service]
+ExecStart=/usr/local/bin/faultproxy -listen :3910 -upstream http://127.0.0.1:3900 -control 127.0.0.1:3911
+DynamicUser=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

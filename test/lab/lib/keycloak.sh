@@ -22,96 +22,17 @@ kc_issuer() { printf 'https://%s:%s/realms/%s' "$(lxd_ip)" "$LAB_KC_PORT" "$KC_R
 
 keycloak_up() {
 	section "Keycloak ($LAB_KC_VERSION)"
-	inner_create "$KC" "$LAB_KC_MEMORY"
-	inner_start "$KC"
-	inner_wait "$KC"
-	inner_exec "$KC" sh -c 'export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1; command -v java >/dev/null || { apt-get update -q && apt-get install -y -q openjdk-21-jre-headless; } >/dev/null'
-	if ! inner_exec "$KC" test -x /opt/keycloak/bin/kc.sh; then
-		inner_push "$(fetch "https://github.com/keycloak/keycloak/releases/download/$LAB_KC_VERSION/keycloak-$LAB_KC_VERSION.tar.gz" "$LAB_KC_SHA256")" "$KC" /root/keycloak.tar.gz 0600
-		inner_exec "$KC" sh -c 'set -e
-			id keycloak >/dev/null 2>&1 || useradd --system --home-dir /opt/keycloak --shell /usr/sbin/nologin keycloak
-			mkdir -p /opt/keycloak && tar -xzf /root/keycloak.tar.gz -C /opt/keycloak --strip-components=1 && rm /root/keycloak.tar.gz
-			chown -R keycloak:keycloak /opt/keycloak'
-	fi
+	local user
+	for user in admin veho-web; do password "kc-$user" >/dev/null; done
+	for user in "${!KC_USERS[@]}"; do password "kc-$user" >/dev/null && password "kc-$user-totp" >/dev/null; done
 	pki_issue "$KC" "DNS:$KC.veho.lab,IP:$(lxd_ip),IP:$(inner_ip "$KC")"
-	inner_exec "$KC" install -d -o keycloak -g keycloak -m 0750 /etc/keycloak /opt/keycloak/data /opt/keycloak/data/import
-	inner_push "$LAB_STATE_DIR/pki/$KC.crt" "$KC" /etc/keycloak/tls.crt 0644
-	inner_push "$LAB_STATE_DIR/pki/$KC.key" "$KC" /etc/keycloak/tls.key 0600
-	# the lab CA, for the back-channel logout to veho's TLS
-	inner_push "$LAB_STATE_DIR/pki/ca.crt" "$KC" /etc/keycloak/ca.crt 0644
-	inner_exec "$KC" chown keycloak /etc/keycloak/tls.key
-	kc_realm | inner_write "$KC" /opt/keycloak/data/import/veho.json 0600
-	inner_exec "$KC" chown keycloak /opt/keycloak/data/import/veho.json
-	printf 'KC_BOOTSTRAP_ADMIN_USERNAME=admin\nKC_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$(password kc-admin)" | inner_write "$KC" /etc/keycloak/keycloak.env 0600
-	inner_write "$KC" /etc/systemd/system/keycloak.service 0644 <<UNIT
-[Unit]
-Description=Keycloak (veho lab)
-After=network.target
-
-[Service]
-User=keycloak
-EnvironmentFile=/etc/keycloak/keycloak.env
-ExecStart=/opt/keycloak/bin/kc.sh start --db=dev-file --import-realm --hostname=https://$(lxd_ip):$LAB_KC_PORT \\
-	--https-port=8443 --http-enabled=false --health-enabled=true \\
-	--https-certificate-file=/etc/keycloak/tls.crt --https-certificate-key-file=/etc/keycloak/tls.key \\
-	--truststore-paths=/etc/keycloak/ca.crt
-Environment=JAVA_OPTS_KC_HEAP=-Xmx768m
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-	# the realm is imported at the first start only: a new one replaces it
-	inner_exec "$KC" systemctl stop keycloak 2>/dev/null || true
-	inner_exec "$KC" rm -rf /opt/keycloak/data/h2
-	inner_exec "$KC" systemctl daemon-reload
-	inner_exec "$KC" systemctl enable --now keycloak >/dev/null 2>&1
-	# a userspace proxy, not NAT: the nodes of region a, on kc-a's own bridge,
-	# would get the answers straight from kc-a, past the NAT (a hairpin)
-	inner config device get "$KC" keycloak type >/dev/null 2>&1 ||
-		inner config device add "$KC" keycloak proxy listen="tcp:$(lxd_ip):$LAB_KC_PORT" connect="tcp:127.0.0.1:8443" >/dev/null
-	kc_wait
+	addons_course keycloak up
 	env_set .keycloak '"up"'
 	info "Keycloak on $(kc_issuer) (users ${!KC_USERS[*]}); lab.sh nodes deploy gives the nodes the Web UI"
 }
 
-# kc_wait: the realm's discovery answers through the published port,
-# verifying the lab CA.
-kc_wait() {
-	for _ in $(seq 1 90); do
-		curl -fsS --cacert "$LAB_STATE_DIR/pki/ca.crt" "$(kc_issuer)/.well-known/openid-configuration" >/dev/null 2>&1 && return
-		sleep 2
-	done
-	die "Keycloak does not answer on $(kc_issuer) (lab.sh logs $KC keycloak)"
-}
-
-# kc_realm: the realm, with the lab's addresses, the UI client's secret and
-# the users. The back-channel logout goes to veho-b1: any node serves it,
-# and kc-a cannot reach the NAT-published ports of region a's nodes (a
-# hairpin).
-kc_realm() {
-	local origins=() name user users="[]"
-	for name in $(node_names); do origins+=("https://$(lxd_ip):$(node_port "$name")"); done
-	for user in "${!KC_USERS[@]}"; do
-		users="$(jq --arg u "$user" --arg id "${KC_USERS[$user]}" --arg pw "$(password "kc-$user")" --arg otp "$(password "kc-$user-totp")" '. + [{
-			id: $id, username: $u, enabled: true, realmRoles: ["default-roles-veho"], emailVerified: true, email: ($u + "@veho.lab"), firstName: $u, lastName: "Lab",
-			credentials: [{type: "password", value: $pw, temporary: false},
-				{type: "otp", userLabel: "lab", secretData: ({value: $otp} | tojson),
-				 credentialData: ({subType: "totp", digits: 6, counter: 0, period: 30, algorithm: "HmacSHA1"} | tojson)}]}]' <<<"$users")"
-	done
-	jq --arg secret "$(password kc-veho-web)" --argjson origins "$(printf '%s\n' "${origins[@]}" | jq -R . | jq -s .)" --argjson users "$users" '
-		.clients |= map(if .clientId == "veho-web" then
-			.secret = $secret
-			| .redirectUris = [$origins[] + "/ui/callback/lab"]
-			| .attributes["post.logout.redirect.uris"] = ([$origins[] + "/ui/login"] | join("##"))
-			| .attributes["backchannel.logout.url"] = $origins[2] + "/ui/backchannel-logout/lab"
-			else . end)
-		| .users = $users' "$REPO_DIR/test/lab/keycloak/realm.json"
-}
-
 keycloak_down() {
-	inner_exists "$KC" || return 0
-	inner delete "$KC" --force >/dev/null
+	addons_course keycloak down
 	local user
 	for user in admin veho-web "${!KC_USERS[@]}"; do rm -f "$LAB_STATE_DIR/passwords/kc-$user" "$LAB_STATE_DIR/passwords/kc-$user-totp"; done
 	env_set .keycloak '""'

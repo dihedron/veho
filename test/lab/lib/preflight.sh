@@ -105,9 +105,22 @@ preflight_resources() {
 	else
 		fail "memory: ${need_mib} MiB needed, ${mem_avail_mib} MiB available"
 	fi
-	disk_mib=$(($(df -Pk /var/snap/lxd/common/lxd 2>/dev/null | awk 'NR==2 {print $4}') / 1024))
+	# where the pool goes: LAB_STORAGE_SOURCE's directory, or LXD's own
+	# (a zfs pool on a dataset of the host's ZFS pool: that pool's free space)
+	local where=/var/snap/lxd/common/lxd
+	if [[ "$LAB_STORAGE_DRIVER" == zfs && -n "$LAB_STORAGE_SOURCE" && "$LAB_STORAGE_SOURCE" != /* ]]; then
+		where="ZFS pool ${LAB_STORAGE_SOURCE%%/*}"
+		disk_mib=$(($(zfs list -Hpo avail "${LAB_STORAGE_SOURCE%%/*}" 2>/dev/null || echo 0) / 1048576))
+	else
+		[[ -z "$LAB_STORAGE_SOURCE" ]] || where="$(dirname "$LAB_STORAGE_SOURCE")"
+		disk_mib=$(($(df -Pk "$where" 2>/dev/null | awk 'NR==2 {print $4}') / 1024))
+	fi
 	if [[ "$LAB_STORAGE_DRIVER" == dir ]]; then
+		# the disk and its snapshot: a restore writes the whole disk
 		need_disk_mib=$(($(size_mib "$LAB_LXD_DISK") * 2))
+	elif [[ -n "$LAB_STORAGE_SOURCE" ]]; then
+		# a pool on a source has no size of its own; snapshots are copy-on-write
+		need_disk_mib=$(size_mib "$LAB_LXD_DISK")
 	else
 		need_disk_mib=$(size_mib "$LAB_STORAGE_SIZE")
 		((need_disk_mib > $(size_mib "$LAB_LXD_DISK"))) ||
@@ -118,9 +131,9 @@ preflight_resources() {
 		need_disk_mib=2048
 	fi
 	if ((need_disk_mib <= disk_mib)); then
-		ok "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under /var/snap/lxd/common/lxd"
+		ok "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under $where"
 	else
-		fail "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under /var/snap/lxd/common/lxd"
+		fail "disk: ${need_disk_mib} MiB needed, ${disk_mib} MiB free under $where"
 	fi
 }
 
@@ -133,6 +146,7 @@ preflight_software() {
 			fail "$tool not found: install it"
 		fi
 	done
+	preflight_sidera
 	command -v go >/dev/null || return
 	local want have
 	want="$(awk '/^go / {print $2}' "$REPO_DIR/go.mod")"
@@ -165,5 +179,29 @@ preflight_network() {
 		fail "$LAB_SUBNET is already routed on this host: set LAB_SUBNET"
 	else
 		ok "subnet $LAB_SUBNET is free"
+	fi
+}
+
+# preflight_sidera: the courses need sidera 0.3.0 or later and its LXD
+# plugin (.specs/veho-lab-courses.md R6); a development build (0.0.0) passes
+# with a warning.
+preflight_sidera() {
+	local have
+	if ! have="$("$LAB_SIDERA" version 2>/dev/null | awk 'NF {print $2; exit}')"; then
+		fail "sidera not found ($LAB_SIDERA): install it, https://github.com/dihedron/sidera"
+		return
+	fi
+	have="${have#v}"
+	if [[ "$have" == 0.0.0 ]]; then
+		warn "sidera: a development build"
+	elif [[ "$(printf '%s\n0.3.0\n' "$have" | sort -V | head -1)" == 0.3.0 ]]; then
+		ok "sidera $have"
+	else
+		fail "sidera $have: the lab needs 0.3.0 or later"
+	fi
+	if (cd "$LAB_DIR" && "$LAB_SIDERA" plugin list 2>/dev/null | grep -q '^lxd'); then
+		ok "sidera's LXD plugin"
+	else
+		fail "sidera's LXD plugin does not answer: (cd test/lab && sidera plugin install)"
 	fi
 }

@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# The baseline snapshot of the lab VM, and stopping and starting the lab.
-# Snapshots are disk only, taken with the inner instances stopped and the VM
-# shut down. Copied from ligo 9f11da9 (test/lab/lib/snapshot.sh): the checks
-# and waits of veho's servers; the WAN is applied again on start.
+# The baseline of the lab, and stopping and starting it, through the courses
+# (.specs/veho-lab-courses.md §3): the baseline is a snapshot of each inner
+# container, taken stopped. The checks before a snapshot stay here; the WAN is
+# applied again on start.
 
 SNAPSHOT=baseline
 
@@ -10,8 +10,9 @@ SNAPSHOT=baseline
 # it), sorted, space separated.
 inner_names() { inner list -c n -f csv 2>/dev/null | grep -v '^veho-' | sort | tr '\n' ' ' | sed 's/ $//'; }
 
-# has_snapshot: true when the lab VM has its baseline snapshot.
-has_snapshot() { lxc query "/1.0/instances/lxd/snapshots/$SNAPSHOT?project=$LAB_PROJECT" >/dev/null 2>&1; }
+# has_snapshot: true when the lab has its baseline: snapshots of the inner
+# containers (courses/snapshot.star).
+has_snapshot() { vm_running lxd && inner query "/1.0/instances/db-b/snapshots/$SNAPSHOT" >/dev/null 2>&1; }
 
 lab_snapshot() {
 	section "Snapshot"
@@ -22,64 +23,35 @@ lab_snapshot() {
 		die "cannot count the tables of the database veho"
 	[[ "$tables" == 0 ]] || die "the database veho has $tables tables: recreate it empty before the snapshot"
 	names="$(inner_names)"
-	lab_stop
-	lxd_once 120 delete lxd/"$SNAPSHOT" >/dev/null 2>&1 || true
-	lxd_once 300 snapshot lxd "$SNAPSHOT" || die "cannot snapshot the lab VM"
+	lab_course snapshot.star
 	env_set .snapshot_at "$(jq -n --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$at')"
 	env_set .snapshot_instances "$(jq -n --arg s "$names" '$s')"
-	info "lxd: snapshot $SNAPSHOT taken"
+	info "inner containers: snapshot $SNAPSHOT taken"
 	lab_start
 }
 
 lab_reset() {
 	section "Reset"
-	has_snapshot || die "the lab VM has no snapshot: run lab.sh snapshot"
-	if vm_running lxd; then
-		lxd stop lxd --force
-	fi
-	lxd_once 300 restore lxd "$SNAPSHOT" || die "cannot restore the lab VM"
-	info "lxd: restored to $SNAPSHOT"
+	lab_course reset.star
+	info "inner containers: restored to $SNAPSHOT"
 	env_set .wan '{}'
 	env_set .nodes '""'
 	env_set .kek '""'
+	env_set .keycloak '""'
+	env_set .ldap '""'
 	lab_start
 }
 
 # lab_stop stops the inner instances, then the lab VM, cleanly.
 lab_stop() {
-	if vm_running lxd; then
-		local name
-		for name in $(inner list -c n -f csv 2>/dev/null); do
-			inner stop "$name" --timeout 60 >/dev/null 2>&1 || true
-		done
-		lxd stop lxd --timeout 120
-		info "lab stopped"
-	fi
+	lab_course stop.star
+	info "lab stopped"
 }
 
-# lab_start boots the lab VM, starts the inner instances, applies the WAN and
-# waits until every server answers.
+# lab_start boots the lab VM with the settings' size, starts the inner
+# instances, waits until every server answers, and applies the WAN.
 lab_start() {
-	if ! vm_running lxd; then
-		# a stopped VM takes the settings' size (a running one would not)
-		lxd config set lxd limits.cpu="$LAB_LXD_CPUS" limits.memory="$LAB_LXD_MEMORY"
-		lxd config device set lxd root size="$LAB_LXD_DISK" # grown only; cloud-init grows the file system
-		lxd start lxd
-	fi
-	vm_wait lxd
-	local name x
-	for name in $(inner list -c n -f csv); do
-		inner_start "$name"
-	done
+	lab_course start.star
 	wan_restore
-	for x in "${REGIONS[@]}"; do inner_wait "db-$x"; done
-	db_wait_ready
-	db_local_rewind
-	for x in "${REGIONS[@]}"; do
-		if inner_exists "s3-$x"; then
-			inner_wait "s3-$x"
-			s3_wait "s3-$x"
-		fi
-	done
 	info "lab started"
 }

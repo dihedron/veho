@@ -19,79 +19,16 @@ ldap_url() { printf 'ldaps://%s:%s' "$(lxd_ip)" "$LAB_LDAP_PORT"; }
 
 ldap_up() {
 	section "OpenLDAP"
-	inner_create "$LDAP" "$LAB_LDAP_MEMORY"
-	inner_start "$LDAP"
-	inner_wait "$LDAP"
-	printf 'slapd slapd/password1 password %s\nslapd slapd/password2 password %s\nslapd slapd/domain string veho.lab\nslapd shared/organization string veho lab\nslapd slapd/no_configuration boolean false\nslapd slapd/purge_database boolean true\n' \
-		"$(password ldap-admin)" "$(password ldap-admin)" | inner_write "$LDAP" /root/slapd.debconf 0600
-	inner_exec "$LDAP" sh -c 'export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
-		command -v slapd >/dev/null || { debconf-set-selections /root/slapd.debconf && apt-get update -q && apt-get install -y -q slapd ldap-utils; } >/dev/null'
+	local u
+	for u in admin veho "${LDAP_USERS[@]}"; do password "ldap-$u" >/dev/null; done
 	pki_issue "$LDAP" "DNS:$LDAP.veho.lab,IP:$(lxd_ip),IP:$(inner_ip "$LDAP")"
-	inner_exec "$LDAP" install -d -o root -g openldap -m 0750 /etc/ldap/tls
-	inner_push "$LAB_STATE_DIR/pki/$LDAP.crt" "$LDAP" /etc/ldap/tls/server.crt 0644
-	inner_push "$LAB_STATE_DIR/pki/$LDAP.key" "$LDAP" /etc/ldap/tls/server.key 0640
-	inner_push "$LAB_STATE_DIR/pki/ca.crt" "$LDAP" /etc/ldap/tls/ca.crt 0644
-	inner_exec "$LDAP" chgrp openldap /etc/ldap/tls/server.key
-	inner_exec "$LDAP" ldapmodify -Q -Y EXTERNAL -H ldapi:/// >/dev/null <<'LDIF'
-dn: cn=config
-changetype: modify
-replace: olcTLSCACertificateFile
-olcTLSCACertificateFile: /etc/ldap/tls/ca.crt
--
-replace: olcTLSCertificateFile
-olcTLSCertificateFile: /etc/ldap/tls/server.crt
--
-replace: olcTLSCertificateKeyFile
-olcTLSCertificateKeyFile: /etc/ldap/tls/server.key
-LDIF
-	inner_exec "$LDAP" sh -c "sed -i 's|^SLAPD_SERVICES=.*|SLAPD_SERVICES=\"ldap:/// ldaps:/// ldapi:///\"|' /etc/default/slapd && systemctl restart slapd"
-	ldap_tree
-	# a userspace proxy, not NAT: ldap-b's own region would get the answers
-	# straight from ldap-b, past the NAT (a hairpin)
-	inner config device get "$LDAP" ldaps type >/dev/null 2>&1 ||
-		inner config device add "$LDAP" ldaps proxy listen="tcp:$(lxd_ip):$LAB_LDAP_PORT" connect="tcp:127.0.0.1:636" >/dev/null
-	ldap_wait
+	addons_course ldap up
 	env_set .ldap '"up"'
 	info "OpenLDAP on $(ldap_url) (people ${LDAP_USERS[*]}); lab.sh nodes deploy gives the nodes api.ldap"
 }
 
-# ldap_tree: the people, groups and service account, once.
-ldap_tree() {
-	if inner_exec "$LDAP" ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b "ou=people,$LDAP_BASE" -s base >/dev/null 2>&1; then
-		return
-	fi
-	{
-		printf 'dn: ou=people,%s\nobjectClass: organizationalUnit\nou: people\n\n' "$LDAP_BASE"
-		printf 'dn: ou=groups,%s\nobjectClass: organizationalUnit\nou: groups\n\n' "$LDAP_BASE"
-		printf 'dn: ou=services,%s\nobjectClass: organizationalUnit\nou: services\n\n' "$LDAP_BASE"
-		printf 'dn: cn=veho,ou=services,%s\nobjectClass: organizationalRole\nobjectClass: simpleSecurityObject\ncn: veho\nuserPassword: %s\n\n' "$LDAP_BASE" "$(password ldap-veho)"
-		local u
-		for u in "${LDAP_USERS[@]}"; do
-			printf 'dn: uid=%s,ou=people,%s\nobjectClass: inetOrgPerson\nuid: %s\ncn: %s\nsn: Lab\nmail: %s@veho.lab\nuserPassword: %s\n\n' \
-				"$u" "$LDAP_BASE" "$u" "$u" "$u" "$(password "ldap-$u")"
-		done
-		printf 'dn: cn=storage-admins,ou=groups,%s\nobjectClass: groupOfNames\ncn: storage-admins\nmember: uid=alice,ou=people,%s\n\n' "$LDAP_BASE" "$LDAP_BASE"
-		printf 'dn: cn=auditors,ou=groups,%s\nobjectClass: groupOfNames\ncn: auditors\nmember: uid=alice,ou=people,%s\nmember: uid=bob,ou=people,%s\n' "$LDAP_BASE" "$LDAP_BASE" "$LDAP_BASE"
-	} | inner_write "$LDAP" /root/tree.ldif 0600
-	printf '%s' "$(password ldap-admin)" | inner_write "$LDAP" /root/admin.pw 0600
-	inner_exec "$LDAP" ldapadd -x -H ldapi:/// -D "cn=admin,$LDAP_BASE" -y /root/admin.pw -f /root/tree.ldif >/dev/null
-	inner_exec "$LDAP" rm -f /root/tree.ldif /root/admin.pw /root/slapd.debconf
-}
-
-# ldap_wait: the directory answers through the published port, over TLS
-# verified with the lab CA.
-ldap_wait() {
-	for _ in $(seq 1 30); do
-		echo | openssl s_client -connect "$(lxd_ip):$LAB_LDAP_PORT" -CAfile "$LAB_STATE_DIR/pki/ca.crt" -verify_return_error 2>/dev/null |
-			grep -q 'Verify return code: 0' && return
-		sleep 2
-	done
-	die "OpenLDAP does not answer on $(ldap_url) (lab.sh logs $LDAP slapd)"
-}
-
 ldap_down() {
-	inner_exists "$LDAP" || return 0
-	inner delete "$LDAP" --force >/dev/null
+	addons_course ldap down
 	local u
 	for u in admin veho "${LDAP_USERS[@]}"; do rm -f "$LAB_STATE_DIR/passwords/ldap-$u"; done
 	env_set .ldap '""'

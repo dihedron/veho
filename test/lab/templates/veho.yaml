@@ -1,0 +1,32 @@
+# veho node {{.name}} of the lab (test/lab/courses/nodes.star)
+node: {id: {{.name}}, region: region-{{.x}}}
+# parts in memory: at most 512 MiB (.specs/veho-engine.md, memory)
+engine: {worker_concurrency: 4, parts_in_flight: 2, part_memory_mib: 512}
+secrets: {unwrap_key: "systemd-credential:unwrap-key"}
+drivers:
+  - {name: file}
+  # the regions' Garage, on the lab's private network (the dial guard)
+  - {name: s3, path: /usr/libexec/veho/plugins/veho-plugin-s3, sha256: {{.s3sum}}, settings: {allow_cidrs: [10.60.0.0/16]{{if .proxy}}, proxy: {url: "{{.proxy}}", hosts: [s3.outside.veho.lab]}{{end}}}}
+  # the OCI registries of the lab (lab.sh oci up) and public ones (Docker Hub)
+  - {name: oci, path: /usr/libexec/veho/plugins/veho-plugin-oci, sha256: {{.ocisum}}, settings: {allow_cidrs: [10.60.0.0/16]}}
+api:
+  listen: "{{.ip}}:8443"
+  tls: {cert_file: /etc/veho/tls/server.crt, key_file: /etc/veho/tls/server.key}
+  # forwarding to the node nearest the primary (.specs/veho-forwarding.md);
+  # LAB_FORWARD=off turns it off, for comparisons
+  advertise_url: "https://{{.ip}}:8443"
+{{- if .forward}}
+  forward: {peer_ca_file: /etc/veho/tls/ca.crt}
+{{- end}}
+{{- if .kc}}
+  oidc: [{name: lab, issuer: "{{.kc}}", audience: veho-api, ca_file: /etc/veho/tls/ca.crt, cli_client_id: veho-cli, step_up: {acr_values: ["2"], max_age: 10m}}]
+{{- end}}
+{{- if .ldap}}
+  ldap: [{name: dir, url: "{{.ldap}}", ca_file: /etc/veho/tls/ca.crt, bind_dn: "cn=veho,ou=services,dc=veho,dc=lab", bind_password_file: /etc/veho/ldap-dir.secret, user_base: "ou=people,dc=veho,dc=lab", user_filter: "(&(objectClass=inetOrgPerson)(uid={username}))", group_base: "ou=groups,dc=veho,dc=lab"}]
+{{- end}}
+# the Web UI, with Keycloak (lab.sh keycloak up) or OpenLDAP (lab.sh ldap up)
+{{- if .kc}}
+ui: {enabled: true, external_origin: "{{.origin}}", issuers: [{name: lab, client_id: veho-web, client_secret_file: /etc/veho/ui-lab.secret, scopes: [openid]}]}
+{{- else if .ldap}}
+ui: {enabled: true, external_origin: "{{.origin}}"}
+{{- end}}

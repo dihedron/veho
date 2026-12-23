@@ -1,0 +1,16 @@
+[Unit]
+Description=Patroni (veho lab)
+After=network-online.target veho-etcd.service
+Wants=network-online.target
+
+[Service]
+User=postgres
+Group=postgres
+ExecStart=/usr/bin/patroni /etc/patroni/veho.yml
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=process
+TimeoutSec=30
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

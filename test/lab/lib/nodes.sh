@@ -4,8 +4,6 @@
 # in front of each region's Garage. The nodes are not in the baseline
 # snapshot: "nodes up" builds them, "nodes down" removes them.
 
-NODE_API_PORT=8443
-FAULT_PORT=3910
 FAULT_CONTROL=127.0.0.1:3911
 
 # node_names: veho-a1 veho-a2 veho-b1 ... veho-c2.
@@ -50,95 +48,43 @@ cmd_nodes() {
 }
 
 # nodes_up creates the six containers and everything a node needs except the
-# binary, which "nodes deploy" pushes.
+# binary, which "nodes deploy" installs (courses/nodes.star).
 nodes_up() {
 	section "veho nodes"
 	local name
 	for name in $(node_names); do
 		pki_issue "$name" "DNS:$name.veho.lab,IP:$(inner_ip "$name"),IP:$(lxd_ip)"
-		inner_create "$name" "$LAB_VEHO_MEMORY" -c user.veho-lab=yes
-		inner config set "$name" limits.memory="$LAB_VEHO_MEMORY"
-		inner_start "$name"
 	done
-	for name in $(node_names); do
-		inner_wait "$name"
-		node_configure "$name"
-		inner_proxy "$name" api "$(node_port "$name")" "$NODE_API_PORT"
-	done
+	unwrap_key >/dev/null
+	nodes_stage
+	nodes_course up
 	env_set .nodes "$(jq -n --arg s "$(node_names)" '$s')"
 	info "nodes up: lab.sh nodes deploy builds veho and starts them"
 }
 
-# node_configure NAME: the user, the configuration, the TLS files, the
-# unwrap key as a systemd credential; "nodes deploy" pushes the unit.
-node_configure() {
-	local name="$1" x="${1:5:1}" role upper
-	inner_push "$REPO_DIR/packaging/postinstall.sh" "$name" /root/postinstall.sh 0700
-	inner_exec "$name" /root/postinstall.sh
-	inner_exec "$name" install -d -o root -g veho -m 0750 /etc/veho/tls
-	inner_push "$LAB_STATE_DIR/pki/ca.crt" "$name" /etc/veho/tls/ca.crt 0644
-	inner_push "$LAB_STATE_DIR/pki/$name.crt" "$name" /etc/veho/tls/server.crt 0644
-	inner_push "$LAB_STATE_DIR/pki/$name.key" "$name" /etc/veho/tls/server.key 0640
-	inner_push "$(unwrap_key)" "$name" /etc/veho/unwrap.key 0600
-	inner_exec "$name" chgrp veho /etc/veho/tls/server.key
-	{
-		for role in api worker dbos; do
-			upper="$(tr '[:lower:]' '[:upper:]' <<<"$role")"
-			printf 'VEHO_%s_DATABASE_URL=%s\n' "$upper" "$(node_dsn "$role")"
-		done
-	} | inner_write "$name" /etc/veho/veho.env 0640
-	inner_exec "$name" chgrp veho /etc/veho/veho.env
-	inner_exec "$name" mkdir -p /etc/systemd/system/veho.service.d
-	inner_write "$name" /etc/systemd/system/veho.service.d/lab.conf 0644 <<'UNIT'
-# the lab's unwrap key (test/lab/lib/nodes.sh)
-[Service]
-LoadCredential=unwrap-key:/etc/veho/unwrap.key
-UNIT
-	inner_exec "$name" systemctl daemon-reload
+# nodes_stage copies the repository's files the nodes get into the state
+# directory, where the course reads them.
+nodes_stage() {
+	mkdir -p "$LAB_STATE_DIR/stage"
+	cp "$REPO_DIR/packaging/postinstall.sh" "$LAB_STATE_DIR/stage/postinstall.sh"
+	cp "$REPO_DIR/packaging/veho.service" "$LAB_STATE_DIR/stage/veho.service"
+	cp "$REPO_DIR/packaging/apparmor/veho" "$LAB_STATE_DIR/stage/apparmor-veho"
 }
 
-# node_yaml NAME SHA256: NAME's configuration, with the s3 plugin of the
-# build pinned by its SHA-256 (a snapshot's manifest is not signed by a
-# release key: .specs/veho-plugin-distribution.md §3.2).
-node_yaml() {
-	local name="$1" x="${1:5:1}"
-	inner_write "$name" /etc/veho/veho.yaml 0640 <<YAML
-# veho node $name of the lab (test/lab/lib/nodes.sh)
-node: {id: $name, region: region-$x}
-# parts in memory: at most 512 MiB (.specs/veho-engine.md, memory)
-engine: {worker_concurrency: 4, parts_in_flight: 2, part_memory_mib: 512}
-secrets: {unwrap_key: "systemd-credential:unwrap-key"}
-drivers:
-  - {name: file}
-  # the regions' Garage, on the lab's private network (the dial guard)
-  - {name: s3, path: /usr/libexec/veho/plugins/veho-plugin-s3, sha256: $2, settings: {allow_cidrs: [10.60.0.0/16]$(proxy_settings)}}
-  # the OCI registries of the lab (lab.sh oci up) and public ones (Docker Hub)
-  - {name: oci, path: /usr/libexec/veho/plugins/veho-plugin-oci, sha256: $3, settings: {allow_cidrs: [10.60.0.0/16]}}
-api:
-  listen: "$(inner_ip "$name"):$NODE_API_PORT"
-  tls: {cert_file: /etc/veho/tls/server.crt, key_file: /etc/veho/tls/server.key}
-  # forwarding to the node nearest the primary (.specs/veho-forwarding.md);
-  # LAB_FORWARD=off turns it off, for comparisons
-  advertise_url: "https://$(inner_ip "$name"):$NODE_API_PORT"
-$([[ "${LAB_FORWARD:-on}" == off ]] || printf '  forward: {peer_ca_file: /etc/veho/tls/ca.crt}')
-$(kc_node_oidc)
-$(ldap_node_conf)
-# the Web UI, with Keycloak (lab.sh keycloak up) or OpenLDAP (lab.sh ldap up)
-$(kc_node_ui "$name")
-YAML
-	inner_exec "$name" chgrp veho /etc/veho/veho.yaml
+# nodes_course ACTION [ARGS]: courses/nodes.star with the nodes' settings.
+nodes_course() {
+	local action="$1"
+	shift
+	lab_course nodes.star -p action="$action" -p veho_memory="$LAB_VEHO_MEMORY" -p api_port_base="$LAB_API_PORT_BASE" \
+		-p fault_port_base="$LAB_FAULT_PORT_BASE" -p kc_port="$LAB_KC_PORT" -p ldap_port="$LAB_LDAP_PORT" \
+		-p forward="$([[ "${LAB_FORWARD:-on}" == off ]] && echo false || echo true)" "$@"
 }
 
-# nodes_down removes the nodes.
+# nodes_down removes the nodes; the course removes only those with the lab's
+# owner key.
 nodes_down() {
 	section "veho nodes"
-	local name
-	for name in $(node_names); do
-		if inner_exists "$name"; then
-			[[ "$(inner config get "$name" user.veho-lab)" == yes ]] || die "$name is not the lab's: not removed"
-			inner delete "$name" --force >/dev/null && info "$name removed"
-		fi
-	done
+	nodes_course down
 	env_set .nodes '""'
 }
 
@@ -147,7 +93,7 @@ nodes_down() {
 nodes_deploy() {
 	section "Deploy"
 	[[ "$(env_get '.nodes // ""')" == "$(node_names)" ]] || die "no nodes: run lab.sh nodes up"
-	local bin="$LAB_STATE_DIR/bin" name x wf="" binary s3sum ocisum targets=()
+	local bin="$LAB_STATE_DIR/bin" wf="" binary targets=()
 	while (($#)); do
 		case "$1" in
 		--workflow-version) wf="${2:?--workflow-version: a version}" && shift 2 ;;
@@ -160,8 +106,6 @@ nodes_deploy() {
 	cp "$REPO_DIR/dist/veho_linux_amd64_v1/veho" "$bin/veho"
 	cp "$REPO_DIR/dist/veho-plugin-s3_linux_amd64_v1/veho-plugin-s3" "$bin/veho-plugin-s3"
 	cp "$REPO_DIR/dist/veho-plugin-oci_linux_amd64_v1/veho-plugin-oci" "$bin/veho-plugin-oci"
-	s3sum="$(sha256sum "$bin/veho-plugin-s3" | cut -d' ' -f1)"
-	ocisum="$(sha256sum "$bin/veho-plugin-oci" | cut -d' ' -f1)"
 	binary="$bin/veho"
 	if [[ -n "$wf" ]]; then
 		# AC-20: a build whose workflows DBOS takes for another version
@@ -171,36 +115,10 @@ nodes_deploy() {
 	fi
 	(cd "$REPO_DIR" && CGO_ENABLED=0 go build -trimpath -o "$bin/faultproxy" ./test/lab/faultproxy) || die "cannot build the fault proxy"
 	info "built $("$bin/veho" version | tr -s '\n' ' ')${wf:+, workflow version $wf}"
-	for x in "${REGIONS[@]}"; do fault_install "s3-$x"; done
+	nodes_stage
 	nodes_database
-	for name in "${targets[@]}"; do
-		inner_exec "$name" systemctl stop veho 2>/dev/null || true
-		inner_push "$binary" "$name" /usr/bin/veho 0755
-		inner_exec "$name" install -d -o root -g root -m 0755 /usr/libexec/veho/plugins
-		inner_push "$bin/veho-plugin-s3" "$name" /usr/libexec/veho/plugins/veho-plugin-s3 0755
-		inner_push "$bin/veho-plugin-oci" "$name" /usr/libexec/veho/plugins/veho-plugin-oci 0755
-		# the lab CA in the system's roots: S3 has no ca_cert (the outside S3)
-		inner_push "$LAB_STATE_DIR/pki/ca.crt" "$name" /usr/local/share/ca-certificates/veho-lab.crt 0644
-		inner_exec "$name" update-ca-certificates >/dev/null 2>&1
-		# the API certificate, issued again if it predates client
-		# authentication (forwarding)
-		pki_issue "$name" "DNS:$name.veho.lab,IP:$(inner_ip "$name"),IP:$(lxd_ip)"
-		inner_push "$LAB_STATE_DIR/pki/$name.crt" "$name" /etc/veho/tls/server.crt 0644
-		inner_push "$LAB_STATE_DIR/pki/$name.key" "$name" /etc/veho/tls/server.key 0640
-		inner_exec "$name" chgrp veho /etc/veho/tls/server.key
-		node_yaml "$name" "$s3sum" "$ocisum"
-		kc_node_secret "$name"
-		ldap_node_secret "$name"
-		inner_push "$REPO_DIR/packaging/veho.service" "$name" /usr/lib/systemd/system/veho.service 0644
-		# the AppArmor profiles, enforced, as the deb's postinstall loads them
-		# (.specs/veho-packaging.md, PK-T3)
-		inner_push "$REPO_DIR/packaging/apparmor/veho" "$name" /etc/apparmor.d/veho 0644
-		inner_exec "$name" apparmor_parser -r -W /etc/apparmor.d/veho
-		node_unblock "$name"
-		inner_exec "$name" systemctl daemon-reload
-		inner_exec "$name" systemctl enable --now veho >/dev/null 2>&1 || true
-		node_wait "$name"
-	done
+	nodes_course deploy -p targets="$(printf '%s\n' "${targets[@]}" | jq -Rsc 'split("\n") | map(select(. != ""))')" \
+		-p binary="${binary##*/}"
 	info "nodes deployed: ${targets[*]}"
 }
 
@@ -307,30 +225,6 @@ db_rejoin() {
 		db_patronictl reinit veho "$name" --force >/dev/null
 	done
 	die "$name did not rejoin the cluster"
-}
-
-# fault_install NAME: the fault proxy in an s3 container, under systemd.
-fault_install() {
-	local name="$1"
-	inner_exec "$name" systemctl stop faultproxy 2>/dev/null || true
-	inner_push "$LAB_STATE_DIR/bin/faultproxy" "$name" /usr/local/bin/faultproxy 0755
-	inner_write "$name" /etc/systemd/system/faultproxy.service 0644 <<UNIT
-[Unit]
-Description=Fault-injecting S3 proxy (veho lab, test/lab/faultproxy)
-After=garage.service
-
-[Service]
-ExecStart=/usr/local/bin/faultproxy -listen :$FAULT_PORT -upstream http://127.0.0.1:3900 -control $FAULT_CONTROL
-DynamicUser=yes
-Restart=on-failure
-RestartSec=2
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-	inner_exec "$name" systemctl daemon-reload
-	inner_exec "$name" systemctl enable --now faultproxy >/dev/null 2>&1
-	inner_proxy "$name" fault "$(published_port "$LAB_FAULT_PORT_BASE" "${name#s3-}")" "$FAULT_PORT"
 }
 
 # cmd_fault X MODE [ARGS]: sets, shows or clears the fault of region X's

@@ -1,0 +1,9 @@
+# The inner LXD's bootstrap (.specs/veho-lab-courses.md §2): its pool;
+# templates/inner.sh sets the HTTPS listener, and the courses make the rest.
+storage_pools:
+  - name: default
+    driver: dir
+profiles:
+  - name: default
+    devices:
+      root: {type: disk, path: /, pool: default}
