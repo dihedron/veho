@@ -145,9 +145,20 @@ def stop_lab(p):
     lp = outer(p)
     if not running(lp, "lxd"):
         return
-    il = inner(p)
-    join([spawn(lambda n: lxd.instance(il, name = n, state = "stopped"), n) for n in inner_names(il)])
+    stop_inner(p, lp, inner(p))
     lxd.instance(lp, name = "lxd", type = "virtual-machine", state = "stopped")
+
+def stop_inner(p, lp, il):
+    """The inner containers, stopped: Patroni first, on every member at once,
+    while etcd, which runs on the same containers, keeps its quorum. Stopped
+    together with etcd, a leader waits for etcd past LXD's stop timeout."""
+    names = inner_names(il)
+    dbs = [n for n in names if n.startswith("db-") and running(il, n)]
+    if dbs:
+        v = vm_host(lp, p)
+        join([spawn(lambda n: service.service(ct_host(il, p, v, n), name = "veho-patroni", state = "stopped", _become = True), n)
+              for n in dbs])
+    join([spawn(lambda n: lxd.instance(il, name = n, state = "stopped"), n) for n in names])
 
 def nginx_site(h, name, src):
     """An nginx site of the project in place of Debian's default one; reloads nginx when it changed."""
