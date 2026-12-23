@@ -36,7 +36,7 @@ The lab is also a test of sidereal. Where a step needs something sidereal or the
 | Order of the start | Patroni's bootstrap on db-b first, wait for its leader, then the others, wait for two streaming quorum standbys | As today (`veho-lab.md` §4) |
 | Waits | `wait_for` and `retry` with deadlines | In the open, with the same timeouts as `lab.sh` |
 | Baseline | A snapshot `baseline` of each inner container, taken stopped through the inner endpoint, instead of a snapshot of the lab VM. `reset` restores the containers that have one and removes the others (the veho nodes, the add-ons) and the networks the add-ons made; the VM keeps running | In a `dir` pool, LXD copies the VM's whole disk on a snapshot and again on a restore, not sparse: 80 GiB each, about 8 GiB a minute, which `/data` cannot hold twice. The containers' snapshots take a few GiB inside the VM, and a reset no longer reboots it |
-| Pool on the host | `LAB_STORAGE_SOURCE` (new, empty by default: LXD's own place) names the pool's directory | This host's root file system is nearly full; the labs move their pools to `/data` |
+| Pool on the host | `LAB_STORAGE_SOURCE` (new, empty by default: LXD's own place) names the pool's directory; on this host a dataset of the ZFS pool of `/data` (`LAB_STORAGE_DRIVER=zfs`, `data/veho-lab`), through `lab.local.env`; `size` goes only to a pool in a loop file | This host's root file system is nearly full; the labs move their pools to `/data` |
 
 ## 3. The courses
 
