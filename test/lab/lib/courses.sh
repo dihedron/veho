@@ -33,11 +33,11 @@ courses_state() {
 }
 
 # lab_course COURSE [ARGS]: one of the lab's courses, with the settings of
-# lab.env, by LAB_SIDEREAL.
+# lab.env, by LAB_SIDERA.
 lab_course() {
 	local course="$1"
 	shift
-	(cd "$LAB_DIR" && "$LAB_SIDEREAL" course apply -o human "courses/$course" \
+	(cd "$LAB_DIR" && "$LAB_SIDERA" course apply -o human "courses/$course" \
 		-p project="$LAB_PROJECT" -p network="$LAB_NETWORK" -p subnet="$(prefix24 "$LAB_SUBNET")" \
 		-p pool="$LAB_STORAGE_POOL" -p pool_driver="$LAB_STORAGE_DRIVER" -p pool_size="$LAB_STORAGE_SIZE" \
 		-p storage="$LAB_STORAGE_SOURCE" -p image="$LAB_IMAGE" \

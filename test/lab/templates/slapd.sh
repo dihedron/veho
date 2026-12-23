@@ -1,5 +1,5 @@
 # check: slapd is installed, preseeded with the admin's password (ADMIN) and
-# the lab's domain. debconf has no operation in sidereal's core: its debian
+# the lab's domain. debconf has no operation in sidera's core: its debian
 # plugin will.
 check() {
 	command -v slapd >/dev/null

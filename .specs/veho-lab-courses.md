@@ -1,29 +1,29 @@
-# veho: the lab built by sidereal courses
+# veho: the lab built by sidera courses
 
-**Status:** proposed 2026-12-22, for review. Requirements: `veho-lab.md` §2 to §6 (the lab and `lab.sh`), AGENTS.md rules 10, 14 and 15. References: sidereal's own lab, which made the same move (sidereal `.specs/sidereal-lab.md` §3, `test/lab/*.star`); the LXD plugin (sidereal `.specs/sidereal-lxd-plugin.md`); the sidereal engine (sidereal `.specs/sidereal-core-engine.md`).
+**Status:** proposed 2026-12-22, for review. Requirements: `veho-lab.md` §2 to §6 (the lab and `lab.sh`), AGENTS.md rules 10, 14 and 15. References: sidera's own lab, which made the same move (sidera `.specs/sidera-lab.md` §3, `test/lab/*.star`); the LXD plugin (sidera `.specs/sidera-lxd-plugin.md`); the sidera engine (sidera `.specs/sidera-core-engine.md`).
 
 ## 1. Purpose and scope
 
-Today `lab.sh` builds the lab with `lxc` commands and shell run in the containers through `lxc exec`. This spec moves the whole build into sidereal courses. A course says what the lab is. It applies only the differences and shows them as diffs. A second `up` changes nothing.
+Today `lab.sh` builds the lab with `lxc` commands and shell run in the containers through `lxc exec`. This spec moves the whole build into sidera courses. A course says what the lab is. It applies only the differences and shows them as diffs. A second `up` changes nothing.
 
 The lab has three layers, and the courses cover all three:
 
 1. **The host's LXD:** the storage pool, the network, the project and the VM `lxd`. Courses use the LXD plugin on the local socket.
 2. **The inner LXD, in the VM:** the region bridges, the containers, their proxy devices. Courses use the LXD plugin over HTTPS, with a client certificate the VM's LXD trusts and its pinned server certificate.
-3. **The servers, in the containers:** etcd, Patroni and PostgreSQL, Garage, the veho nodes and the add-ons. Courses log in over SSH as `deploy`, through the VM as a jump host, and use sidereal's operations (`pkg.package`, `file.*`, `service.*`, `cmd.*`).
+3. **The servers, in the containers:** etcd, Patroni and PostgreSQL, Garage, the veho nodes and the add-ons. Courses log in over SSH as `deploy`, through the VM as a jump host, and use sidera's operations (`pkg.package`, `file.*`, `service.*`, `cmd.*`).
 
-The lab is also a test of sidereal. Where a step needs something sidereal or the plugin lacks, sidereal or the plugin gets it, rather than a workaround in the course. The engine changes this rebuild brought are in §7.
+The lab is also a test of sidera. Where a step needs something sidera or the plugin lacks, sidera or the plugin gets it, rather than a workaround in the course. The engine changes this rebuild brought are in §7.
 
 **Stays in shell, unchanged:** `lab.sh` as the interface (`veho-lab.md` §6: the same commands, with the same results), and every runtime action: `wan set|partition|heal`, `fault`, `node kill|pause|resume|start|stop`, `db kill|start|profile`, `psql`, `patronictl`, `etcdctl`, `garage`, `campaign`, `selftest`, `env`, `test`, `acceptance`, `status`, `ssh` and `logs`. They act on a lab that exists, often to break it on purpose. A course would add nothing to them.
 
-**Stays in shell, for a reason:** courses see no randomness (sidereal spec §3). The PKI, the passwords, the Garage keys, the SSH key and the client certificate for the inner LXD are made by `lab.sh` into `.state`, as today. Courses read them as `secret("file:...")`. Building veho binaries (`go build`) is also `lab.sh`'s job: a course installs what is built.
+**Stays in shell, for a reason:** courses see no randomness (sidera spec §3). The PKI, the passwords, the Garage keys, the SSH key and the client certificate for the inner LXD are made by `lab.sh` into `.state`, as today. Courses read them as `secret("file:...")`. Building veho binaries (`go build`) is also `lab.sh`'s job: a course installs what is built.
 
 ## 2. Decisions
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Tool | sidereal 0.3.0 or later and its LXD plugin 0.1.2 or later, pinned by hash in `test/lab/sidereal.lock` | 0.3.0 has the jump through a runtime host, secret templates, `file.unpack host_src`, `cmd.ensure` environments and `http` with a private CA and basic authentication (§7) |
-| Where the courses live | `test/lab/` is the project (`sidereal.yaml`, `sidereal.lock`); the courses are in `test/lab/courses/`, the static text they render in `test/lab/templates/` | Next to `lab.sh`; `.state` is a project directory, so `secret("file:.state/...")` and `local.write` reach it |
+| Tool | sidera 0.3.0 or later and its LXD plugin 0.1.2 or later, pinned by hash in `test/lab/sidera.lock` | 0.3.0 has the jump through a runtime host, secret templates, `file.unpack host_src`, `cmd.ensure` environments and `http` with a private CA and basic authentication (§7) |
+| Where the courses live | `test/lab/` is the project (`sidera.yaml`, `sidera.lock`); the courses are in `test/lab/courses/`, the static text they render in `test/lab/templates/` | Next to `lab.sh`; `.state` is a project directory, so `secret("file:.state/...")` and `local.write` reach it |
 | Settings | `lab.sh` passes those of `lab.env` as parameters (`-p project=... -p subnet=...`); `courses/settings.star` declares them with the same defaults | `lab.env` and `lab.local.env` stay the only place to change the lab |
 | Tag of the outer layer | `owner = "user.veho-lab"` on the local endpoint: the plugin sets it to `yes` on what it creates, and refuses to change or delete what lacks it | The same key as today: a lab that `lab.sh` built is the courses' lab |
 | Tag of the inner layer | None: the inner endpoint has no `owner` | The inner LXD belongs entirely to the lab VM, and its untagged default profile and storage pool come from the preseed |
@@ -62,7 +62,7 @@ The stages of the work (§6) follow the table: `up`, `snapshot`, `reset`, `start
 - **R3.** An object of the host's LXD with the same name and without `user.veho-lab=yes` stops `up` with the plugin's refusal, and is not changed.
 - **R4.** `down` without `-p destroy=` the project's name removes nothing. With it, `down` removes only tagged objects of the host's LXD.
 - **R5.** `lab.sh stop`, then `start` with new `LAB_LXD_*` sizes, applies them.
-- **R6.** The preflight fails with a clear message when `sidereal` is missing or older than 0.3.0, or when the plugin does not answer (`sidereal plugin list`).
+- **R6.** The preflight fails with a clear message when `sidera` is missing or older than 0.3.0, or when the plugin does not answer (`sidera plugin list`).
 - **R7.** No password, key or token appears in a course's output, its events or the logbook: they are secrets from `.state`, and the files that hold them are written with `secret_data`.
 - **R8.** `snapshot`, `reset`, `start` and `stop` keep their behaviour: the same checks, the same waits, the same state in `env.json`. What changes is where the baseline lives (§2, Baseline): a reset returns the containers and the inner LXD's networks, not the lab VM's own disk.
 
@@ -76,32 +76,32 @@ The stages of the work (§6) follow the table: `up`, `snapshot`, `reset`, `start
 | A private key leaks through a course's events | Keys are generated and held by `lab.sh`; courses read them only as secrets, never through `lxd.file_get` or `local.read`, whose content appears in events. Host public keys and server certificates are the only files read that way | |
 | A password leaks in a rendered configuration | `template.render` with a secret in its data returns a secret; `file.content(secret_data=...)` writes it; the redactor knows each password and the whole text | A secret the course passes as a plain string is not redacted: review checks every `secret(...)` |
 | A download is replaced | etcd against the release's `SHA256SUMS` over HTTPS, Garage against the pinned SHA-256, the PGDG key against its pinned fingerprint; `file.download` checks before it moves the file in place | The same trust in GitHub's TLS as today |
-| The LXD plugin binary is replaced | `sidereal.lock` pins its SHA-256; sidereal checks it before each start | Someone who can write the plugin directory already runs as the operator |
+| The LXD plugin binary is replaced | `sidera.lock` pins its SHA-256; sidera checks it before each start | Someone who can write the plugin directory already runs as the operator |
 | SSH accepts a host it should not | Host keys come from the instances through LXD's API, not from the network; `known_hosts` is not consulted | The LXD API itself is the root of trust, as `lxc exec` is today |
 
 ## 6. Steps
 
 1. This spec, reviewed.
-2. sidereal 0.3.0 with the changes of §7, released.
+2. sidera 0.3.0 with the changes of §7, released.
 3. Stage 1, developed against a lab of its own: project `veho-lab-dev` on 10.246.0.0/24 with its pool on `/data`, through `lab.local.env`. `up`, `snapshot`, `reset`, `start`, `stop`, `down`; `selftest` passes; a second `up` changes nothing.
 4. Stage 2, `nodes.star`: `lab.sh acceptance` passes on the dev lab.
 5. Stage 3, `addons.star`: each add-on's tests pass.
 6. Acceptance on the real lab: `lab.sh down`, `lab.sh up` through the courses (the pool moves to `/data`), `selftest`, the daytime suite, a second `up` that changes nothing; then an overnight soak (rule 14), checked hourly (rule 15).
-7. `veho-lab.md` §2 and §6 point to this spec; the README's lab section names sidereal and the plugin as requirements of the host; the shell the courses replaced is removed.
+7. `veho-lab.md` §2 and §6 point to this spec; the README's lab section names sidera and the plugin as requirements of the host; the shell the courses replaced is removed.
 
 ligo's lab, from which veho's `lxd.sh` and `inner.sh` were copied (`veho-lab.md` §9), can follow the same path once this one is done.
 
-## 7. What the rebuild changed in sidereal
+## 7. What the rebuild changed in sidera
 
 | Change | Why | Where |
 | --- | --- | --- |
-| `host(..., jump = <Host>)`: a host made at run time can be the jump of another | The VM exists only once a course made it; it is not in the fleet | sidereal PR #35, spec §5 |
-| `template.render` with secrets in its data returns a secret | Patroni's YAML and Garage's TOML hold passwords | sidereal PR #35, spec §4 |
-| `file.unpack(host_src = ...)`: an archive on the host already | etcd is downloaded on the container by `file.download`, then unpacked there | sidereal PR #36, spec §6 |
+| `host(..., jump = <Host>)`: a host made at run time can be the jump of another | The VM exists only once a course made it; it is not in the fleet | sidera PR #35, spec §5 |
+| `template.render` with secrets in its data returns a secret | Patroni's YAML and Garage's TOML hold passwords | sidera PR #35, spec §4 |
+| `file.unpack(host_src = ...)`: an archive on the host already | etcd is downloaded on the container by `file.download`, then unpacked there | sidera PR #36, spec §6 |
 
-| `cmd.ensure(env = ..., secret_env = ...)`, given to both the check and the apply | The database roles, Garage's keys and slapd's debconf answers need passwords in the environment, never on a command line | sidereal PR #37 |
-| `http.get` and `http.request` trust a private CA (`ca = <project file>`) | The nodes' readiness and Nexus's API answer with certificates of the lab CA | sidereal PR #38 |
-| `http.request(user = ..., password = <secret>, secret_body = <secret>)`; Authorization dropped on a redirect to another host | Nexus's REST configuration as admin, with a body that holds the veho user's password | sidereal PR #40 |
+| `cmd.ensure(env = ..., secret_env = ...)`, given to both the check and the apply | The database roles, Garage's keys and slapd's debconf answers need passwords in the environment, never on a command line | sidera PR #37 |
+| `http.get` and `http.request` trust a private CA (`ca = <project file>`) | The nodes' readiness and Nexus's API answer with certificates of the lab CA | sidera PR #38 |
+| `http.request(user = ..., password = <secret>, secret_body = <secret>)`; Authorization dropped on a redirect to another host | Nexus's REST configuration as admin, with a body that holds the veho user's password | sidera PR #40 |
 | The plugin's start and stop succeed when the instance already reached the state asked for (LXD's autostart beat them) | A second `up` failed with "already running" | LXD plugin 0.1.1 |
 | A network's `*.address` asked as `auto` keeps the address LXD chose | `ipv6.address = auto` changed the network on every `up` | LXD plugin 0.1.2 |
 | `lxd.exec_query`: a command in an instance that never counts as a change | `cloud-init status --wait` made every `up` report changes | LXD plugin 0.1.2, its spec |
@@ -110,4 +110,4 @@ Still missing, worked around in the courses until it exists: debconf answers (sl
 
 ## 8. Open questions
 
-1. **Images.** The plugin has no image operations (sidereal `.specs/sidereal-lxd-plugin.md`, open question 2). The inner LXD pulls `LAB_IMAGE` itself; if that proves slow or flaky, an `lxd.image` operation in the plugin is the fix, not shell.
+1. **Images.** The plugin has no image operations (sidera `.specs/sidera-lxd-plugin.md`, open question 2). The inner LXD pulls `LAB_IMAGE` itself; if that proves slow or flaky, an `lxd.image` operation in the plugin is the fix, not shell.
