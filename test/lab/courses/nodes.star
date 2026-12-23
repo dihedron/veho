@@ -13,7 +13,7 @@ load("@op//http", "http")
 load("@op//local", "local")
 load("@op//lxd", "lxd")
 load("@op//service", "service")
-load("//courses/settings.star", "CA", "OWNER", "REGIONS", "cloud_init_done", "ct_host", "inner", "inner_ip", "lab_params",
+load("//courses/settings.star", "CA", "REGIONS", "cloud_init_done", "ct_host", "inner", "inner_ip", "inner_owned", "lab_params",
      "outer", "published_port", "region_num", "vm_host", "vm_ip")
 
 PARAMS = lab_params(
@@ -59,12 +59,6 @@ def main(ctx):
             deploy(p, ct_host(il, p, vm, n), addons)
     else:
         fail("action = %r: up, deploy or down" % p.action)
-
-def inner_owned(p):
-    return lxd.connect(url = "https://%s:8443" % vm_ip(p), owner = OWNER,
-                       client_cert = secret("file:.state/inner-client.crt"),
-                       client_key = secret("file:.state/inner-client.key"),
-                       server_cert = secret("file:.state/inner-server.crt"))
 
 def node_port(p, name):
     """veho-a1 8441 ... veho-c2 8446."""

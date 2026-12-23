@@ -69,9 +69,10 @@ def inner_lxd(p, lp, vm):
     trust of the client certificate; then its server certificate, pinned."""
     file.directory(vm, path = "/etc/veho-lab", mode = "0755", _become = True)
     file.content(vm, path = "/etc/veho-lab/preseed.yaml", mode = "0644", _become = True,
-                 data = template.render(local.read(src = "templates/preseed.yaml").out.content, address = vm_ip(p)))
+                 data = local.read(src = "templates/preseed.yaml").out.content)
     file.copy(vm, src = ".state/inner-client.crt", dest = "/etc/veho-lab/inner-client.crt", mode = "0644", _become = True)
-    cmd.ensure(vm, src = "templates/inner.sh", args = ["/etc/veho-lab/preseed.yaml", "/etc/veho-lab/inner-client.crt"], _become = True)
+    cmd.ensure(vm, src = "templates/inner.sh", _become = True,
+               args = ["/etc/veho-lab/preseed.yaml", "/etc/veho-lab/inner-client.crt", "%s:%d" % (vm_ip(p), p.inner_port)])
     crt = lxd.file_get(lp, instance = "lxd", path = "/var/snap/lxd/common/lxd/server.crt").out.content
     local.write(dest = ".state/inner-server.crt", content = crt, mode = "0600", overwrite = True)
     return inner(p)

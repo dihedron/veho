@@ -1,0 +1,14 @@
+[Unit]
+Description=Nexus Repository (veho lab)
+After=network.target
+
+[Service]
+Type=forking
+User=nexus
+LimitNOFILE=65536
+ExecStart=/opt/nexus/bin/nexus start
+ExecStop=/opt/nexus/bin/nexus stop
+Restart=on-abort
+
+[Install]
+WantedBy=multi-user.target

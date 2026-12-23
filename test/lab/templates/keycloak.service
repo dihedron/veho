@@ -1,0 +1,16 @@
+[Unit]
+Description=Keycloak (veho lab)
+After=network.target
+
+[Service]
+User=keycloak
+EnvironmentFile=/etc/keycloak/keycloak.env
+ExecStart=/opt/keycloak/bin/kc.sh start --db=dev-file --import-realm --hostname={{.hostname}} \
+	--https-port=8443 --http-enabled=false --health-enabled=true \
+	--https-certificate-file=/etc/keycloak/tls.crt --https-certificate-key-file=/etc/keycloak/tls.key \
+	--truststore-paths=/etc/keycloak/ca.crt
+Environment=JAVA_OPTS_KC_HEAP=-Xmx768m
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

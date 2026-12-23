@@ -1,0 +1,9 @@
+version: 0.1
+storage:
+  filesystem: {rootdirectory: /var/lib/registry}
+  delete: {enabled: true}
+http:
+  addr: ":443"
+  tls: {certificate: /etc/registry/tls.crt, key: /etc/registry/tls.key}
+auth:
+  htpasswd: {realm: veho-lab, path: /etc/registry/htpasswd}

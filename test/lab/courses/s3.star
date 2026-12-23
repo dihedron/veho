@@ -13,7 +13,9 @@ BUCKETS = ["source", "dest-1", "dest-2", "dest-3"]
 def s3_up(p, hosts):
     join([spawn(node, p, h) for h in hosts])
 
-def node(p, h):
+def node(p, h, address = None, region = None, zone = None):
+    """A Garage node on h, its own cluster, with the buckets and the key
+    veho-lab; by default, those of the region of h."""
     name = h.name
     x = name[-1]
     url = "https://garagehq.deuxfleurs.fr/_releases/v%s/x86_64-unknown-linux-musl/garage" % p.garage_version
@@ -22,7 +24,7 @@ def node(p, h):
     file.directory(h, path = "/var/lib/garage/data", _become = True)
     conf = file.content(h, path = "/etc/garage.toml", mode = "0600", _become = True,
         secret_data = template.render(local.read(src = "templates/garage.toml").out.content,
-            address = inner_ip(p, name), region = "region-" + x,
+            address = address or inner_ip(p, name), region = region or "region-" + x,
             rpc_secret = secret("file:.state/passwords/%s-rpc" % name),
             admin_token = secret("file:.state/passwords/%s-admin" % name)))
     unit = file.content(h, path = "/etc/systemd/system/garage.service", mode = "0644", _become = True,
@@ -31,7 +33,7 @@ def node(p, h):
     if conf.changed or unit.changed:
         service.restart(h, name = "garage", _become = True)
     retry(lambda: cmd.query(h, script = "/usr/local/bin/garage -c /etc/garage.toml status", _become = True), attempts = 30, delay = "1s")
-    cmd.ensure(h, src = "templates/garage.sh", args = [x + "1"] + BUCKETS, _become = True, secret_env = {
+    cmd.ensure(h, src = "templates/garage.sh", args = [zone or x + "1"] + BUCKETS, _become = True, secret_env = {
         "KEY_ID": secret("file:.state/passwords/%s-access" % name),
         "KEY_SECRET": secret("file:.state/passwords/%s-secret" % name),
     })

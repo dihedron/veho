@@ -1,0 +1,10 @@
+{
+	"distSpecVersion": "1.1.1",
+	"storage": {"rootDirectory": "/var/lib/registry", "gc": true},
+	"http": {
+		"address": "0.0.0.0", "port": "443",
+		"tls": {"cert": "/etc/registry/tls.crt", "key": "/etc/registry/tls.key"},
+		"auth": {"htpasswd": {"path": "/etc/registry/htpasswd"}}
+	},
+	"log": {"level": "info"}
+}

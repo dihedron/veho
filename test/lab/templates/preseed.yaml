@@ -1,7 +1,5 @@
-# The inner LXD's bootstrap (.specs/veho-lab-courses.md §2): the HTTPS
-# listener the courses reach it on, and its pool. The courses make the rest.
-config:
-  core.https_address: "{{.address}}:8443"
+# The inner LXD's bootstrap (.specs/veho-lab-courses.md §2): its pool;
+# templates/inner.sh sets the HTTPS listener, and the courses make the rest.
 storage_pools:
   - name: default
     driver: dir

@@ -22,12 +22,12 @@ The lab is also a test of sidereal. Where a step needs something sidereal or the
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Tool | sidereal 0.3.0 or later and its LXD plugin 0.1.0 or later, pinned by hash in `test/lab/sidereal.lock` | 0.3.0 has the jump through a runtime host, secret templates and `file.unpack host_src` (§7) |
+| Tool | sidereal 0.3.0 or later and its LXD plugin 0.1.2 or later, pinned by hash in `test/lab/sidereal.lock` | 0.3.0 has the jump through a runtime host, secret templates, `file.unpack host_src`, `cmd.ensure` environments and `http` with a private CA and basic authentication (§7) |
 | Where the courses live | `test/lab/` is the project (`sidereal.yaml`, `sidereal.lock`); the courses are in `test/lab/courses/`, the static text they render in `test/lab/templates/` | Next to `lab.sh`; `.state` is a project directory, so `secret("file:.state/...")` and `local.write` reach it |
 | Settings | `lab.sh` passes those of `lab.env` as parameters (`-p project=... -p subnet=...`); `courses/settings.star` declares them with the same defaults | `lab.env` and `lab.local.env` stay the only place to change the lab |
 | Tag of the outer layer | `owner = "user.veho-lab"` on the local endpoint: the plugin sets it to `yes` on what it creates, and refuses to change or delete what lacks it | The same key as today: a lab that `lab.sh` built is the courses' lab |
 | Tag of the inner layer | None: the inner endpoint has no `owner` | The inner LXD belongs entirely to the lab VM, and its untagged default profile and storage pool come from the preseed |
-| The inner LXD | The preseed adds `core.https_address` on the VM's lab address, port 8443. A course pushes the client certificate and trusts it, then reads the server certificate into `.state/inner-server.crt` | The plugin talks to a remote LXD over HTTPS only. The one imperative step is the bootstrap: the preseed and the trust |
+| The inner LXD | `core.https_address` on the VM's lab address, port `LAB_INNER_LXD_PORT` (8400: the nodes' APIs are published from 8441). A course pushes the client certificate and trusts it, then reads the server certificate into `.state/inner-server.crt` | The plugin talks to a remote LXD over HTTPS only. The one imperative step is the bootstrap: the preseed and the trust |
 | Images of the containers | `image = LAB_IMAGE` on `lxd.instance`, pulled by the inner LXD itself, which caches it | The hang `inner_image` avoided was in the `lxc` client, not in the server |
 | SSH to the containers | Each container's cloud-init adds the user `deploy` with the lab key and sudo. Host keys are read through LXD (`lxd.file_get` of `/etc/ssh/ssh_host_ed25519_key.pub`). The VM is a runtime `host()` and the containers' `jump` | No `known_hosts` to trust on first use; the engine owns SSH |
 | Downloads | etcd: `file.download` on the container, its SHA-256 from the release's `SHA256SUMS` through `http.get`, then `file.unpack host_src`. Garage: `file.download` with `LAB_GARAGE_SHA256`. The PGDG key: checked against `LAB_PGDG_KEY_FINGERPRINT` before apt trusts it | The same verification as `fetch.sh` |
@@ -99,7 +99,14 @@ ligo's lab, from which veho's `lxd.sh` and `inner.sh` were copied (`veho-lab.md`
 | `template.render` with secrets in its data returns a secret | Patroni's YAML and Garage's TOML hold passwords | sidereal PR #35, spec §4 |
 | `file.unpack(host_src = ...)`: an archive on the host already | etcd is downloaded on the container by `file.download`, then unpacked there | sidereal PR #36, spec §6 |
 
-Gaps found later in the stages go here, with their PRs.
+| `cmd.ensure(env = ..., secret_env = ...)`, given to both the check and the apply | The database roles, Garage's keys and slapd's debconf answers need passwords in the environment, never on a command line | sidereal PR #37 |
+| `http.get` and `http.request` trust a private CA (`ca = <project file>`) | The nodes' readiness and Nexus's API answer with certificates of the lab CA | sidereal PR #38 |
+| `http.request(user = ..., password = <secret>, secret_body = <secret>)`; Authorization dropped on a redirect to another host | Nexus's REST configuration as admin, with a body that holds the veho user's password | sidereal PR #40 |
+| The plugin's start and stop succeed when the instance already reached the state asked for (LXD's autostart beat them) | A second `up` failed with "already running" | LXD plugin 0.1.1 |
+| A network's `*.address` asked as `auto` keeps the address LXD chose | `ipv6.address = auto` changed the network on every `up` | LXD plugin 0.1.2 |
+| `lxd.exec_query`: a command in an instance that never counts as a change | `cloud-init status --wait` made every `up` report changes | LXD plugin 0.1.2, its spec |
+
+Still missing, worked around in the courses until it exists: debconf answers (slapd's) are set through `cmd.ensure` with `secret_env`; a `debian` plugin with a `debconf` operation is the fix.
 
 ## 8. Open questions
 
