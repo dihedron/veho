@@ -12,10 +12,11 @@ load("@op//lxd", "lxd")
 load("@op//pkg", "pkg")
 load("@op//service", "service")
 load("//courses/s3.star", "node")
-load("//courses/settings.star", "container", "ct_host")
+load("//courses/settings.star", "container", "ct_host", "nginx_site")
 
 PROXY = "proxy-a"
 OUTSIDE = "out-s3"
+S3_IP = "10.70.0.20"  # also in templates/dnsmasq-outside.conf
 
 def proxy(p, nl, il, vm, state):
     if state == "down":
@@ -52,12 +53,13 @@ def outside_s3(p, nl, il, vm):
     info = lxd.info(nl, kind = "instance", name = OUTSIDE).out
     moved = info.exists and json.decode(info.json)["devices"]["eth0"].get("network") == "outside"
     if not moved:
-        container(nl, p, OUTSIDE, p.s3_memory, network = "region-a", address = p.region_prefix + ".1.60", region = "a")
-        h = ct_host(il, p, vm, OUTSIDE)
+        address = p.region_prefix + ".1.65"  # off HOSTS: zot-a is .60
+        container(nl, p, OUTSIDE, p.s3_memory, network = "region-a", address = address, region = "a")
+        h = ct_host(il, p, vm, OUTSIDE, address)
         install(p, h)
         lxd.instance(nl, name = OUTSIDE, state = "stopped")
-    container(nl, p, OUTSIDE, p.s3_memory, network = "outside", address = "10.70.0.20", region = "a")
-    install(p, ct_host(il, p, vm, OUTSIDE))
+    container(nl, p, OUTSIDE, p.s3_memory, network = "outside", address = S3_IP, region = "a")
+    install(p, ct_host(il, p, vm, OUTSIDE, S3_IP))
 
 def install(p, h):
     # one node, no peers: its RPC stays local
@@ -65,8 +67,4 @@ def install(p, h):
     pkg.package(h, name = "nginx", update_cache = True, _become = True)
     file.copy(h, src = ".state/pki/%s.crt" % OUTSIDE, dest = "/etc/nginx/nginx-s3.crt", mode = "0644", _become = True)
     file.copy(h, src = ".state/pki/%s.key" % OUTSIDE, dest = "/etc/nginx/nginx-s3.key", mode = "0600", _become = True)
-    site = file.content(h, path = "/etc/nginx/sites-enabled/default", mode = "0644", _become = True,
-                        data = local.read(src = "templates/outside-nginx.conf").out.content)
-    service.service(h, name = "nginx", state = "started", enabled = True, _become = True)
-    if site.changed:
-        service.reload(h, name = "nginx", _become = True)
+    nginx_site(h, "outside", "templates/outside-nginx.conf")

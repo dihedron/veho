@@ -11,7 +11,7 @@ load("@op//lxd", "lxd")
 load("@op//pkg", "pkg")
 load("@op//service", "service")
 load("@op//user", "user")
-load("//courses/settings.star", "CA", "container", "ct_host", "publish", "vm_ip")
+load("//courses/settings.star", "CA", "container", "ct_host", "nginx_site", "publish", "vm_ip")
 
 NEXUS = "nexus-a"
 REPOS = [("veho-raw", "raw", "allow"), ("veho-raw-once", "raw", "allow_once"), ("veho-maven", "maven2", "allow"),
@@ -47,16 +47,23 @@ def nexus(p, nl, il, vm, state):
     pkg.package(h, name = "nginx", update_cache = True, _become = True)
     file.copy(h, src = ".state/pki/%s.crt" % NEXUS, dest = "/etc/nginx/nexus.crt", mode = "0644", _become = True)
     file.copy(h, src = ".state/pki/%s.key" % NEXUS, dest = "/etc/nginx/nexus.key", mode = "0600", _become = True)
-    site = file.content(h, path = "/etc/nginx/sites-enabled/default", mode = "0644", _become = True,
-                        data = local.read(src = "templates/nexus-nginx.conf").out.content)
-    service.service(h, name = "nginx", state = "started", enabled = True, _become = True)
-    if site.changed:
-        service.reload(h, name = "nginx", _become = True)
+    nginx_site(h, "nexus", "templates/nexus-nginx.conf")
 
     base = "https://%s:%d/service/rest/v1/" % (vm_ip(p), p.nexus_port)
     retry(lambda: http.get(url = base + "status", ca = CA), attempts = 100, delay = "6s")
     cmd.ensure(h, src = "templates/nexus-admin.sh", secret_env = {"ADMIN": pw("nexus-admin")}, _become = True)
     configure(base, pw("nexus-admin"))
+
+def differs(have, want):
+    """Whether have differs from want in a key of want; lists in any order, as Nexus reorders them."""
+    for k, v in want.items():
+        h = have.get(k)
+        if type(v) == "list":
+            if type(h) != "list" or sorted(h) != sorted(v):
+                return True
+        elif h != v:
+            return True
+    return False
 
 def configure(base, admin):
     """The EULA, anonymous access, the repositories, the role and the user, each
@@ -79,7 +86,7 @@ def configure(base, admin):
         send("POST", "system/eula", eula)
     anonymous = {"enabled": True, "userId": "anonymous", "realmName": "NexusAuthorizingRealm"}
     have = json.decode(get("security/anonymous").body)
-    if any([have.get(k) != v for k, v in anonymous.items()]):
+    if differs(have, anonymous):
         send("PUT", "security/anonymous", anonymous)
     for name, format, policy in REPOS:
         if get("repositories/" + name, ok = [200, 404]).status == 200:
@@ -91,7 +98,7 @@ def configure(base, admin):
     role = get("security/roles/veho-writer", ok = [200, 404])
     if role.status == 404:
         send("POST", "security/roles", ROLE)
-    elif any([json.decode(role.body).get(k) != v for k, v in ROLE.items()]):
+    elif differs(json.decode(role.body), ROLE):
         send("PUT", "security/roles/veho-writer", ROLE)
     if not json.decode(get("security/users?userId=veho").body):
         send("POST", "security/users", secret_body = template.render(json.encode(

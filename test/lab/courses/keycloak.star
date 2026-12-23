@@ -38,14 +38,14 @@ def keycloak(p, nl, il, vm, state):
                   sha256 = p.kc_sha256, dest = archive, mode = "0644", _become = True)
     # unpacked as keycloak: its build at start writes into /opt/keycloak
     file.unpack(h, host_src = archive, dest = "/opt/keycloak", creates = "/opt/keycloak/bin/kc.sh", strip = 1, _become = "keycloak")
-    file.directory(h, path = "/etc/keycloak", owner = "keycloak", group = "keycloak", mode = "0750", _become = True)
+    file.directory(h, path = "/etc/keycloak", owner = "root", group = "keycloak", mode = "0750", _become = True)
     for d in ["/opt/keycloak/data", "/opt/keycloak/data/import"]:
         file.directory(h, path = d, mode = "0750", _become = "keycloak")
     file.copy(h, src = ".state/pki/%s.crt" % KC, dest = "/etc/keycloak/tls.crt", mode = "0644", _become = True)
     file.copy(h, src = ".state/pki/%s.key" % KC, dest = "/etc/keycloak/tls.key", mode = "0600", owner = "keycloak", _become = True)
     # the lab CA, for the back-channel logout to veho's TLS
     file.copy(h, src = CA, dest = "/etc/keycloak/ca.crt", mode = "0644", _become = True)
-    realm_file = file.content(h, path = "/opt/keycloak/data/import/veho.json", mode = "0600", owner = "keycloak", _become = True,
+    realm_file = file.content(h, path = "/opt/keycloak/data/import/veho.json", mode = "0600", _become = "keycloak",
                               secret_data = realm(p))
     env = file.content(h, path = "/etc/keycloak/keycloak.env", mode = "0600", _become = True,
                        secret_data = template.render("KC_BOOTSTRAP_ADMIN_USERNAME=admin\nKC_BOOTSTRAP_ADMIN_PASSWORD={{.pw}}\n", pw = pw("kc-admin")))

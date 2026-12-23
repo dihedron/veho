@@ -2,8 +2,10 @@
 as parameters), and what the courses share: the addresses, the endpoints and
 the hosts (.specs/veho-lab-courses.md)."""
 
+load("@op//file", "file")
 load("@op//local", "local")
 load("@op//lxd", "lxd")
+load("@op//service", "service")
 
 OWNER = "user.veho-lab"
 REGIONS = ["a", "b", "c"]
@@ -121,9 +123,9 @@ def vm_host(lp, p):
     """The lab VM, by SSH, as deploy."""
     return host("lxd", address = vm_ip(p), user = "deploy", become = "sudo", host_key = host_key(lp, "lxd"))
 
-def ct_host(il, p, vm, name):
+def ct_host(il, p, vm, name, address = None):
     """An inner container, by SSH through the lab VM, as deploy."""
-    return host(name, address = inner_ip(p, name), user = "deploy", become = "sudo",
+    return host(name, address = address or inner_ip(p, name), user = "deploy", become = "sudo",
                 host_key = host_key(il, name), jump = vm)
 
 def cloud_init_done(lx, name):
@@ -146,3 +148,13 @@ def stop_lab(p):
     il = inner(p)
     join([spawn(lambda n: lxd.instance(il, name = n, state = "stopped"), n) for n in inner_names(il)])
     lxd.instance(lp, name = "lxd", type = "virtual-machine", state = "stopped")
+
+def nginx_site(h, name, src):
+    """An nginx site of the project in place of Debian's default one; reloads nginx when it changed."""
+    site = file.content(h, path = "/etc/nginx/sites-available/" + name, mode = "0644", _become = True,
+                        data = local.read(src = src).out.content)
+    enabled = file.link(h, path = "/etc/nginx/sites-enabled/" + name, target = "/etc/nginx/sites-available/" + name, _become = True)
+    default = file.absent(h, path = "/etc/nginx/sites-enabled/default", _become = True)
+    service.service(h, name = "nginx", state = "started", enabled = True, _become = True)
+    if site.changed or enabled.changed or default.changed:
+        service.reload(h, name = "nginx", _become = True)
