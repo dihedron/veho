@@ -526,13 +526,22 @@ func TestAC25AuditJournal(t *testing.T) {
 			t.Errorf("%s: no JOB_SUBMIT event:\n%s", n, log)
 		}
 	}
-	// unmarked: audited by exactly one node, wherever it ran
+	// unmarked: audited by exactly one node, wherever it ran; the job's
+	// JOB_SETTLED comes from the node that ran it, so only JOB_SUBMIT counts
 	j := tn.Submit(tn.Clients("veho-a1"), "a", "obj", tn.Policy("obj-any", cDest, nil))
+	submitted := func(log string) bool {
+		for _, line := range strings.Split(log, "\n") {
+			if strings.Contains(line, j.GetId()) && strings.Contains(line, `"action":"JOB_SUBMIT"`) {
+				return true
+			}
+		}
+		return false
+	}
 	var where []string
 	until(t, 30*time.Second, "the audit event of a call through veho-a1", func() bool {
 		where = nil
 		for _, n := range l.Nodes() {
-			if strings.Contains(journal(n), j.GetId()) {
+			if submitted(journal(n)) {
 				where = append(where, n)
 			}
 		}
